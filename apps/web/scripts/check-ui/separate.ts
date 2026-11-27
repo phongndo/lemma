@@ -223,14 +223,14 @@ export const separate = async (): Promise<string> => {
   await styled.goto(`${url}/`);
   await settled(styled);
   await bare.plugins({
-    "check-look.web.js": `export default ({ defineWebPlugin, contracts: { Slots, SidebarFooter, Themes, Accents, SettingsGroups, SectionIds }, html }) =>
+    "check-look.web.js": `export default ({ defineWebPlugin, view, contracts: { Slots, SidebarFooter, Themes, Accents, SettingsGroups, SectionIds } }) =>
       defineWebPlugin({ id: "check-look", requires: { slots: Slots }, setup: ({ slots }) => {
         window.lookSlots = slots;
-        slots.add(SidebarFooter, { id: "check-utilities", order: 1, component: () => html\`<span class="check-utilities tw:p-0.5 tw:px-4 tw:bg-accent tw:rounded">styled</span>\` });
+        slots.add(SidebarFooter, { id: "check-utilities", order: 1, component: view("CheckUtilities", (h) => h.span.class("check-utilities tw:p-0.5 tw:px-4 tw:bg-accent tw:rounded").children("styled")) });
         slots.add(Themes, { id: "check-night", title: "Check night", scheme: "dark", colors: { bg: "rgb(10, 20, 30)" } });
         slots.add(Themes, { id: "check-day", title: "Check day", scheme: "light", colors: { bg: "rgb(250, 240, 220)" } });
         slots.add(Accents, { id: "check-teal", title: "Check teal", color: "rgb(0, 128, 128)" });
-        slots.add(SettingsGroups, { id: "check-look", section: SectionIds.appearance, title: "Check", entries: () => [{ text: "check look", view: () => html\`<p class="check-look-row">a plugin's row</p>\` }] });
+        slots.add(SettingsGroups, { id: "check-look", section: SectionIds.appearance, title: "Check", entries: () => [{ text: "check look", view: view("CheckLookRow", (h) => h.p.class("check-look-row").children("a plugin's row")) }] });
       } });`,
   });
   await styled.waitForSelector(".check-utilities", { timeout: 10_000 }).catch(() => assert.fail("a web half's plugin did not draw"));
@@ -285,13 +285,15 @@ export const separate = async (): Promise<string> => {
     await styled.waitForSelector("[role=radiogroup][aria-label='Light theme'] [role=radio]");
     await styled.evaluate(async () => {
       document.querySelector("[role=radiogroup][aria-label='Light theme'] [role=radio]")!.setAttribute("data-check-kept", "");
-      const { SettingsGroups, SectionIds } = (await import("/src/ui/api.ts" as string)).api.contracts as Contracts;
+      const { api } = (await import("/src/ui/api.ts" as string)) as { readonly api: Api };
+      const { SettingsGroups, SectionIds } = api.contracts;
+      const row = api.view("CheckAgainRow", (h) => h.p());
       window.removeLookGroup = window.lookSlots!.add(SettingsGroups, {
         id: "check-recompute",
         section: SectionIds.appearance,
         order: 5,
         title: "Check again",
-        entries: () => [{ text: "check again theme palette", view: () => document.createElement("p") }],
+        entries: () => [{ text: "check again theme palette", view: row }],
       });
     });
     await drawn(styled);
@@ -448,6 +450,7 @@ export const separate = async (): Promise<string> => {
     assert.fail("a new thread started from one in a worktree is not in the worktree's project");
   });
   await fork.click(".thread-start [aria-label=Project]");
+  await fork.waitForSelector(".project-menu .menu-item .menu-label");
   const projects = await fork.locator(".project-menu .menu-item .menu-label").allTextContents();
   assert.ok(!projects.some((name) => name.startsWith("lemma-")), `a worktree is listed as a project: ${projects.join(", ")}`);
   await fork.keyboard.press("Escape");
@@ -463,10 +466,13 @@ export const separate = async (): Promise<string> => {
   await fork.click(".projects-list >> text=website");
   await fork.click(".settings button:has-text('Delete…')");
   await fork.click(".delete-project-dialog .button-danger");
+  // The dialog goes in a later frame; Escape before then is its.
+  await fork.waitForSelector(".delete-project-dialog", { state: "detached", timeout: 5_000 });
   await fork.waitForSelector(".sidebar >> text=Landing page copy", { state: "detached", timeout: 5_000 });
   await fork.keyboard.press("Escape");
   await fork.waitForSelector(".thread-chat.starting .thread-start [aria-label=Project]", { timeout: 10_000 });
   await fork.click(".thread-start [aria-label=Project]");
+  await fork.waitForSelector(".project-menu .menu-item .menu-label");
   const left = await fork.locator(".project-menu .menu-item .menu-label").allTextContents();
   assert.ok(!left.includes("website"), `a deleted project came back with a new thread made in it: ${left.join(", ")}`);
   await fork.close();

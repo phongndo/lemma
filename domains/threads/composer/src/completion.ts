@@ -1,6 +1,6 @@
-import { createMemo, createSignal, createEffect, onCleanup, untrack } from "solid-js";
 import { ComposerCompletions, findCommandLine, findTrigger } from "@lemma/threads";
 import type { ComposerCompletion, ComposerCompletionAnswer, ComposerSuggestion, TriggerMatch } from "@lemma/threads";
+import { effect, memo, onCleanup, signal, untrack } from "@lemma/web";
 import type { SlotItem, SlotsService } from "@lemma/web";
 import { wrapStep } from "@lemma/web/keys";
 import { errorMessage } from "@lemma/contracts";
@@ -44,7 +44,7 @@ export function createCompletion(slots: SlotsService, text: () => string, cursor
   const spanOf = (source: ComposerCompletion) => source.span ?? "word";
   const triggers = (span: "word" | "line") => [...new Set(sources().flatMap((source) => (spanOf(source) === span ? [source.trigger] : [])))];
   // A command line (`/thinking hi`): its trigger starts the prompt, and it runs across spaces.
-  const word = createMemo(
+  const word = memo(
     (): (TriggerMatch & { readonly span: "word" | "line" }) | undefined => {
       if (!asking()) return undefined;
       // A word trigger past the line's own (`/compact keep @src/a`) completes that word, as anywhere else.
@@ -54,18 +54,17 @@ export function createCompletion(slots: SlotsService, text: () => string, cursor
       if (line !== undefined) return { ...line, span: "line" };
       return found === undefined ? undefined : { ...found, span: "word" };
     },
-    undefined,
     { equals: (a, b) => a?.span === b?.span && sameWord(a, b) },
   );
   // The run of words starting at one place: the same object while the cursor stays in a word starting there, a new one
   // once it leaves (or there is none), so a dismissal of one run never covers the next word typed there.
-  const run = createMemo(() => ({ start: word()?.start }), undefined, { equals: (a, b) => a.start === b.start });
-  const [dismissed, setDismissed] = createSignal<{ readonly start: number | undefined }>();
-  const match = createMemo(() => (run() === dismissed() ? undefined : word()));
+  const run = memo(() => ({ start: word()?.start }), { equals: (a, b) => a.start === b.start });
+  const [dismissed, setDismissed] = signal<{ readonly start: number | undefined }>();
+  const match = memo(() => (run() === dismissed() ? undefined : word()));
 
-  const [groups, setGroups] = createSignal<readonly CompletionGroup[]>([]);
+  const [groups, setGroups] = signal<readonly CompletionGroup[]>([]);
   let shown: TriggerMatch | undefined;
-  createEffect(() => {
+  effect(() => {
     const current = match();
     const answering = current === undefined ? [] : sources().filter((source) => source.trigger === current.trigger && spanOf(source) === current.span);
     // Typing on in a word keeps what shows until the next answers arrive. Another word starts empty, and so does the
@@ -103,20 +102,20 @@ export function createCompletion(slots: SlotsService, text: () => string, cursor
     }
   });
 
-  const items = createMemo(() => {
+  const items = memo(() => {
     let index = 0;
     return groups().flatMap((group) =>
       group.suggestions.map((suggestion): CompletionItem => ({ group, suggestion, index: index++, key: `${group.source.id}\u0000${suggestion.key}` })),
     );
   });
   /** The groups with suggestions, each with its items: what the listbox shows. */
-  const sections = createMemo(() =>
+  const sections = memo(() =>
     groups()
       .filter((group) => group.suggestions.length > 0)
       .map((group) => ({ group, items: items().filter((item) => item.group.source.id === group.source.id) })),
   );
   // The active suggestion by its key, so it stays put while answers arrive; a new word starts at the first.
-  const [chosenIn, setChosenIn] = createSignal<{ readonly word: TriggerMatch | undefined; readonly key: string | undefined }>();
+  const [chosenIn, setChosenIn] = signal<{ readonly word: TriggerMatch | undefined; readonly key: string | undefined }>();
   const chosen = () => {
     const choice = chosenIn();
     return choice?.word === match() ? choice?.key : undefined;

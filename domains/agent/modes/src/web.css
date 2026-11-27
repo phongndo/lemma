@@ -63,7 +63,7 @@
   flex: none;
 }
 
-/* Nothing after it on the line (no project yet): no separator. */
-.agent-mode-sep:last-child {
+/* Nothing after it on the line (no project yet): no separator. The mode's chip and dot are drawn in one fragment, which is then last. */
+[data-fragment]:last-child > .agent-mode-sep:last-child {
   display: none;
 }

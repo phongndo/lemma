@@ -2,7 +2,7 @@ import type { MenuAction } from "@lemma/frame";
 import { defineSlot } from "@lemma/web";
 import type { Place, WorkspaceStatus } from "../workspace.ts";
 import { Context } from "effect";
-import type { Accessor } from "solid-js";
+import type { Accessor } from "@lemma/web";
 import type { ProjectSettings } from "./projects.ts";
 
 export interface WorktreeDraft {

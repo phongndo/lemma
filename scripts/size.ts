@@ -30,7 +30,11 @@ const BUDGET: Readonly<Record<string, number>> = {
   // runs.
   "packages/host": 23_000,
   "packages/composition": 7_500,
-  "packages/web": 14_500,
+  // Raised from 14,500 for Effect UI: what the web app's view library, SolidJS, gave as a dependency the runtime now
+  // holds itself, since Effect UI has none of it and every plugin draws with it. That is reactive state that plugins
+  // share (reactive.ts, over Effect's atoms) and views that follow it, keep an instance's own state, portal, and draw
+  // into a plugin's own DOM (live.ts), and text fields that keep fast typing, which Effect UI would write back over.
+  "packages/web": 19_500,
   "packages/client": 5_500,
 };
 

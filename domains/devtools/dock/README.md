@@ -21,7 +21,7 @@ even while typing or with a dialog open) and `event-log.open`
 | `devtools.inspectors` | What host plugins add to `Inspectors`, read again every 2s while shown, as tables when a snapshot has their shape                                                                                                            |
 
 Its tabs show in that order; a panel of yours sits among them by `order`,
-whose values are in [its source](src/index.tsx). `devtools.trace` adds the
+whose values are in [its source](src/index.ts). `devtools.trace` adds the
 Trace panel ([its README](../trace/README.md#the-trace-panel)).
 
 ## Behavior
@@ -34,7 +34,7 @@ Trace panel ([its README](../trace/README.md#the-trace-panel)).
   Escape clears a filter being typed in. Any panel gets these by drawing its
   table and filter with `SelectableTable` and `FilterField`, or with `rowKeys`
   and `clearsOnEscape` on its own markup
-  ([`@lemma/devtools/web`](../contract/src/web/controls.tsx)). A click on a
+  ([`@lemma/devtools/web`](../contract/src/web/controls.ts)). A click on a
   button or link in a row is that control's, not the row's. While focus is in
   the dock, "/" and Ctrl/Cmd+F focus the panel's filter, its first
   `.dt-filter` input.

@@ -1,10 +1,9 @@
-import { createEffect, createSignal, on, untrack } from "solid-js";
-import type { Accessor } from "solid-js";
+import { effect, on, signal, untrack } from "@lemma/web";
+import type { Accessor, ClientService, SlotsService } from "@lemma/web";
 import { SessionChannels } from "@lemma/sessions";
 import type { SessionInfo } from "@lemma/sessions";
 import { isBlank, ThreadHolds } from "@lemma/threads";
 import type { ThreadsService } from "@lemma/threads";
-import type { ClientService, SlotsService } from "@lemma/web";
 import { loadStrings, save } from "@lemma/web/storage";
 
 /** The blank threads this tab made (`made` below), in the tab's own storage. */
@@ -56,7 +55,7 @@ export const manageBlankThreads = (deps: BlankDeps): BlankThreads => {
   const { client, slots, list, loaded, activeId, active, pendingCwd, drafted, unsent } = deps;
   const made = new Set(loadStrings(MADE_KEY, "session"));
   /** Told each change to `made`, for what follows which blank threads are this tab's. */
-  const [madeChanged, setMadeChanged] = createSignal(0);
+  const [madeChanged, setMadeChanged] = signal(0);
   const keepMade = () => {
     save(MADE_KEY, JSON.stringify([...made]), "session");
     setMadeChanged((count) => count + 1);
@@ -81,7 +80,7 @@ export const manageBlankThreads = (deps: BlankDeps): BlankThreads => {
     return creating;
   };
   // One no longer blank (or gone) is no longer a tab to land on.
-  createEffect(() => {
+  effect(() => {
     if (!loaded()) return;
     const blanks = new Set(
       list()
@@ -97,7 +96,7 @@ export const manageBlankThreads = (deps: BlankDeps): BlankThreads => {
   // The host keeps a blank thread made here while something is kept for it, and lets one go once nothing is
   // (`SessionMarks.kept`): left in a tab that closed, it goes there once it has been empty a while.
   const marking = new Set<string>();
-  createEffect(() => {
+  effect(() => {
     if (!loaded()) return;
     madeChanged();
     for (const session of list()) {
@@ -115,7 +114,7 @@ export const manageBlankThreads = (deps: BlankDeps): BlankThreads => {
   });
   // A blank thread made here, left with nothing kept for it, goes, as a tab closed does: new threads do not pile up
   // on the host. Not for the new-thread page, which lands on it again.
-  createEffect(
+  effect(
     on(activeId, (id, left) => {
       if (left === undefined || id === undefined || left === id) return;
       const session = untrack(list).find((candidate) => candidate.id === left);
@@ -169,7 +168,7 @@ export const manageBlankThreads = (deps: BlankDeps): BlankThreads => {
   // first prompt creates it. A place it could not be made in is not tried again until there is another.
   let landing = false;
   let failedIn: string | undefined;
-  createEffect(() => {
+  effect(() => {
     if (!deps.onNewThreadPage() || !loaded()) return;
     const newest = list()
       .filter((session) => made.has(session.id) && isBlank(session) && !drafted(session.id) && session.archived !== true)

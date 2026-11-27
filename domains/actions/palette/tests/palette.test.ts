@@ -1,0 +1,114 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { Layers } from "@lemma/frame";
+import { SearchListPart } from "@lemma/look";
+import type { SearchListProps } from "@lemma/look";
+import { Each, extendWebPlugin, get, island, providePageSlots, root, set, signal, state, view } from "@lemma/web";
+import type { Island, Slot, SlotItem, SlotsService, WebPluginContext, WebPluginDefinition } from "@lemma/web";
+import palette from "../src/index.ts";
+
+/** Slots over plain atoms, which the plugin adds to and the page draws from. */
+const fakeSlots = () => {
+  const atoms = new Map<string, ReturnType<typeof state<readonly SlotItem<any>[]>>>();
+  const atomOf = (slot: Slot<any>) => {
+    let found = atoms.get(slot.name);
+    if (found === undefined) atoms.set(slot.name, (found = state<readonly SlotItem<any>[]>([])));
+    return found;
+  };
+  const service = {
+    list: (slot: Slot<any>) => get(atomOf(slot)),
+    first: (slot: Slot<any>) => get(atomOf(slot))[0],
+    add: (slot: Slot<any>, item: SlotItem<any>) => {
+      set(atomOf(slot), (all) => [...all, item]);
+      return () => set(atomOf(slot), (all) => all.filter((each) => each !== item));
+    },
+    fail: (_slot: Slot<any>, _item: SlotItem<any>, error: unknown) => {
+      throw error;
+    },
+  } as unknown as SlotsService;
+  return service;
+};
+
+/** A plain search list: its field, and a line for each row, so a test reads what the palette hands it. */
+const List = view<SearchListProps>("TestSearchList", (h, props) =>
+  h.div.class("test-list").children(
+    h.input
+      .attr("aria-label", props.fieldLabel)
+      .prop("value", props.value)
+      .on("input", ({ value }) => (props.onInput(value), undefined)),
+    props.rows.map((row, index) =>
+      row.type === "option" ? h.div.key(`o${row.index}`).class("row").children(row.content(h)) : h.div.key(`l${index}`).class("line").children(row.label),
+    ),
+    h.footer(props.footer),
+  ),
+);
+
+let definition: WebPluginDefinition<any, any, any> | undefined;
+extendWebPlugin(palette, (found) => (definition = found));
+
+const shown: Island<{}>[] = [];
+const ends: (() => void)[] = [];
+afterEach(() => {
+  for (const each of shown.splice(0)) each.dispose();
+  for (const end of ends.splice(0)) end();
+  providePageSlots(undefined);
+  document.body.innerHTML = "";
+});
+
+const start = () => {
+  const slots = fakeSlots();
+  providePageSlots(slots);
+  slots.add(SearchListPart, { id: "test", component: List });
+  const [current, setCurrent] = signal<string | undefined>(undefined);
+  const services = {
+    client: { info: () => undefined, channel: { call: async () => [] } },
+    threads: { list: () => [], running: () => [], activeId: () => undefined, select: async () => {}, newThread: async () => {} },
+    workspace: { projects: () => ["/work/app"], projectName: () => "app" },
+    commands: { list: () => [], run: async () => true },
+    interactions: { open: () => [], claim: () => () => {}, claimed: () => false, answer: () => {}, dismiss: () => {} },
+    dialogs: { current, open: (id: string | undefined) => void setCurrent(id) },
+    webPlugins: { list: () => [] },
+    slots,
+  };
+  // Of the plugin's handle, the palette uses only its timer.
+  const plugin = {
+    after: (ms: number, run: () => void) => {
+      const timer = setTimeout(run, ms);
+      return () => clearTimeout(timer);
+    },
+  } as unknown as WebPluginContext<void>;
+  root((dispose) => {
+    ends.push(dispose);
+    definition!.setup(services, plugin);
+  });
+  const Page = view("Page", (h) => h.div(Each(h, { slot: Layers })));
+  const element = document.createElement("div");
+  document.body.append(element);
+  shown.push(island(Page, {}, element));
+  return { element, open: (id: string | undefined) => setCurrent(id) };
+};
+
+/** Each option by its name and detail; each other line by its label. */
+const rows = (element: Element) =>
+  [...element.querySelectorAll(".row, .line")].map((row) =>
+    row.classList.contains("row") ? `${row.querySelector(".palette-name")?.textContent} | ${row.querySelector(".palette-hint")?.textContent}` : row.textContent,
+  );
+
+describe("the palette", () => {
+  test("lists the actions while open, finds projects as typed, and opens afresh", async () => {
+    const { element, open } = start();
+    expect(element.querySelector(".test-list")).toBeNull();
+    open("palette");
+    await vi.waitFor(() => expect(rows(element)).toEqual(["Thread: Search threads | "]));
+    expect(element.querySelector("footer")?.textContent).toContain("↵ open");
+    const field = element.querySelector("input")!;
+    field.value = "app";
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    await vi.waitFor(() => expect(rows(element)).toEqual(["app | /work/app"]));
+    open(undefined);
+    await vi.waitFor(() => expect(element.querySelector(".test-list")).toBeNull());
+    open("palette");
+    await vi.waitFor(() => expect(element.querySelector("input")?.value).toBe(""));
+    expect(rows(element)).toEqual(["Thread: Search threads | "]);
+  });
+});

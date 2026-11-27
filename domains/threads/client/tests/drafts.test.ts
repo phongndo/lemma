@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createSignal } from "solid-js";
+import { signal } from "@lemma/web";
 import type { SessionInfo } from "@lemma/sessions";
 import { createDrafts, DRAFTS_KEY, SAVE_MS } from "../src/drafts.ts";
 import { browser, handle, info, rooted } from "./fakes.ts";
@@ -9,8 +9,8 @@ const image = { type: "image", data: "aGk=", mimeType: "image/png" } as const;
 const setup = (threads: readonly SessionInfo[] = [info("t1"), info("t2")]) => {
   const page = browser();
   const plugin = handle();
-  const [list, setList] = createSignal(threads);
-  const [loaded, setLoaded] = createSignal(false);
+  const [list, setList] = signal(threads);
+  const [loaded, setLoaded] = signal(false);
   const store = rooted(() => createDrafts(plugin.plugin, { list, loaded }));
   const stored = () => JSON.parse(page.local.get(DRAFTS_KEY) ?? "{}") as Record<string, string>;
   return { page, plugin, store, setList, setLoaded, stored };
@@ -68,7 +68,7 @@ describe("the drafts", () => {
     const { page } = setup();
     page.local.set(DRAFTS_KEY, JSON.stringify({ t1: "kept" }));
     const plugin = handle();
-    const [list] = createSignal([info("t1"), info("t2"), info("t3")]);
+    const [list] = signal([info("t1"), info("t2"), info("t3")]);
     const store = rooted(() => createDrafts(plugin.plugin, { list, loaded: () => true }));
     expect(store.draft("t1")).toEqual({ text: "kept", images: [] });
     store.setDraft("t2", { text: "pasted", images: [image] });

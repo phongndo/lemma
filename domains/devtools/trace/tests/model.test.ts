@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createRoot } from "solid-js";
+import { root } from "@lemma/web";
 import type { SpanRecord } from "@lemma/contracts";
 import { createTrace, KEPT, spanTime } from "../src/model.ts";
 import type { TraceSource } from "../src/model.ts";
@@ -26,7 +26,7 @@ const source = () => {
 describe("a trace a view shows", () => {
   it("keeps a span that ended while a refresh was on its way, though the answer was read before it ended", async () => {
     const { trace, answer, end } = source();
-    await createRoot(async (dispose) => {
+    await root(async (dispose) => {
       const model = createTrace(trace);
       const refreshed = model.refresh();
       // Followed before the answer arrives, and not in it; and one in both, held once.
@@ -42,7 +42,7 @@ describe("a trace a view shows", () => {
 
   it("holds the newest, as many as it keeps, and takes again a span it dropped", () => {
     const { trace, end } = source();
-    createRoot((dispose) => {
+    root((dispose) => {
       const model = createTrace(trace);
       end(...Array.from({ length: KEPT + 1 }, (_, index) => span(`s${index}`)));
       expect(model.spans()).toHaveLength(KEPT);

@@ -10,7 +10,7 @@ cost, and time. It adds:
 - the defaults of the chat's parts, in the phase `default`: `ChatUserPart`,
   `ChatThinkingPart`, `ChatToolPart`, `ChatWorkPart`, `ChatWorkGroupPart`,
   `ChatWorkingPart`, and `ChatTurnFooterPart`
-  ([`@lemma/threads`](../contract/src/parts.tsx));
+  ([`@lemma/threads`](../contract/src/parts.ts));
 - `chat.copy-prompt` and `chat.prompt-link` to `PromptActions`, under a prompt;
 - its settings to Settings › General › Conversation (`SettingsGroups`).
 

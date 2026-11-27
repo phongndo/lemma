@@ -1,5 +1,5 @@
 import { defineSlot } from "@lemma/web";
-import type { Component } from "solid-js";
+import type { SlotComponent } from "@lemma/web";
 
 /**
  * Something the user can do: listed in the command palette and, with `keys`,
@@ -13,7 +13,7 @@ export interface Action {
   readonly category?: string;
   readonly detail?: string;
   readonly keywords?: readonly string[];
-  readonly icon?: Component;
+  readonly icon?: SlotComponent;
   readonly keys?: string | readonly string[];
   /** Offered at all, in the palette and by its keys. */
   readonly when?: () => boolean;
@@ -61,7 +61,7 @@ export interface PaletteItem {
   /** Matched too, more weakly than the title. */
   readonly keywords?: readonly string[] | undefined;
   readonly shortcut?: string | undefined;
-  readonly icon?: Component | undefined;
+  readonly icon?: SlotComponent | undefined;
   /** Marked as the current one (the open session). */
   readonly current?: boolean | undefined;
   /** Asks for a value in the palette first; `run` receives it. */

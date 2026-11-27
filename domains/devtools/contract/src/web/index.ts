@@ -1,6 +1,6 @@
 import { defineSlot } from "@lemma/web";
+import type { Accessor, SlotComponent } from "@lemma/web";
 import { Context } from "effect";
-import type { Accessor, Component } from "solid-js";
 
 /**
  * A panel in the devtools (`mod+shift+d`): the router, slots, and
@@ -10,7 +10,7 @@ import type { Accessor, Component } from "solid-js";
  */
 export interface DevtoolsPanel {
   readonly title: string;
-  readonly component: Component;
+  readonly component: SlotComponent;
   /** What the panel shows, as plain JSON: for reading the app without a screen (a log, a test, an agent). */
   readonly snapshot?: () => unknown;
 }
@@ -47,5 +47,5 @@ export class Devtools extends Context.Service<Devtools, DevtoolsService>()("lemm
 export const DevtoolsActionIds = { eventLog: "event-log.open" } as const;
 export { DEVTOOLS_CONTRACT } from "../version.ts";
 export { clearsOnEscape, rowKeys } from "./keys.ts";
-export { Chips, FilterField, SelectableTable } from "./controls.tsx";
-export type { TableColumn } from "./controls.tsx";
+export { Chips, FilterField, SelectableTable } from "./controls.ts";
+export type { TableColumn } from "./controls.ts";

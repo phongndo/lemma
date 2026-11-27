@@ -1,4 +1,4 @@
-import { createSignal } from "solid-js";
+import { signal } from "@lemma/web/reactive";
 import type { NotifyService, PluginsService } from "@lemma/web";
 
 export interface ConfigSetting<T> {
@@ -20,7 +20,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 export const configSetting = <T>(plugins: PluginsService, notify: NotifyService, id: string, key: string): ConfigSetting<T> => {
   const row = () => plugins.list().find((plugin) => plugin.id === id);
   const field = () => row()?.configFields?.find((candidate) => candidate.key === key);
-  const [pending, setPending] = createSignal<{ readonly value: T }>();
+  const [pending, setPending] = signal<{ readonly value: T } | undefined>(undefined);
   const running = (): T | undefined => {
     const found = row();
     if (found === undefined) return undefined;

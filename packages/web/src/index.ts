@@ -57,6 +57,7 @@
 export * from "./runtime.ts";
 export * from "./slots.ts";
 export * from "./define.ts";
-export * from "./draw.tsx";
-export { usePlugin } from "./owner.ts";
-export * from "./parts.tsx";
+export * from "./parts.ts";
+export { pluginById } from "./owner.ts";
+export * from "./reactive.ts";
+export * from "./live.ts";

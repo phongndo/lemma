@@ -1,5 +1,5 @@
-import { createSignal } from "solid-js";
-import type { Accessor } from "solid-js";
+import { get, peek, set, state } from "./reactive.ts";
+import type { Accessor } from "./reactive.ts";
 
 /**
  * How near its end, in pixels, a scroller counts as at it: about a line. Only a scroll up stops following, so
@@ -32,7 +32,8 @@ export interface StickToBottom {
  * it shows calls `keep`.
  */
 export const createStickToBottom = (scroller: () => HTMLElement | undefined): StickToBottom => {
-  const [stuck, setStuck] = createSignal(true);
+  const stuck = state(true);
+  const setStuck = (value: boolean) => set(stuck, value);
   let lastTop = 0;
   const atEnd = (element: HTMLElement) => element.scrollHeight - element.scrollTop - element.clientHeight < NEAR_END;
   const toEnd = (smooth: boolean) =>
@@ -44,7 +45,7 @@ export const createStickToBottom = (scroller: () => HTMLElement | undefined): St
       lastTop = element.scrollTop;
     });
   return {
-    stuck,
+    stuck: () => get(stuck),
     onScroll: () => {
       const element = scroller();
       if (element === undefined) return;
@@ -58,7 +59,7 @@ export const createStickToBottom = (scroller: () => HTMLElement | undefined): St
       toEnd(smooth);
     },
     keep: () => {
-      if (stuck()) toEnd(false);
+      if (peek(stuck)) toEnd(false);
     },
     placed: () => {
       const element = scroller();

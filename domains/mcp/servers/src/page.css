@@ -108,6 +108,7 @@
 
 .integration-icon > svg,
 .integration-icon > img,
+.integration-icon > [data-fragment] > img,
 .integration-icon > span,
 .integration-icon > .icon {
   width: 22px;
@@ -237,6 +238,7 @@
 
 .integration-head .integration-icon > svg,
 .integration-head .integration-icon > img,
+.integration-head .integration-icon > [data-fragment] > img,
 .integration-head .integration-icon > span,
 .integration-head .integration-icon > .icon {
   width: 30px;
@@ -352,6 +354,7 @@
   padding-top: 8px;
 }
 
-.integration-icon > img {
+.integration-icon > img,
+.integration-icon > [data-fragment] > img {
   object-fit: contain;
 }

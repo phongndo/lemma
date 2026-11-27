@@ -64,7 +64,7 @@ export const pages = async (): Promise<string> => {
     "a page is not drawn after the turn's work and above its answer",
   );
   assert.equal(
-    await page.locator(".tool-display").count(),
+    await page.locator(".tool-display:not([hidden])").count(),
     frames.length,
     "a call that draws nothing outside the fold (a script that showed no page) leaves an empty box in the turn",
   );
@@ -96,7 +96,7 @@ export const pages = async (): Promise<string> => {
     ["Commits", "Summary"],
     "opening the work draws a page again",
   );
-  assert.equal(await page.locator(".tool-display").count(), 2, "opening the work leaves an empty box under a script that showed no page");
+  assert.equal(await page.locator(".tool-display:not([hidden])").count(), 2, "opening the work leaves an empty box under a script that showed no page");
 
   // The look changes: the page follows it without loading again.
   const theme = await page.evaluate(() => document.documentElement.dataset.theme);

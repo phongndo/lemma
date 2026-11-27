@@ -10,7 +10,7 @@ lists (Connected, Popular, All providers, a search's results, and Custom) to
 connect again to `ErrorActions` (in `@lemma/threads`), the
 `LlmActionIds.providers` action ("Log in to a provider…") to `Actions`, and
 its row as the default of `ProviderRowPart`
-([`@lemma/llm/web`](../contract/src/web/parts.tsx)).
+([`@lemma/llm/web`](../contract/src/web/parts.ts)).
 
 | Config  | Default | What it does                                                                                                                                                                                          |
 | ------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -11,6 +11,7 @@
     "ui:check": "node --conditions=lemma-source scripts/check-ui.ts"
   },
   "dependencies": {
+    "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830",
     "@lemma/actions": "workspace:*",
     "@lemma/actions-keymap": "workspace:*",
     "@lemma/actions-keys-page": "workspace:*",
@@ -59,7 +60,7 @@
     "@lemma/release": "workspace:*",
     "@lemma/release-updates": "workspace:*",
     "@lemma/router": "workspace:*",
-    "@lemma/router-solid": "workspace:*",
+    "@lemma/router-ui": "workspace:*",
     "@lemma/sessions": "workspace:*",
     "@lemma/settings": "workspace:*",
     "@lemma/settings-page": "workspace:*",
@@ -98,7 +99,6 @@
     "effect": "4.1.6",
     "marked": "18.3.0",
     "shiki": "4.6.0",
-    "solid-js": "1.9.20",
     "tailwindcss": "4.3.5"
   },
   "devDependencies": {
@@ -106,9 +106,9 @@
     "@tailwindcss/oxide": "4.3.5",
     "@tailwindcss/vite": "4.3.5",
     "@types/node": "24.19.4",
+    "happy-dom": "^21.0.4",
     "tsrs": "7.1.0-beta.tsrs5",
     "vite": "8.4.0",
-    "vite-plugin-solid": "2.11.17",
     "vitest": "5.1.2"
   }
 }

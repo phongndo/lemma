@@ -1,7 +1,7 @@
-import { createEffect, createRoot, createSignal } from "solid-js";
+import { effect, get, root, set, state } from "@lemma/web/reactive";
 import { createBrowserHistory, createEntryStore, createRouter, interceptLinks } from "@lemma/router";
 import type { AnyRoute, KeyValueStorage } from "@lemma/router";
-import { createRouteSignals } from "@lemma/router-solid";
+import { createRouteAtoms } from "@lemma/router-ui";
 import { Pages } from "@lemma/web";
 import type { NotifyService, Page, RouterService, WebPluginsService, SlotItem, SlotsService } from "@lemma/web";
 
@@ -74,13 +74,13 @@ export function createRouterService(options: {
     },
   });
   const releases: (() => void)[] = [router.destroy, history.destroy];
-  return createRoot((disposeRoot) => {
-    const signals = createRouteSignals(router);
+  return root((disposeRoot) => {
+    const signals = createRouteAtoms(router);
     releases.push(signals.dispose);
-    const [journal, setJournal] = createSignal(router.journal(), { equals: false });
-    releases.push(router.onEvent(() => setJournal(router.journal())));
+    const journal = state(router.journal(), { equals: false });
+    releases.push(router.onEvent(() => set(journal, router.journal())));
     // Pages come and go with their plugins; the location is matched again each time.
-    createEffect(() => {
+    effect(() => {
       const pages = slots.list(Pages);
       const malformed = pages.filter((page) => !isRoute(page.route));
       // Its plugin's fault: the item leaves the slot, and this runs again without it.
@@ -93,7 +93,7 @@ export function createRouterService(options: {
       }
     });
     // Plugins come and go from the composition too: a route is known while any known plugin declares it.
-    createEffect(() => {
+    effect(() => {
       const declared = plugins.routes().filter(({ route, pluginId }) => {
         if (isRoute(route)) return true;
         console.warn(`lemma router: "${pluginId}" declares a route not made with defineRoute; it is left out`);
@@ -124,19 +124,19 @@ export function createRouterService(options: {
 
     // State kept with history entries (a scroll position), back with the entry on back, forward, and reload.
     const store = createEntryStore({ storage: sessionStore(), key: ENTRIES_KEY, limit: ENTRIES_KEPT });
-    const [entryStates, setEntryStates] = createSignal(store.all());
-    releases.push(store.subscribe(() => setEntryStates(store.all())));
+    const entryStates = state(store.all());
+    releases.push(store.subscribe(() => set(entryStates, store.all())));
     const entry = <T>(name: string) => {
-      const key = signals.location().key;
+      const key = get(signals.location).key;
       return { get: () => store.get<T>(key, name), set: (value: T) => store.set(key, name, value) };
     };
 
     return {
       router: {
-        location: signals.location,
-        match: signals.match,
+        location: () => get(signals.location),
+        match: () => get(signals.match),
         matchHref: router.matchHref,
-        matchOf: signals.matchOf,
+        matchOf: (route) => get(signals.matchOf(route)),
         href: router.href,
         navigate: router.navigate,
         back: router.back,
@@ -145,9 +145,9 @@ export function createRouterService(options: {
         entry,
         explain: router.explain,
         // Pages coming and going change it without an event; reading both keeps it current.
-        inspect: () => (journal(), slots.list(Pages), router.inspect()),
-        journal,
-        entryStates,
+        inspect: () => (get(journal), slots.list(Pages), router.inspect()),
+        journal: () => get(journal),
+        entryStates: () => get(entryStates),
       },
       dispose: () => {
         disposeRoot();

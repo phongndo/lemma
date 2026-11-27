@@ -1,4 +1,3 @@
-import { onCleanup } from "solid-js";
 import { nothingFocused } from "@lemma/frame";
 import { focusStep } from "@lemma/web/keys";
 import type { WebPluginContext } from "@lemma/web";
@@ -19,7 +18,7 @@ const neighbourOf = (row: Element): HTMLElement | undefined => {
  * Keeps focus in `list` as its rows change: a row that goes with focus in it (archived, deleted, discarded) hands it to
  * its neighbour (`neighbourOf`), or, with none, the first row or `fallback` (the new-thread button); one moved (pinned)
  * keeps it. Focus the person takes out of the list (another control, a press elsewhere) is left alone. Returns the
- * list's `focusin` and `focusout` handlers.
+ * list's `focusin` and `focusout` handlers, and what stops it.
  */
 export const keepFocus = (plugin: Pick<WebPluginContext<unknown>, "listen">, list: HTMLElement, fallback: () => HTMLElement | undefined) => {
   let kept: { readonly focused: HTMLElement; readonly next: HTMLElement | undefined } | undefined;
@@ -47,7 +46,6 @@ export const keepFocus = (plugin: Pick<WebPluginContext<unknown>, "listen">, lis
     });
   });
   observer.observe(list, { childList: true, subtree: true });
-  onCleanup(() => observer.disconnect());
   /** Focus is going somewhere outside the list, a press or a control: the person's, not the list's to keep. */
   const forget = (to: EventTarget | null) => {
     if (to instanceof Node && !list.contains(to)) kept = undefined;
@@ -56,8 +54,15 @@ export const keepFocus = (plugin: Pick<WebPluginContext<unknown>, "listen">, lis
   const pressed = (on: EventTarget | null) => {
     if (!(on instanceof Element) || !list.contains(on) || on.closest(TAKES_FOCUS) === null) kept = undefined;
   };
-  onCleanup(plugin.listen(document, "pointerdown", (event) => pressed(event.target), { capture: true }));
-  return { focusIn: remember, focusOut: (event: FocusEvent) => forget(event.relatedTarget) };
+  const unlisten = plugin.listen(document, "pointerdown", (event) => pressed(event.target), { capture: true });
+  return {
+    focusIn: remember,
+    focusOut: (event: FocusEvent) => forget(event.relatedTarget),
+    dispose: () => {
+      observer.disconnect();
+      unlisten();
+    },
+  };
 };
 
 /** Moves focus between rows with ↑ and ↓ (`focusStep`), from a row only: a control in one keeps its keys. */

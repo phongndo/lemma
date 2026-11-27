@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createSignal } from "solid-js";
 import { ThreadWaits } from "@lemma/threads";
 import type { ThreadWait } from "@lemma/threads";
+import { signal } from "@lemma/web";
 import type { SlotsService } from "@lemma/web";
 import { createAttention, UNSEEN_KEY } from "../src/attention.ts";
 import { browser, handle, info, rooted } from "./fakes.ts";
@@ -10,11 +10,11 @@ const setup = (options: { readonly looking?: boolean } = {}) => {
   const page = browser();
   if (options.looking === false) page.look(false);
   const plugin = handle();
-  const [list, setList] = createSignal([info("t1"), info("t2")]);
-  const [loaded, setLoaded] = createSignal(true);
-  const [running, setRunning] = createSignal<readonly string[]>([]);
-  const [activeId, setActiveId] = createSignal<string>();
-  const [waits, setWaits] = createSignal<readonly ThreadWait[]>([]);
+  const [list, setList] = signal([info("t1"), info("t2")]);
+  const [loaded, setLoaded] = signal(true);
+  const [running, setRunning] = signal<readonly string[]>([]);
+  const [activeId, setActiveId] = signal<string>();
+  const [waits, setWaits] = signal<readonly ThreadWait[]>([]);
   const slots = { list: (slot: unknown) => (slot === ThreadWaits ? waits() : []) } as unknown as SlotsService;
   const store = rooted(() => createAttention(plugin.plugin, slots, { list, loaded, running, activeId }));
   const stored = () => JSON.parse(page.local.get(UNSEEN_KEY) ?? "{}") as Record<string, { readonly reason: string }>;
@@ -65,8 +65,8 @@ describe("attention", () => {
     const { page } = setup({ looking: false });
     page.local.set(UNSEEN_KEY, JSON.stringify({ t1: { reason: "max-steps", at: 5 }, gone: { reason: "done", at: 6 } }));
     const plugin = handle();
-    const [list, setList] = createSignal([info("t1"), info("gone")]);
-    const [loaded, setLoaded] = createSignal(false);
+    const [list, setList] = signal([info("t1"), info("gone")]);
+    const [loaded, setLoaded] = signal(false);
     const slots = { list: () => [] } as unknown as SlotsService;
     const store = rooted(() => createAttention(plugin.plugin, slots, { list, loaded, running: () => [], activeId: () => undefined }));
     expect(store.attention().size).toBe(0);

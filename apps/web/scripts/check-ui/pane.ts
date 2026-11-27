@@ -108,6 +108,8 @@ export const pane = async (): Promise<string> => {
   // keeps ⌘W) closes it, and the last one the pane, the thread staying.
   await page.click(".thread-inspector-open >> nth=2", { button: "right" });
   await page.click(".popover [role=menuitem] >> text=Close others");
+  // The page draws the change in a later frame.
+  await page.waitForFunction(() => document.querySelectorAll(".thread-inspector-open").length === 1, undefined, { timeout: 5_000 }).catch(() => undefined);
   assert.deepEqual(await titles(), ["Trace"]);
   await page.click(".thread-inspector-tab.shown .thread-inspector-close");
   await page.waitForSelector(".thread-inspector", { state: "detached" });
@@ -140,6 +142,13 @@ export const pane = async (): Promise<string> => {
       const pane = document.querySelector(".thread-inspector")!.getBoundingClientRect().width;
       return Math.round((pane / document.querySelector(".main")!.getBoundingClientRect().width) * 100);
     });
+  /** Reads `read` until it gives `want`, for a while: the page draws a change in a later frame. */
+  const settles = async (read: () => Promise<number>, want: number, failure: string) => {
+    const until = Date.now() + 3_000;
+    let got = await read();
+    while (got !== want && Date.now() < until) got = await read();
+    assert.equal(got, want, failure);
+  };
   assert.equal(await paneWidth(), 480, "the pane does not open at its first width");
   const edge = (await page.locator(".thread-inspector-edge").boundingBox())!;
   const main = (await page.locator(".main").boundingBox())!;
@@ -147,12 +156,12 @@ export const pane = async (): Promise<string> => {
   await page.mouse.down();
   await page.mouse.move(main.x + main.width * 0.5, edge.y + 200, { steps: 4 });
   await page.mouse.up();
-  assert.equal(await share(), 50, "dragging the pane's edge does not set its share");
+  await settles(share, 50, "dragging the pane's edge does not set its share");
   await page.setViewportSize({ width: 1500, height: 900 });
   assert.equal(await share(), 50, "the pane does not keep its share as the window widens");
   await page.setViewportSize({ width: 1200, height: 900 });
   await page.dblclick(".thread-inspector-edge");
-  assert.equal(await paneWidth(), 480, "a double-click on the pane's edge does not give it its first width");
+  await settles(paneWidth, 480, "a double-click on the pane's edge does not give it its first width");
   await page.setViewportSize({ width: 1800, height: 900 });
   assert.equal(await share(), 40, "the pane does not open at 40% of a wide page");
   await page.setViewportSize({ width: 1200, height: 900 });
@@ -179,7 +188,7 @@ export const pane = async (): Promise<string> => {
     return next;
   }, thread);
   await page.waitForFunction((id) => location.pathname === `/threads/${id}`, other);
-  assert.equal(await page.locator(".thread-inspector").count(), 0, "another thread showed this one's pane");
+  await page.waitForSelector(".thread-inspector", { state: "detached", timeout: 3_000 }).catch(() => assert.fail("another thread showed this one's pane"));
   await page.goBack();
   await page.waitForSelector(".thread-inspector .trj");
   // Its switch closes it; the header's opens it again at the tab it showed.
@@ -194,6 +203,8 @@ export const pane = async (): Promise<string> => {
   // as it was.
   await page.keyboard.press("ControlOrMeta+,");
   await page.waitForFunction(() => location.pathname.startsWith("/settings"));
+  // Settings is drawn in a later frame: until then the thread's page, and its keys, are still there.
+  await page.waitForSelector(".thread-chat", { state: "detached" });
   await page.keyboard.press("ControlOrMeta+i");
   await page.reload();
   await page.click(".settings-nav-item >> text=Plugins");
@@ -202,6 +213,7 @@ export const pane = async (): Promise<string> => {
   await page
     .waitForFunction((path) => `${location.pathname}${location.search}` === path, thread, { timeout: 5_000 })
     .catch(async () => assert.fail(`closing settings after a reload went to ${await where()}`));
+  await page.waitForSelector(".turn");
   assert.equal(await page.locator(".thread-inspector").count(), 0, "⌘I over Settings opened the thread's pane");
   expectNoErrors("using the inspection pane");
   return "a trajectory record's pipeline says who shaped it; the pane's tabs open, move, and close, keep a width, maximize, follow the address, and are each thread's own";

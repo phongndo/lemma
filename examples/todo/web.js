@@ -1,6 +1,6 @@
 // The todo plugin's web half: how its calls show, and a Todos view of the thread (see README.md).
 // It needs no build step; package.json's `lemma` manifest names it beside the host half, todo.ts.
-export default ({ defineWebPlugin, contracts: { Icon, Slots, Threads, ToolViews, Views, latestDetails }, solid: { createMemo, For, Show }, html }) => {
+export default ({ defineWebPlugin, view, reactive: { memo }, contracts: { Slots, Threads, ToolViews, Views, iconView, latestDetails } }) => {
   /** The list on a branch, as the host half reads it: the `details` of the last successful `todo` call. */
   const todosOf = (branch) => {
     const todos = latestDetails(branch, "todo")?.todos;
@@ -16,7 +16,7 @@ export default ({ defineWebPlugin, contracts: { Icon, Slots, Threads, ToolViews,
 
   return defineWebPlugin({
     id: "todo",
-    api: 5,
+    api: 6,
     uses: ["lemma/threads@2"],
     styles,
     requires: { slots: Slots, threads: Threads },
@@ -32,21 +32,26 @@ export default ({ defineWebPlugin, contracts: { Icon, Slots, Threads, ToolViews,
         streaming: "text",
         action: ["updated", "todo list", "todo lists"],
       });
-      const todos = createMemo(() => todosOf(threads.branch()));
+      const todos = memo(() => todosOf(threads.branch()));
       slots.add(Views, {
         id: "todo",
         order: 30,
         title: "Todos",
-        icon: () => html`<${Icon} name="check" />`,
-        component: () => html`
-          <div class="todo-view">
-            <${Show} when=${() => todos().length > 0} fallback=${html`<p class="muted">No todos in this thread.</p>`}>
-              <ul>
-                <${For} each=${todos}> ${(todo) => html`<li class=${todo.done ? "done" : ""}><span class="muted">#${todo.id}</span> ${todo.text}</li>`} <//>
-              </ul>
-            <//>
-          </div>
-        `,
+        icon: iconView("check"),
+        component: view("TodoView", (h) =>
+          h.div.class("todo-view").children(
+            todos().length > 0
+              ? h.ul(
+                  todos().map((todo) =>
+                    h.li
+                      .key(String(todo.id))
+                      .class(todo.done ? "done" : "")
+                      .children(h.span.class("muted").children(`#${todo.id}`), ` ${todo.text}`),
+                  ),
+                )
+              : h.p.class("muted").children("No todos in this thread."),
+          ),
+        ),
       });
     },
   });

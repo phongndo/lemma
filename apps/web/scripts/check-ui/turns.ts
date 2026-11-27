@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { startHost } from "./hosts.ts";
 import { atBlankThread, boot, checkPlugin } from "./shared.ts";
-import type { Channel, Contracts } from "./shared.ts";
+import type { Api, Channel, Contracts } from "./shared.ts";
 
 /** A plugin of the user's answering two prompts itself, as `/compact` is answered, rather than placing them. */
 const ANSWERS = `import { definePlugin } from "@lemma/core/plain";
@@ -180,15 +180,13 @@ export const turns = async (): Promise<string> => {
   // The row is a part: a plugin's own replaces it, and the default returns when that goes.
   await checkPlugin(page);
   await page.evaluate(async () => {
-    const { ComposerQueuedPart } = (await import("/src/ui/api.ts" as string)).api.contracts as Contracts;
+    const { api } = (await import("/src/ui/api.ts" as string)) as { readonly api: Api };
+    const { ComposerQueuedPart } = api.contracts;
     window.removeRow = window.checkSlots.add(ComposerQueuedPart, {
       id: "check.queued",
-      component: (props: { prompt: { requestId: string } }) => {
-        const element = document.createElement("li");
-        element.className = "check-queued";
-        element.textContent = props.prompt.requestId;
-        return element;
-      },
+      component: api.view<{ readonly prompt: { readonly requestId: string } }>("CheckQueued", (h, props) =>
+        h.li.class("check-queued").children(props.prompt.requestId),
+      ),
     });
   });
   await page
@@ -326,13 +324,14 @@ export const turns = async (): Promise<string> => {
   assert(refused !== undefined && edited !== undefined && refused !== edited, "an edited prompt was sent with the failed one's request id");
   // Escape in the prompt stops the running turn when pressed twice (`stop`); the first says so, and stops nothing, nor
   // does one held down. Presses that must land within the window go in one task, so none depends on how fast the page
-  // answers.
+  // answers. The page draws what they change a moment later: the hint is waited for, and its absence read two frames on.
   await page.waitForSelector(".send.stop");
   const escapes = (repeats: readonly boolean[]) =>
-    page.evaluate((repeats) => {
+    page.evaluate(async (repeats) => {
       const input = document.querySelector("textarea")!;
       for (const repeat of repeats)
         input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", repeat, bubbles: true, composed: true, cancelable: true }));
+      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
       return document.querySelector(".composer-hint") !== null;
     }, repeats);
   // A steer the stopped turn never places waits for the next prompt, with the queue, where it can be withdrawn.
@@ -340,7 +339,8 @@ export const turns = async (): Promise<string> => {
   await page.keyboard.press("Enter");
   await page.waitForSelector(".steer-pending:has-text('held for the next')");
   await page.focus("textarea");
-  assert(await escapes([false]), "a first Escape while a turn runs does not say a second stops it");
+  await escapes([false]);
+  await page.waitForSelector(".composer-hint", { timeout: 900 }).catch(() => assert.fail("a first Escape while a turn runs does not say a second stops it"));
   // The window closes: a press after it is a first again.
   await page.waitForSelector(".composer-hint", { state: "detached" });
   assert(!(await escapes([true])), "Escape held down counts as presses");

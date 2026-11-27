@@ -28,7 +28,7 @@ const domainPackages = domains.flatMap((domain) =>
 
 // The core and the router can leave this repository as they are: their docs link within those packages only, never to
 // the app's docs, so a copy of the directories keeps every link working.
-const frameworks = ["packages/core", "packages/router", "packages/router-solid"].map((dir) => join(root, dir));
+const frameworks = ["packages/core", "packages/router", "packages/router-ui"].map((dir) => join(root, dir));
 const linkProblems: string[] = [];
 for (const home of frameworks) {
   for (const file of walk(home).filter((path) => path.endsWith(".md"))) {

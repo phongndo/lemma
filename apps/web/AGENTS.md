@@ -9,6 +9,10 @@ questions. The bundled plugins are defaults that sit on the same footing as a
 user's web half. Build every default so a user could have written it and could
 replace it.
 
+Views are Effect UI components over the page's atoms: [Writing
+views](../../docs/views.md) says how one draws, keeps state, and meets other
+plugins.
+
 ## Where each kind of code goes
 
 - **A plugin** is a package in its domain's folder, `domains/<domain>/<name>`,
@@ -67,7 +71,7 @@ replace it.
   (`definePart(name, fallback)`): native markup with no styling of its own,
   used while nothing provides the part. The parts the always-on plugins draw
   (`frame.shell`, `frame.pages`, `settings.page`, `settings.plugins`) have
-  one, in `@lemma/look`'s `fallbacks.tsx`, so with `look.kit` off the Plugins
+  one, in `@lemma/look`'s `fallbacks.ts`, so with `look.kit` off the Plugins
   page still works; give one to any part they start to draw
   (`tests/ui.test.ts` fails until you do).
 - **A model** is pure data and functions: in the plugin that uses it, or in
@@ -109,13 +113,13 @@ replace it.
    would use, as the sidebar's buttons and the palette's sources do.
 3. Keep the plugin's effects inside what it owns: its slot items, its parts,
    its own DOM (through refs), its stylesheet. What it starts beyond them goes
-   through its handle (`plugin` in setup, `usePlugin()` in a component it
-   draws): `listen` for the page's events, `every` and `after` for timers,
+   through its handle (`plugin` in setup, which the components it makes
+   keep): `listen` for the page's events, `every` and `after` for timers,
    `action` for an event handler that returns a promise, so each ends with it
    and fails as its fault (`check-boundaries` fails a page-wide
    `addEventListener`, a `setInterval`, or a handler that drops a promise).
    Draw what a slot holds with `Contained`, `Each`, or `First` from
-   `@lemma/web`, never a bare `Dynamic`: an item that throws then fails alone,
+   `@lemma/web`, never by calling its component: an item that throws then fails alone,
    named for its plugin, and a region shows its next item. A component handed over as data (a
    completion's icon) draws with `Isolated`. Overlays are `Layers` items drawn
    with the `dialog` part; app-wide keys are `Actions`, and an overlay handles

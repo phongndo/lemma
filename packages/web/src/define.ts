@@ -1,10 +1,10 @@
 import type { Schema } from "effect";
-import { catchError, createRoot } from "solid-js";
 import type { Capabilities, Plugin, Services } from "@lemma/core";
 import { definePlugin as definePlainPlugin, PluginStopped } from "@lemma/core/plain";
 import type { PlainSetup } from "@lemma/core/plain";
 import type { AnyRoute } from "@lemma/router";
 import { owners } from "./owner.ts";
+import { root } from "./reactive.ts";
 import { Client, Slots, WebApi } from "./runtime.ts";
 import type { ClientService } from "./runtime.ts";
 import type { SlotsService } from "./slots.ts";
@@ -19,7 +19,7 @@ const CONTEXT_KEYS = ["id", "signal", "onCleanup", "background", "task", "after"
  * What a web plugin's `setup` receives besides its services: the same handle a host plugin written with promises has
  * (`@lemma/core/plain`), but for what only the host has (hooks, events, registries). Everything it starts through
  * it is the plugin's: it ends when the plugin stops, and what fails in it is the plugin's fault, named for it.
- * Components drawn for the plugin's slot items reach it with `usePlugin`.
+ * The components it makes in `setup` keep it, so what they start is the plugin's too.
  */
 export interface WebPluginContext<Config> extends Pick<PlainSetup<Config>, (typeof CONTEXT_KEYS)[number]> {
   /** Decoded from the plugin's `config` Schema; its row in config.jsonc's `plugins` sets it. */
@@ -54,8 +54,9 @@ export interface WebPluginDefinition<Requires extends Capabilities, Provides ext
    */
   readonly routes?: readonly AnyRoute[];
   /**
-   * Runs once when the plugin starts, inside its own Solid root: signals,
-   * memos, and effects created here live until the plugin stops. Returns the
+   * Runs once when the plugin starts, as its own reactive owner (`root` in
+   * `@lemma/web/reactive`): states, computeds, and effects created here live
+   * until the plugin stops. Returns the
    * services it provides, by the names in `provides`. Throwing fails this
    * plugin (and halts what requires it) without touching the others, and so
    * does a computation made here throwing later: its state may be half
@@ -184,8 +185,8 @@ const API = "~api";
  * Dependencies and exports are named records of capability tags, handed over
  * as they are (the web app's contracts are promise-based already), except
  * `Slots`, which each plugin receives as its own, so what it adds is
- * attributed to it. `setup` runs in its own Solid root, inside an error
- * boundary, and its stylesheet applies while it runs. The kernel still plans,
+ * attributed to it. `setup` runs as its own reactive owner, whose failing
+ * computations are its faults, and its stylesheet applies while it runs. The kernel still plans,
  * orders, replaces, and supervises it like any host plugin.
  */
 export function defineWebPlugin<const Requires extends Capabilities = {}, const Provides extends Capabilities = {}, Config = void>(
@@ -232,17 +233,23 @@ export function defineWebPlugin<const Requires extends Capabilities = {}, const 
         let failed: { readonly error: unknown } | undefined;
         // Once is enough: the plugin is stopping, and a computation may throw again before it has.
         let faulted = false;
-        const made = createRoot((dispose) => {
+        // Errors from here on reach the plugin, not the page: uncaught, one would leave other plugins' views unupdated.
+        const onError = (error: unknown) => {
+          if (!started) failed ??= { error };
+          else if (!faulted) {
+            faulted = true;
+            plugin.fault("effects", error, { fatal: true });
+          }
+        };
+        const made = root((dispose) => {
           plugin.onCleanup(dispose);
-          // Errors from here on reach the plugin, not the page: uncaught, one would leave other plugins' views unupdated.
-          return catchError(setup, (error) => {
-            if (!started) failed ??= { error };
-            else if (!faulted) {
-              faulted = true;
-              plugin.fault("effects", error, { fatal: true });
-            }
-          });
-        });
+          try {
+            return setup();
+          } catch (error) {
+            onError(error);
+            return undefined;
+          }
+        }, onError);
         if (failed !== undefined) throw failed.error;
         started = true;
         return made as ReturnType<typeof setup>;

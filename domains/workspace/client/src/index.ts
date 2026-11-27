@@ -1,4 +1,3 @@
-import { createEffect, createMemo, createSignal, on, untrack } from "solid-js";
 import { WorkspaceChannels } from "@lemma/workspace";
 import type { Place, WorkspaceStatus } from "@lemma/workspace";
 import { load, loadJson, loadStrings, recordOf, save } from "@lemma/web/storage";
@@ -6,7 +5,7 @@ import { branchSlug } from "./slug.ts";
 import { knownProjects, patchProjectSettings, projectName, Workspace, WORKSPACE_CONTRACT } from "@lemma/workspace/web";
 import type { ProjectSettings, WorktreeDraft } from "@lemma/workspace/web";
 import { Threads } from "@lemma/threads";
-import { Client, Notify, defineWebPlugin } from "@lemma/web";
+import { Client, Notify, defineWebPlugin, effect, memo, on, signal, untrack } from "@lemma/web";
 
 const PROJECTS_KEY = "lemma.projects";
 const WORKTREE_KEY = "lemma.newWorktree";
@@ -34,18 +33,18 @@ export default defineWebPlugin({
   requires: { client: Client, notify: Notify, threads: Threads },
   provides: { workspace: Workspace },
   setup: ({ client, notify, threads }, plugin) => {
-    const [added, setAdded] = createSignal<readonly string[]>(loadStrings(PROJECTS_KEY));
-    const [status, setStatus] = createSignal<WorkspaceStatus>();
+    const [added, setAdded] = signal<readonly string[]>(loadStrings(PROJECTS_KEY));
+    const [status, setStatus] = signal<WorkspaceStatus>();
     const statusOf = (path: string) => client.channel.call(WorkspaceChannels.status, { path });
-    const [settings, setSettings] = createSignal<Readonly<Record<string, ProjectSettings>>>(loadJson(PROJECT_SETTINGS_KEY, {}, recordOf(isProjectSettings)));
-    const [worktree, setWorktreeDraft] = createSignal<WorktreeDraft>({ enabled: load(WORKTREE_KEY) === "1" });
-    const [fromRemote, setFromRemote] = createSignal(load(FROM_REMOTE_KEY) === "1");
+    const [settings, setSettings] = signal<Readonly<Record<string, ProjectSettings>>>(loadJson(PROJECT_SETTINGS_KEY, {}, recordOf(isProjectSettings)));
+    const [worktree, setWorktreeDraft] = signal<WorktreeDraft>({ enabled: load(WORKTREE_KEY) === "1" });
+    const [fromRemote, setFromRemote] = signal(load(FROM_REMOTE_KEY) === "1");
 
     // Where each thread's folder, and each folder added by hand, sits: asked for all those not yet asked about at once,
     // and again for one where a turn ended (it may have switched branches) or that `refreshPlaces` names.
-    const [places, setPlaces] = createSignal<Readonly<Record<string, Place>>>({});
+    const [places, setPlaces] = signal<Readonly<Record<string, Place>>>({});
     /** Folders the host could not place (the call failed, or a replacement serves none): each its own project meanwhile. */
-    const [unplaced, setUnplaced] = createSignal<ReadonlySet<string>>(new Set());
+    const [unplaced, setUnplaced] = signal<ReadonlySet<string>>(new Set());
     const asked = new Set<string>();
     /** Each folder's latest request, so an answer to an older one that arrives after a newer one is dropped. */
     const latest = new Map<string, number>();
@@ -71,7 +70,7 @@ export default defineWebPlugin({
       }
     };
     let wasConnected = false;
-    createEffect(() => {
+    effect(() => {
       const connected = client.connected();
       if (connected && !wasConnected) for (const path of untrack(unplaced)) asked.delete(path);
       wasConnected = connected;
@@ -79,7 +78,7 @@ export default defineWebPlugin({
       const unasked = [...new Set([...threads.list().map((session) => session.cwd), ...added()])].filter((cwd) => !asked.has(cwd));
       void refreshPlaces(unasked);
     });
-    createEffect(
+    effect(
       on(threads.running, (running, before) => {
         const ended = (before ?? []).filter((id) => !running.includes(id));
         const cwds = ended.flatMap((id) => threads.list().find((session) => session.id === id)?.cwd ?? []);
@@ -94,25 +93,25 @@ export default defineWebPlugin({
     /** Whether a new thread in `cwd` starts in a worktree: its project's setting, else the global one. */
     const worktreeDefault = (cwd: string | undefined) => (cwd === undefined ? undefined : settings()[projectOf(cwd)]?.worktree) ?? load(WORKTREE_KEY) === "1";
 
-    const standaloneDir = createMemo(() => {
+    const standaloneDir = memo(() => {
       const home = client.info()?.home;
       return home === undefined ? undefined : `${home.replace(/\/+$/, "")}/scratch`;
     });
-    const workingDir = createMemo(() => threads.active()?.cwd ?? threads.pendingCwd() ?? standaloneDir());
-    const project = createMemo(() => {
+    const workingDir = memo(() => threads.active()?.cwd ?? threads.pendingCwd() ?? standaloneDir());
+    const project = memo(() => {
       const dir = workingDir();
       return dir === undefined ? undefined : projectOf(dir);
     });
     const isStandalone = (cwd: string | undefined) => cwd !== undefined && cwd === standaloneDir();
     // Removed projects stay out of the list until a thread starts in them again (or they are added again).
-    const [hidden, setHidden] = createSignal<readonly string[]>(loadStrings(HIDDEN_KEY));
+    const [hidden, setHidden] = signal<readonly string[]>(loadStrings(HIDDEN_KEY));
     const setHiddenSaved = (next: readonly string[]) => {
       setHidden(next);
       save(HIDDEN_KEY, next.length === 0 ? undefined : JSON.stringify(next));
     };
     // A new thread starts in the project of the one shown, not in its worktree: another task there starts afresh. Not in
     // one just removed (its threads deleted with it), where a new thread would bring it back.
-    createEffect(() => {
+    effect(() => {
       const shown = threads.active();
       if (shown === undefined) return;
       const home = projectOf(shown.cwd);
@@ -135,7 +134,7 @@ export default defineWebPlugin({
       })().finally(() => {
         startingStandalone = undefined;
       }));
-    const projects = createMemo(() => knownProjects(threads.list(), added(), { hidden: hidden(), standalone: standaloneDir(), projectOf: placedProject }));
+    const projects = memo(() => knownProjects(threads.list(), added(), { hidden: hidden(), standalone: standaloneDir(), projectOf: placedProject }));
     /** A new thread here starts in a new worktree: the draft on, in a checkout that is not a worktree already. */
     const newWorktree = () => {
       const git = status()?.git;
@@ -156,18 +155,21 @@ export default defineWebPlugin({
         /* keep the last known status */
       }
     };
-    createEffect(
-      on([workingDir, client.connected], () => {
-        if (status()?.path !== workingDir()) {
-          setStatus(undefined);
-          // A base branch belongs to the project it was picked in, and each project has its own default.
-          setWorktreeDraft({ enabled: worktreeDefault(workingDir()) });
-        }
-        void refresh();
-      }),
+    effect(
+      on(
+        () => [workingDir(), client.connected()] as const,
+        () => {
+          if (status()?.path !== workingDir()) {
+            setStatus(undefined);
+            // A base branch belongs to the project it was picked in, and each project has its own default.
+            setWorktreeDraft({ enabled: worktreeDefault(workingDir()) });
+          }
+          void refresh();
+        },
+      ),
     );
     // A turn may have committed or switched branches.
-    createEffect(
+    effect(
       on(
         () => threads.running().length,
         () => void refresh(),
@@ -175,14 +177,14 @@ export default defineWebPlugin({
       ),
     );
     // A new thread with no project picked starts in none: the host's own directory is not a default project.
-    createEffect(() => {
+    effect(() => {
       if (client.connected() && standaloneDir() !== undefined && threads.activeId() === undefined && threads.pendingCwd() === undefined)
         void newStandalone(true);
     });
     plugin.listen(window, "focus", refresh);
     // The shown thread archived or unarchived: the host may remove its worktree or make it again (workspace.tidy), a
     // moment after. Asked now, and once more when it has had time.
-    createEffect(
+    effect(
       on(
         () => threads.active()?.archived === true,
         () => {

@@ -1,5 +1,5 @@
-import { createSignal } from "solid-js";
-import type { Accessor } from "solid-js";
+import { signal } from "@lemma/web";
+import type { Accessor } from "@lemma/web";
 import type { OpenQuestions } from "./channels.ts";
 import { answerOf, answersOf, emptyDraft, pick } from "./draft.ts";
 import type { QuestionDraft } from "./draft.ts";
@@ -61,18 +61,18 @@ export const makeAsking = (
 ): Asking => {
   const questions = open.questions;
   const several = questions.length > 1;
-  const [drafts, setDrafts] = createSignal<readonly QuestionDraft[]>(questions.map(() => emptyDraft));
-  const [tab, setTab] = createSignal(0);
+  const [drafts, setDrafts] = signal<readonly QuestionDraft[]>(questions.map(() => emptyDraft));
+  const [tab, setTab] = signal(0);
   /** Going out, or gone: the call leaves the open list a moment after it is answered, and must not be answered twice. */
-  const [sending, setSending] = createSignal(false);
-  const [sent, setSent] = createSignal(false);
+  const [sending, setSending] = signal(false);
+  const [sent, setSent] = signal(false);
   const question = () => questions[tab()];
   const draft = () => drafts()[tab()] ?? emptyDraft;
   const update = (change: (draft: QuestionDraft) => QuestionDraft) => {
     const at = tab();
     if (at < questions.length) setDrafts((all) => all.map((draft, index) => (index === at ? change(draft) : draft)));
   };
-  const [active, setActive] = createSignal<number | undefined>(undefined);
+  const [active, setActive] = signal<number | undefined>(undefined);
   /** Where a question shows from: its picked option highlighted, else none. */
   const landing = (at: number) => {
     const shown = questions[at];

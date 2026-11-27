@@ -1,0 +1,209 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { ComposerCompletions, ComposerRegion, ComposerTakeovers } from "@lemma/threads";
+import type { ComposerTakeover, ThreadDraft } from "@lemma/threads";
+import { First, afterDraw, extendWebPlugin, get, island, providePageSlots, root, set, signal, state, view } from "@lemma/web";
+import type { Island, Slot, SlotItem, SlotsService, WebPluginContext, WebPluginDefinition } from "@lemma/web";
+import composer from "../src/index.ts";
+
+/** Slots over plain atoms, which the plugin adds to and the page draws from. */
+const fakeSlots = () => {
+  const atoms = new Map<string, ReturnType<typeof state<readonly SlotItem<any>[]>>>();
+  const atomOf = (slot: Slot<any>) => {
+    let found = atoms.get(slot.name);
+    if (found === undefined) atoms.set(slot.name, (found = state<readonly SlotItem<any>[]>([])));
+    return found;
+  };
+  return {
+    list: (slot: Slot<any>) => get(atomOf(slot)),
+    first: (slot: Slot<any>) => get(atomOf(slot))[0],
+    add: (slot: Slot<any>, item: SlotItem<any>) => {
+      set(atomOf(slot), (all) => [...all, item]);
+      return () => set(atomOf(slot), (all) => all.filter((each) => each !== item));
+    },
+    fail: (_slot: Slot<any>, _item: SlotItem<any>, error: unknown) => {
+      throw error;
+    },
+  } as unknown as SlotsService;
+};
+
+let definition: WebPluginDefinition<any, any, any> | undefined;
+extendWebPlugin(composer, (found) => (definition = found));
+
+const shown: Island<{}>[] = [];
+const ends: (() => void)[] = [];
+afterEach(() => {
+  for (const each of shown.splice(0)) each.dispose();
+  for (const end of ends.splice(0)) end();
+  providePageSlots(undefined);
+  document.body.innerHTML = "";
+});
+
+const start = () => {
+  const slots = fakeSlots();
+  providePageSlots(slots);
+  const [activeId, setActiveId] = signal<string | undefined>(undefined);
+  const [drafts, setDrafts] = signal<ReadonlyMap<string, ThreadDraft>>(new Map());
+  const sent: string[] = [];
+  const modes: (string | undefined)[] = [];
+  const [busy, setBusy] = signal(false);
+  const threads = {
+    activeId,
+    blank: () => activeId() === undefined,
+    busy,
+    branch: () => [],
+    queue: () => [],
+    answer: () => undefined,
+    drafts,
+    draft: (key: string) => drafts().get(key),
+    setDraft: (key: string, draft: ThreadDraft | undefined) =>
+      setDrafts((all) => {
+        const next = new Map(all);
+        if (draft === undefined) next.delete(key);
+        else next.set(key, draft);
+        return next;
+      }),
+    send: async (content: readonly { readonly type: string; readonly text?: string }[], options: { readonly whenBusy?: string }) => {
+      sent.push(content.map((part) => part.text ?? "").join(""));
+      modes.push(options.whenBusy);
+      return true;
+    },
+  };
+  const services = {
+    client: { connected: () => true },
+    threads,
+    models: { selected: () => undefined, turnOptions: () => ({}) },
+    workspace: { newChatDir: async () => undefined },
+    notify: { toast: () => {}, report: () => {} },
+    router: { block: () => () => {} },
+    webPlugins: { list: () => [] },
+    slots,
+  };
+  const plugin = {
+    id: "threads.composer",
+    config: { send: "enter", whenBusy: "steer", stop: "escape-twice" },
+    action:
+      (_name: string, run: (...args: unknown[]) => unknown) =>
+      (...args: unknown[]) =>
+        void run(...args),
+    after: (ms: number, run: () => void) => {
+      const timer = setTimeout(run, ms);
+      return () => clearTimeout(timer);
+    },
+    onCleanup: () => {},
+  } as unknown as WebPluginContext<unknown>;
+  root((dispose) => {
+    ends.push(dispose);
+    definition!.setup(services, plugin);
+  });
+  slots.add(ComposerCompletions, {
+    id: "files",
+    trigger: "@",
+    label: "Files",
+    suggest: (query: string) => ["a", "b"].map((name) => ({ key: name, label: `${query}${name}`, insert: `@${query}${name}` })),
+  });
+  const Page = view("Page", (h) => h.div(First(h, { slot: ComposerRegion })));
+  const element = document.createElement("div");
+  document.body.append(element);
+  shown.push(island(Page, {}, element));
+  return { element, slots, sent, modes, setActiveId, setBusy };
+};
+
+const box = (element: Element) => element.querySelector<HTMLTextAreaElement>("form.composer textarea");
+
+/** Types `text` into the box as the person would: the field's value, its cursor at the end, then its `input`. */
+const type = (field: HTMLTextAreaElement, text: string) => {
+  field.value = text;
+  field.setSelectionRange(text.length, text.length);
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+};
+
+const key = (field: HTMLTextAreaElement, name: string) => {
+  const event = new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true });
+  field.dispatchEvent(event);
+  return event;
+};
+
+describe("the composer", () => {
+  test("keeps one text box while its menus, a takeover's banner, and the thread change", async () => {
+    const { element, slots, setActiveId } = start();
+    await vi.waitFor(() => expect(box(element)).not.toBeNull());
+    const field = box(element)! as HTMLTextAreaElement & { mark?: boolean };
+    field.mark = true;
+    field.focus();
+    type(field, "@x");
+    await vi.waitFor(() => expect(element.querySelectorAll('[role="option"]')).toHaveLength(2));
+    expect(field.getAttribute("aria-controls")).toBe(element.querySelector('[role="listbox"]')?.id);
+    const takeover = {
+      id: "ask",
+      sessionId: () => "t1",
+      key: () => "q1",
+      banner: view("Banner", (h) => h.p.class("banner").children("A question")),
+      waiting: view("Waiting", (h) => h.p.class("waiting").children("Waiting")),
+      text: () => "",
+      setText: () => {},
+      placeholder: () => "Answer",
+      submit: () => {},
+      submitLabel: () => "Submit answers",
+    } satisfies SlotItem<ComposerTakeover>;
+    slots.add(ComposerTakeovers, takeover);
+    setActiveId("t1");
+    await vi.waitFor(() => expect(element.querySelector(".waiting, .banner")).not.toBeNull());
+    expect(box(element)).toBe(field);
+    expect(field.mark).toBe(true);
+  });
+
+  test("leaves the box's text to the composer, so the page never puts back what it last drew over keys typed since", async () => {
+    const { element } = start();
+    await vi.waitFor(() => expect(box(element)).not.toBeNull());
+    const field = box(element)!;
+    field.focus();
+    // Text the composer has yet to hear, as keys typed before the page draws: the page puts back the field's value a
+    // frame after a `change` when it controls it.
+    field.value = "typed";
+    field.dispatchEvent(new Event("change", { bubbles: true }));
+    await new Promise<void>((resolve) => afterDraw(resolve));
+    expect(field.value).toBe("typed");
+  });
+
+  test("picks a suggestion with Enter, its cursor after it, and sends with the next Enter", async () => {
+    const { element, sent } = start();
+    await vi.waitFor(() => expect(box(element)).not.toBeNull());
+    const field = box(element)!;
+    field.focus();
+    type(field, "see @x");
+    await vi.waitFor(() => expect(element.querySelector('[role="option"][aria-selected="true"]')?.textContent).toBe("xa"));
+    expect(key(field, "ArrowDown").defaultPrevented).toBe(true);
+    await vi.waitFor(() => expect(element.querySelector('[role="option"][aria-selected="true"]')?.textContent).toBe("xb"));
+    expect(key(field, "Enter").defaultPrevented).toBe(true);
+    await vi.waitFor(() => expect(field.value).toBe("see @xb "));
+    expect(field.selectionStart).toBe("see @xb ".length);
+    await vi.waitFor(() => expect(element.querySelector(".completions")).toBeNull());
+    key(field, "Enter");
+    await vi.waitFor(() => expect(sent).toEqual(["see @xb "]));
+    await vi.waitFor(() => expect(field.value).toBe(""));
+  });
+
+  test("sends once from the form's submit, which the page does not follow, and steers once from its button", async () => {
+    const errors = vi.spyOn(console, "error");
+    const { element, sent, modes, setBusy } = start();
+    await vi.waitFor(() => expect(box(element)).not.toBeNull());
+    const field = box(element)!;
+    type(field, "first");
+    const submit = new Event("submit", { bubbles: true, cancelable: true });
+    element.querySelector("form.composer")!.dispatchEvent(submit);
+    expect(submit.defaultPrevented).toBe(true);
+    await vi.waitFor(() => expect(sent).toEqual(["first"]));
+    setBusy(true);
+    type(field, "second");
+    await vi.waitFor(() => expect(element.querySelector<HTMLButtonElement>('.send[aria-label="Steer"]')?.disabled).toBe(false));
+    // Its own click sends, and cancels the form's submit, which would send again.
+    const click = new MouseEvent("click", { bubbles: true, cancelable: true });
+    element.querySelector<HTMLButtonElement>('.send[aria-label="Steer"]')!.dispatchEvent(click);
+    expect(click.defaultPrevented).toBe(true);
+    await vi.waitFor(() => expect(sent).toEqual(["first", "second"]));
+    expect(modes).toEqual(["steer", "steer"]);
+    expect(errors).not.toHaveBeenCalled();
+    errors.mockRestore();
+  });
+});

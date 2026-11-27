@@ -67,8 +67,15 @@ const exported = (dir: string): string[] => {
 describe("Effect's bundle", () => {
   test("holds effect and every @effect package in the lockfile; every module they export resolves into it, from anywhere", async () => {
     const { packages } = manifestOf(cache);
-    const locked = new Set([...readFileSync(lockfile, "utf8").matchAll(/^ {2}'?((?:@effect\/[\w-]+)|effect)@(\d[^(':]*)/gm)].map((m) => `${m[1]}@${m[2]}`));
-    expect(new Set(Object.keys(packages).map((dir) => `${packageOf(dir).name}@${packageOf(dir).version}`))).toEqual(locked);
+    // A package pinned to a tarball URL (a snapshot build) is locked by its URL: it is the one by its name.
+    const pinned = (name: string, version: string) => (/^\d/.test(version) ? `${name}@${version}` : name);
+    const locked = new Set(
+      [...readFileSync(lockfile, "utf8").matchAll(/^ {2}'?((?:@effect\/[\w-]+)|effect)@(\d[^(':]*|https:[^(':]*)/gm)].map((m) => pinned(m[1]!, m[2]!)),
+    );
+    const urls = new Set([...locked].filter((entry) => !entry.includes("@", 1)));
+    expect(
+      new Set(Object.keys(packages).map((dir) => (urls.has(packageOf(dir).name) ? packageOf(dir).name : `${packageOf(dir).name}@${packageOf(dir).version}`))),
+    ).toEqual(locked);
 
     // A folder outside the checkout that has the packages, as a plugin's does once linked (`linkHostPackages`).
     const elsewhere = await scratch("lemma-effect-importer-");

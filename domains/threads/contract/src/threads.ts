@@ -4,9 +4,8 @@ import type { MenuAction } from "@lemma/frame";
 import type { IconName } from "@lemma/look";
 import type { LedgerRecord, SessionEvent, SessionInfo, SessionMarks } from "@lemma/sessions";
 import { defineSlot } from "@lemma/web";
-import type { Region } from "@lemma/web";
+import type { Accessor, Region, SlotComponent } from "@lemma/web";
 import { Context } from "effect";
-import type { Accessor, Component } from "solid-js";
 import type { ThreadAttention } from "./attention.ts";
 import type { LiveState } from "./live.ts";
 import type { ToolSummary } from "./summary.ts";
@@ -250,8 +249,9 @@ export interface ThreadViewProps {
 
 export interface ThreadView {
   readonly title: string;
-  readonly icon: Component;
-  readonly component: Component<ThreadViewProps>;
+  /** Its icon, drawn as the item's (`Contained`) in its tab and its menus: `iconView(name)` from `@lemma/look` is an icon as one. */
+  readonly icon: SlotComponent;
+  readonly component: SlotComponent<ThreadViewProps>;
   /** The composer shows over its bottom: it pads its end by `--composer-height` (the composer's height, set on the page) to scroll under it. */
   readonly composer?: boolean;
   /** The letter that picks it in the menus that open a tab of the pane: its +, and its switch while it has none (`b` for the browser). */
@@ -313,7 +313,8 @@ export interface ComposerSuggestion {
   readonly label: string;
   /** Muted after the label: a file's folder. */
   readonly detail?: string | undefined;
-  readonly icon?: Component | undefined;
+  /** Drawn before the label, with no props (`Isolated`): `iconView(name)` from `@lemma/look` is an icon as one. */
+  readonly icon?: SlotComponent | undefined;
   /** Indices into `label`, and into `detail`, that the query matched, for highlighting. */
   readonly matches?: readonly number[] | undefined;
   readonly detailMatches?: readonly number[] | undefined;
@@ -425,7 +426,8 @@ export interface PromptCommandInput {
 /** What a command and each of its subcommands are. */
 export interface PromptCommandShape {
   readonly description: string;
-  readonly icon?: Component | undefined;
+  /** Its suggestion's icon in the `/` menu (`ComposerSuggestion.icon`). */
+  readonly icon?: SlotComponent | undefined;
   /** Other names it is typed by: `clear` for `new`. */
   readonly aliases?: readonly string[] | undefined;
   /** Commands under it, typed after its name (`/mcp tool …`), each with its own arguments and subcommands. */
@@ -485,9 +487,9 @@ export interface ComposerTakeover {
   /** What it holds the composer for (one call's questions): one the person let go takes the box again when this changes. */
   readonly key: Accessor<string>;
   /** Drawn in a panel just above the box, in the completion menu's look; `release` gives the box back to the person. */
-  readonly banner: Component<{ readonly release: () => void }>;
+  readonly banner: SlotComponent<{ readonly release: () => void }>;
   /** Drawn above the composer while the person keeps the box; `take` takes it now. */
-  readonly waiting: Component<{ readonly take: () => void }>;
+  readonly waiting: SlotComponent<{ readonly take: () => void }>;
   /** What the text box holds while taken: the plugin's own, apart from the thread's draft. */
   readonly text: Accessor<string>;
   readonly setText: (text: string) => void;
@@ -580,14 +582,14 @@ export interface ToolView {
    */
   readonly action?: readonly [verb: string, one: string, many: string];
   /** A call opened, in the chat and the trajectory. */
-  readonly body?: Component<ToolBodyProps>;
+  readonly body?: SlotComponent<ToolBodyProps>;
   /**
    * What a call shows the reader beside the model's text (a page it drew), where they see it without opening anything:
    * after the turn's folded work and above its answer, while the call's line stays in the fold; under the line in a turn
    * shown unfolded. Drawn for a call with a result only, from it: a call a script made comes with its result and, of
    * its arguments, only `title` (`Tool.display`). A call it draws nothing for takes no room in the turn.
    */
-  readonly display?: Component<ToolBodyProps>;
+  readonly display?: SlotComponent<ToolBodyProps>;
   /**
    * `true`: its `display` is drawn while a call runs too, from its arguments (`result` absent), as an agent's row shows
    * it working. Absent: only once a call has a result.
@@ -597,7 +599,7 @@ export interface ToolView {
    * Several calls of it in a row in one fold, drawn as one where their displays go: a response that started three
    * agents shows "3 agents", which opens to each. Absent, or for a call alone, each call's `display` is drawn.
    */
-  readonly displays?: Component<ToolDisplaysProps>;
+  readonly displays?: SlotComponent<ToolDisplaysProps>;
 }
 
 /** The calls a tool's `displays` draws as one, in order. */
@@ -627,7 +629,7 @@ export interface ContextViewProps {
  * line names the plugin and the first line of what it said. A finished agent's notice shows as the agent.
  */
 export interface ContextView {
-  readonly component: Component<ContextViewProps>;
+  readonly component: SlotComponent<ContextViewProps>;
 }
 
 export const ContextViews = defineSlot<ContextView>("chat.context");

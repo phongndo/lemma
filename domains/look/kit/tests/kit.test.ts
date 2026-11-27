@@ -1,0 +1,318 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { get, island, providePageSlots, set, state, view } from "@lemma/web";
+import type { Island, Slot, SlotItem, SlotsService } from "@lemma/web";
+import { CodeBlocks, ConfigFormPart, DialogPart, IconPart, MarkdownPart, MenuItemPart, PopoverPart, SearchListPart, TogglePart } from "@lemma/look";
+import { Dialog, Icon, Markdown, MenuItem, Popover, SearchList, ConfigForm } from "@lemma/look";
+import type { CodeBlockRenderer, ConfigFormProps, SearchListRow } from "@lemma/look";
+import {
+  ConfigForm as KitConfigForm,
+  Dialog as KitDialog,
+  DefaultIcon,
+  Markdown as KitMarkdown,
+  MenuItem as KitMenuItem,
+  Popover as KitPopover,
+  SearchList as KitSearchList,
+  Toggle,
+} from "../src/defaults.ts";
+
+/** Slots over plain atoms, holding the kit's parts: what drawing reads of the page's. */
+const pageSlots = () => {
+  const items = new Map<string, ReturnType<typeof state<readonly SlotItem<any>[]>>>();
+  const atomOf = (slot: Slot<any>) => {
+    let found = items.get(slot.name);
+    if (found === undefined) items.set(slot.name, (found = state<readonly SlotItem<any>[]>([])));
+    return found;
+  };
+  const service = {
+    list: (slot: Slot<any>) => get(atomOf(slot)),
+    first: (slot: Slot<any>) => get(atomOf(slot))[0],
+    fail: (_slot: Slot<any>, _item: SlotItem<any>, error: unknown) => {
+      throw error;
+    },
+  } as unknown as SlotsService;
+  const put = <T>(slot: Slot<T>, next: readonly SlotItem<T>[]) => set(atomOf(slot), next);
+  const part = (slot: Slot<any>, component: unknown) => put(slot, [{ id: `kit.${slot.name}`, component }]);
+  part(IconPart, DefaultIcon);
+  part(DialogPart, KitDialog);
+  part(PopoverPart, KitPopover);
+  part(MenuItemPart, KitMenuItem);
+  part(SearchListPart, KitSearchList);
+  part(MarkdownPart, KitMarkdown);
+  part(TogglePart, Toggle);
+  part(ConfigFormPart, KitConfigForm);
+  return { service, put };
+};
+
+const drawn: Island<any>[] = [];
+const mount = <P>(component: unknown, props: P) => {
+  const element = document.createElement("div");
+  document.body.append(element);
+  const made = island(component, props, element);
+  drawn.push(made);
+  return { element, made };
+};
+afterEach(async () => {
+  for (const made of drawn.splice(0)) made.dispose();
+  await vi.waitFor(() => expect(document.querySelector("[data-portal]")).toBeNull());
+  document.body.innerHTML = "";
+  providePageSlots(undefined);
+});
+const key = (target: EventTarget, key: string, init: KeyboardEventInit = {}) => {
+  const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init });
+  target.dispatchEvent(event);
+  return event;
+};
+
+describe("icons", () => {
+  test("the default icon is the stroke svg, with its class and a filled star", async () => {
+    const { element } = mount(DefaultIcon, { name: "star", class: "big", filled: true });
+    await vi.waitFor(() => expect(element.querySelector("svg")).not.toBeNull());
+    const svg = element.querySelector("svg")!;
+    expect(svg.getAttribute("class")).toBe("icon big");
+    expect(svg.getAttribute("viewBox")).toBe("0 0 16 16");
+    expect(svg.getAttribute("stroke-width")).toBe("1.5");
+    expect(svg.querySelector("path")?.getAttribute("fill")).toBe("currentColor");
+  });
+});
+
+describe("dialog", () => {
+  test("draws at the body's end with its title's icon and its close button, and Escape and the backdrop close it", async () => {
+    providePageSlots(pageSlots().service);
+    const closed: string[] = [];
+    const Host = view("Host", (h) =>
+      Dialog(h, {
+        title: h.span(Icon(h, { name: "key" }), "Keys"),
+        onClose: () => closed.push("closed"),
+        children: h.p("body"),
+      }),
+    );
+    mount(Host, {});
+    const panel = () => document.querySelector<HTMLElement>("[data-portal] .backdrop > .dialog");
+    await vi.waitFor(() => expect(panel()?.querySelectorAll("svg").length).toBe(2));
+    expect(panel()!.querySelector(".dialog-head h2")?.textContent).toBe("Keys");
+    expect(panel()!.querySelector(".dialog-body > p")?.textContent).toBe("body");
+    expect(key(panel()!, "Escape").defaultPrevented).toBe(true);
+    document.querySelector(".backdrop")!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    panel()!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    expect(closed).toEqual(["closed", "closed"]);
+  });
+});
+
+describe("focus", () => {
+  test("a dialog takes the focus as it opens and gives it back as it closes", async () => {
+    providePageSlots(pageSlots().service);
+    const before = document.createElement("button");
+    document.body.append(before);
+    before.focus();
+    const open = state(true);
+    const Host = view("Host", (h) => (get(open) ? Dialog(h, { label: "Ask", children: h.input.attr("aria-label", "Answer") }) : h.p("closed")));
+    const { element } = mount(Host, {});
+    await vi.waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("Answer"));
+    set(open, false);
+    await vi.waitFor(() => expect(element.textContent).toBe("closed"));
+    await vi.waitFor(() => expect(document.activeElement).toBe(before));
+  });
+
+  test("a popover focuses its menu as it opens, and Escape gives the focus back to its trigger", async () => {
+    providePageSlots(pageSlots().service);
+    const Host = view("Host", (h) =>
+      Popover(h, { label: "More", trigger: "⋯", children: (h, close) => MenuItem(h, { label: "Rename", close, run: () => {} }) }),
+    );
+    const { element } = mount(Host, {});
+    await vi.waitFor(() => expect(element.querySelector("button")).not.toBeNull());
+    const trigger = element.querySelector("button")!;
+    trigger.focus();
+    trigger.click();
+    await vi.waitFor(() => expect(document.activeElement?.getAttribute("role")).toBe("menu"));
+    key(document.activeElement!, "Escape");
+    await vi.waitFor(() => expect(document.activeElement).toBe(trigger));
+    await vi.waitFor(() => expect(document.querySelector("[data-portal]")).toBeNull());
+  });
+});
+
+describe("search list", () => {
+  test("draws its rows with their icons, follows the active option, and takes the keys through its field", async () => {
+    providePageSlots(pageSlots().service);
+    const active = state(0);
+    const picked: number[] = [];
+    const rows: SearchListRow[] = [
+      { type: "heading", label: "Files" },
+      { type: "option", index: 0, content: (h) => [Icon(h, { name: "file" }), "a.ts"] },
+      { type: "option", index: 1, content: (h) => [Icon(h, { name: "file" }), "b.ts"] },
+    ];
+    const Host = view("Host", (h) =>
+      SearchList(h, {
+        lead: Icon(h, { name: "search" }),
+        value: "",
+        onInput: () => {},
+        fieldLabel: "Find",
+        rows,
+        active: get(active),
+        onActive: (index) => set(active, index),
+        onPick: (index) => void picked.push(index),
+        onSubmit: () => {},
+        onEscape: () => {},
+        onClose: () => {},
+      }),
+    );
+    mount(Host, {});
+    const row = (index: number) => document.querySelector<HTMLElement>(`[data-portal] .palette-row[data-index="${index}"]`);
+    await vi.waitFor(() => expect(row(1)).not.toBeNull());
+    expect(document.querySelectorAll("[data-portal] svg").length).toBe(3);
+    const field = document.querySelector<HTMLInputElement>("[data-portal] .palette-input input")!;
+    expect(document.activeElement).toBe(field);
+    expect(key(field, "ArrowDown").defaultPrevented).toBe(true);
+    await vi.waitFor(() => expect(row(1)!.dataset.active).toBe("true"));
+    expect(field.getAttribute("aria-activedescendant")).toBe(row(1)!.id);
+    row(0)!.click();
+    expect(picked).toEqual([0]);
+  });
+});
+
+describe("search list scrolling", () => {
+  test("keeps the active option in view, in rows that arrive with it", async () => {
+    providePageSlots(pageSlots().service);
+    const scrolled: string[] = [];
+    const spy = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: Element) {
+      scrolled.push(this.getAttribute("data-index") ?? "");
+    });
+    const option = (index: number): SearchListRow => ({ type: "option", index, content: () => `row ${index}` });
+    const rows = state<readonly SearchListRow[]>([]);
+    const active = state(0);
+    const Host = view("Host", (h) =>
+      SearchList(h, {
+        value: "",
+        onInput: () => {},
+        fieldLabel: "Find",
+        rows: get(rows),
+        active: get(active),
+        onActive: () => {},
+        onPick: () => {},
+        onSubmit: () => {},
+        onEscape: () => {},
+        onClose: () => {},
+      }),
+    );
+    mount(Host, {});
+    await vi.waitFor(() => expect(document.querySelector("[data-portal] input")).not.toBeNull());
+    set(rows, [option(0), option(1)]);
+    await vi.waitFor(() => expect(scrolled).toContain("0"));
+    set(rows, [option(0), option(1), option(2), option(3)]);
+    set(active, 3);
+    await vi.waitFor(() => expect(scrolled).toContain("3"));
+    spy.mockRestore();
+  });
+});
+
+describe("popover", () => {
+  test("opens its menu at the body's end, closes as an item is picked, and opens and closes from its controller", async () => {
+    providePageSlots(pageSlots().service);
+    const ran: string[] = [];
+    let handle: { readonly open: () => void; readonly close: () => void } | undefined;
+    const Host = view("Host", (h) =>
+      Popover(h, {
+        label: "More",
+        trigger: Icon(h, { name: "more" }),
+        controller: (given) => (handle = given),
+        children: (h, close) => [
+          MenuItem(h, { label: "Rename", icon: "pencil", close, run: () => void ran.push("rename") }, { key: "rename" }),
+          MenuItem(h, { label: "Delete", icon: "trash", close, run: () => void ran.push("delete") }, { key: "delete" }),
+        ],
+      }),
+    );
+    const { element } = mount(Host, {});
+    await vi.waitFor(() => expect(element.querySelector("button[aria-haspopup=menu] svg")).not.toBeNull());
+    const trigger = element.querySelector<HTMLButtonElement>("button[aria-haspopup=menu]")!;
+    expect(trigger.getAttribute("data-tip")).toBe("More");
+    trigger.click();
+    const items = () => [...document.querySelectorAll<HTMLElement>("[data-portal] .popover [role=menuitem]")];
+    await vi.waitFor(() => expect(items().map((item) => item.textContent)).toEqual(["Rename", "Delete"]));
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    // Once drawn, the menu takes the focus and marks its first item active.
+    await vi.waitFor(() => expect(items()[0]!.dataset.active).toBe("true"));
+    key(document.querySelector("[data-portal] .popover")!, "ArrowDown");
+    expect(items()[1]!.dataset.active).toBe("true");
+    items()[1]!.click();
+    expect(ran).toEqual(["delete"]);
+    await vi.waitFor(() => expect(document.querySelector("[data-portal]")).toBeNull());
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    handle!.open();
+    await vi.waitFor(() => expect(items().length).toBe(2));
+    handle!.close();
+    await vi.waitFor(() => expect(document.querySelector("[data-portal]")).toBeNull());
+  });
+});
+
+describe("markdown", () => {
+  test("keeps the DOM of earlier blocks while text streams, and draws code through the first renderer that takes it", async () => {
+    const slots = pageSlots();
+    providePageSlots(slots.service);
+    const text = state("First paragraph.\n\n");
+    const Host = view("Host", (h) => Markdown(h, { text: get(text), streaming: true }));
+    const { element } = mount(Host, {});
+    // Under happy-dom the sanitizer drops the paragraphs' tags, so the blocks are text.
+    await vi.waitFor(() => expect(element.querySelector(".md")?.textContent).toContain("First paragraph."));
+    const first = element.querySelector(".md")!.firstChild;
+    set(text, "First paragraph.\n\nSecond one.\n\n```ts\nlet x = 1\n```\n");
+    await vi.waitFor(() => expect(element.querySelector(".md .code-block code")?.textContent).toBe("let x = 1"));
+    expect(element.querySelector(".md")!.firstChild).toBe(first);
+    // The copy button's icon is the icon part, drawn into the plain DOM.
+    await vi.waitFor(() => expect(element.querySelector(".copy-code svg.icon")).not.toBeNull());
+    expect(element.querySelector(".copy-code")?.getAttribute("aria-label")).toBe("Copy code");
+    const renderer: CodeBlockRenderer = {
+      match: (lang) => lang === "ts",
+      render: (block, target) => void target.append(Object.assign(document.createElement("b"), { textContent: block.code.toUpperCase() })),
+    };
+    slots.put(CodeBlocks, [{ id: "upper", ...renderer }]);
+    await vi.waitFor(() => expect(element.querySelector(".md .code-render b")?.textContent).toBe("LET X = 1"));
+  });
+});
+
+describe("config form", () => {
+  const fields: ConfigFormProps["fields"] = [
+    { key: "count", title: "Count", type: "integer", secret: false } as ConfigFormProps["fields"][number],
+    { key: "on", title: "On", type: "boolean", secret: false } as ConfigFormProps["fields"][number],
+  ];
+
+  test("keeps what is typed until the value changes, says why a value is refused, and shows a value set again", async () => {
+    providePageSlots(pageSlots().service);
+    const config = state<ConfigFormProps["config"]>({ values: {}, secretsSet: [] });
+    const file = state("a.jsonc");
+    const Host = view("Host", (h) =>
+      ConfigForm(h, {
+        fields,
+        config: get(config),
+        file: get(file),
+        onSave: async (values) => set(config, (now) => ({ values: { ...now!.values, ...values }, secretsSet: [] })),
+      }),
+    );
+    const { element } = mount(Host, {});
+    await vi.waitFor(() => expect(element.querySelector("#config-count")).not.toBeNull());
+    expect(element.querySelector(".config-field button.switch")).not.toBeNull();
+    const input = element.querySelector<HTMLInputElement>("#config-count")!;
+    const redraw = async (name: string) => {
+      set(file, name);
+      await vi.waitFor(() => expect(element.querySelector(".config-note")?.textContent).toBe(`Saved to ${name}.`));
+    };
+    input.value = "1.5";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    await redraw("b.jsonc");
+    expect(element.querySelector("#config-count")).toBe(input);
+    expect(input.value).toBe("1.5");
+    input.dispatchEvent(new Event("blur"));
+    await vi.waitFor(() => expect(element.querySelector(".config-error")?.textContent ?? "").not.toBe(""));
+    expect(input.value).toBe("1.5");
+    input.value = "5";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("blur"));
+    await vi.waitFor(() => expect(get(config)?.values).toEqual({ count: 5 }));
+    await vi.waitFor(() => expect(element.querySelector(".config-error")).toBeNull());
+    expect(input.value).toBe("5");
+    // Unset elsewhere (a Reset): the field shows the value, not what was once typed over the same one.
+    set(config, { values: {}, secretsSet: [] });
+    await vi.waitFor(() => expect(input.value).toBe(""));
+    await redraw("c.jsonc");
+    expect(input.value).toBe("");
+  });
+});

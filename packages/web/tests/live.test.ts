@@ -1,0 +1,226 @@
+// @vitest-environment happy-dom
+import { UiSchema } from "@effect/ui";
+import { BrowserHost, Html } from "@effect/ui/html";
+import { Effect, Fiber, Layer, Schema } from "effect";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { fieldText, live, local, onUnmount, owned, Portal, ref, textValue, view } from "../src/live.ts";
+import { effect, get, root, set, signal, state } from "../src/reactive.ts";
+
+/** Waits until `check` passes: a change is drawn once it has been taken in, not at once. */
+const until = (check: () => void) => vi.waitFor(check);
+const running: Fiber.Fiber<unknown, unknown>[] = [];
+const mount = (component: unknown, props: unknown = {}) => {
+  const element = document.createElement("div");
+  document.body.append(element);
+  running.push(Layer.launch(BrowserHost.mount(component as never, props as never, element) as Layer.Layer<never>).pipe(Effect.runFork));
+  return element;
+};
+afterEach(async () => {
+  for (const fiber of running.splice(0)) await Effect.runPromise(Fiber.interrupt(fiber));
+  document.body.innerHTML = "";
+});
+
+describe("live views", () => {
+  test("draw again when an atom they read changes, and only for what they read", async () => {
+    const name = state("Ada");
+    const other = state(0);
+    let draws = 0;
+    const Greeting = view("Greeting", (h) => {
+      draws++;
+      return h.p(`hello ${get(name)}`);
+    });
+    const element = mount(Greeting);
+    await until(() => expect(element.textContent).toBe("hello Ada"));
+    set(name, "Grace");
+    await until(() => expect(element.textContent).toBe("hello Grace"));
+    const before = draws;
+    // What it does not read draws nothing: the next draw is the one for its own change.
+    set(other, 1);
+    set(name, "Hopper");
+    await until(() => expect(element.textContent).toBe("hello Hopper"));
+    expect(draws).toBe(before + 1);
+  });
+
+  test("take props of any shape, and a caller's content in a slot", async () => {
+    const clicks: string[] = [];
+    const Card = view<{ readonly title: string; readonly onPick: (id: string) => void }, "children">(
+      "Card",
+      (h, props) =>
+        h.section(
+          h.h2(props.title),
+          h.button.on("click", () => {
+            props.onPick("x");
+            return undefined;
+          }),
+          h.slots.children,
+        ),
+      { slots: ["children"] },
+    );
+    const count = state(0);
+    const Page = view("Page", (h) => Card(h, { props: { title: `n=${get(count)}`, onPick: (id) => clicks.push(id) }, slots: { children: h.em("inside") } }));
+    const element = mount(Page);
+    await until(() => expect(element.querySelector("button")).not.toBeNull());
+    element.querySelector("button")!.click();
+    set(count, 1);
+    await until(() => expect(element.querySelector("h2")?.textContent).toBe("n=1"));
+    expect(clicks).toEqual(["x"]);
+    expect(element.querySelector("h2")?.textContent).toBe("n=1");
+    expect(element.querySelector("section em")?.textContent).toBe("inside");
+  });
+
+  test("a component of its own Model follows atoms too, and keeps instance state apart", async () => {
+    const label = state("row");
+    const Message = UiSchema.TaggedEnum({ ...live.message, ClickedToggle: {} });
+    const Row = Html.component({ name: "Row", model: Schema.Struct({ ...live.fields, open: Schema.Boolean }), message: Message }).make({
+      init: () => ({ ...live.init(), open: false }),
+      update: { ChangedLive: ($) => ({ ...$.model }), ClickedToggle: ($) => $.evolve({ open: (open) => !open }) },
+      subscriptions: live.subscriptions,
+      view: live.track((h, model) => {
+        const hovered = local(model, "hovered", false);
+        return h.button
+          .on("click", Message.ClickedToggle())
+          .on("mouseenter", () => {
+            set(hovered, true);
+            return undefined;
+          })
+          .children(`${get(label)}:${model.open ? "open" : "shut"}:${get(hovered) ? "hover" : "-"}`);
+      }),
+    });
+    const List = view("List", (h) => h.div(Row(h, { key: "a" }), Row(h, { key: "b" })));
+    const element = mount(List);
+    await until(() => expect(element.querySelectorAll("button")).toHaveLength(2));
+    const [a, b] = [...element.querySelectorAll("button")];
+    a!.click();
+    b!.dispatchEvent(new Event("mouseenter"));
+    set(label, "item");
+    await until(() => expect([...element.querySelectorAll("button")].map((button) => button.textContent)).toEqual(["item:open:-", "item:shut:hover"]));
+  });
+
+  test("ref hands over the element once, and its cleanup runs when the element goes", async () => {
+    const shown = state(true);
+    const events: string[] = [];
+    const Host = view("Host", (h) =>
+      get(shown)
+        ? h.div.onMount(
+            ref<HTMLDivElement>((node) => {
+              events.push(`attach ${node.tagName}`);
+              return () => events.push("detach");
+            }),
+          )
+        : h.p("gone"),
+    );
+    mount(Host);
+    await until(() => expect(events).toEqual(["attach DIV"]));
+    set(shown, false);
+    await until(() => expect(events).toEqual(["attach DIV", "detach"]));
+  });
+});
+
+describe("portals", () => {
+  test("draw at the body's end, follow their caller and what they read, and go with it", async () => {
+    const shown = state(true);
+    const label = state("menu");
+    const clicks: string[] = [];
+    const Host = view("Host", (h) =>
+      h.div
+        .class("clipped")
+        .children(get(shown) ? Portal(h, (portal) => portal.button.on("click", () => (clicks.push(get(label)), undefined)).children(get(label))) : null),
+    );
+    const element = mount(Host);
+    const portalled = () => document.querySelector<HTMLElement>("[data-portal] button");
+    await until(() => expect(portalled()?.textContent).toBe("menu"));
+    expect(element.querySelector("button")).toBeNull();
+    set(label, "renamed");
+    await until(() => expect(portalled()?.textContent).toBe("renamed"));
+    portalled()!.click();
+    set(shown, false);
+    await until(() => expect(document.querySelector("[data-portal]")).toBeNull());
+    expect(clicks).toEqual(["renamed"]);
+  });
+});
+
+describe("several nodes", () => {
+  test("a view that draws a list draws each, in a box of no layout of its own", async () => {
+    const Pair = view("Pair", (h) => [h.b("one"), h.i("two")]);
+    const element = mount(Pair);
+    await until(() => expect(element.textContent).toBe("onetwo"));
+    expect(element.querySelector<HTMLElement>("[data-fragment]")?.style.display).toBe("contents");
+  });
+});
+
+describe("an instance's own", () => {
+  test("a view may draw nothing; what it made for itself, and its unmount, end when it goes", async () => {
+    const shown = state(true);
+    const events: string[] = [];
+    const Clock = view("Clock", (h, _props, model) => {
+      const ticks = owned(model, "ticks", () => {
+        const [count, setCount] = signal(0);
+        return { count, setCount };
+      });
+      onUnmount(model, "log", () => events.push("unmounted"));
+      return h.i(String(ticks.count()));
+    });
+    const Nothing = view("Nothing", () => null);
+    const Host = view("Host", (h) => h.div(get(shown) ? Clock(h, {}) : null, Nothing(h, {})));
+    const element = mount(Host);
+    await until(() => expect(element.querySelector("i")?.textContent).toBe("0"));
+    set(shown, false);
+    await until(() => expect(events).toEqual(["unmounted"]));
+    expect(element.querySelector("i")).toBeNull();
+  });
+});
+
+describe("faults", () => {
+  test("what an instance makes for itself that throws is the fault of the plugin whose setup made the view", async () => {
+    const faults: unknown[] = [];
+    const broken = state(false);
+    const Faulty = root(
+      () =>
+        view("Faulty", (h, _props, model) => {
+          owned(model, "watch", () =>
+            effect(() => {
+              if (get(broken)) throw new Error("instance effect failed");
+            }),
+          );
+          return h.i("drawn");
+        }),
+      (error) => faults.push(error),
+    );
+    const element = mount(Faulty);
+    await until(() => expect(element.textContent).toBe("drawn"));
+    set(broken, true);
+    await until(() => expect(faults).toHaveLength(1));
+  });
+});
+
+describe("text fields", () => {
+  test("a field set with textValue keeps fast typing, and takes a text set from elsewhere", async () => {
+    const text = state("");
+    let late = true;
+    const Field = view("Field", (h) =>
+      h.input.prop(textValue, fieldText(get(text))).on("input", ({ value }) => {
+        // The atom follows a keystroke late, as a busy page's does; or at once.
+        if (late) setTimeout(() => set(text, value), 30);
+        else set(text, value);
+        return undefined;
+      }),
+    );
+    const element = mount(Field);
+    await until(() => expect(element.querySelector("input")).not.toBeNull());
+    const input = element.querySelector("input")!;
+    for (const typedNow of ["a", "ab", "abc"]) {
+      input.value = typedNow;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    await until(() => expect(get(text)).toBe("abc"));
+    expect(input.value).toBe("abc");
+    set(text, "");
+    await until(() => expect(input.value).toBe(""));
+    // Typed and cleared before the view drew what was typed: the clear still lands.
+    late = false;
+    input.value = "xyz";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    set(text, "");
+    await until(() => expect(input.value).toBe(""));
+  });
+});

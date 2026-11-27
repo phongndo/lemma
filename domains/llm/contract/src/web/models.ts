@@ -1,6 +1,6 @@
 import type { AuthType, CustomProviderSpec, ModelInfo, ModelRef, ProviderInfo, SignIn, ThinkingLevel } from "../llm.ts";
 import { Context } from "effect";
-import type { Accessor } from "solid-js";
+import type { Accessor } from "@lemma/web";
 
 export interface ModelsService {
   readonly providers: Accessor<readonly ProviderInfo[]>;

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { startHost } from "./hosts.ts";
 import { boot, checkPlugin, settled } from "./shared.ts";
-import type { Contracts } from "./shared.ts";
+import type { Api, Contracts } from "./shared.ts";
 
 // 4: a part replaced, everywhere, and one that fails left out for the default.
 export const parts = async (): Promise<string> => {
@@ -47,15 +47,11 @@ export const parts = async (): Promise<string> => {
     `model HTML in markdown is not sanitized: ${sanitized}`,
   );
   await page.evaluate(async () => {
-    const { MarkdownPart } = (await import("/src/ui/api.ts" as string)).api.contracts as Contracts;
+    const { api } = (await import("/src/ui/api.ts" as string)) as { readonly api: Api };
+    const { MarkdownPart } = api.contracts;
     const remove = window.checkSlots.add(MarkdownPart, {
       id: "check.markdown",
-      component: (props: { text: string }) => {
-        const element = document.createElement("div");
-        element.className = "replaced-markdown";
-        element.textContent = props.text;
-        return element;
-      },
+      component: api.view<{ readonly text: string }>("CheckMarkdown", (h, props) => h.div.class("replaced-markdown").children(props.text)),
     });
     window.removeReplacement = remove;
   });
@@ -84,12 +80,13 @@ export const parts = async (): Promise<string> => {
   // A replacement that throws while drawing is left out for the default, its failure named for its plugin, and the
   // app keeps updating: a later turn still draws.
   await page.evaluate(async () => {
-    const { MarkdownPart } = (await import("/src/ui/api.ts" as string)).api.contracts as Contracts;
+    const { api } = (await import("/src/ui/api.ts" as string)) as { readonly api: Api };
+    const { MarkdownPart } = api.contracts;
     window.removeBroken = window.checkSlots.add(MarkdownPart, {
       id: "check.broken-markdown",
-      component: () => {
+      component: api.view("CheckBrokenMarkdown", () => {
         throw new Error("check markdown boom");
-      },
+      }),
     });
   });
   await page.waitForFunction(async () => {

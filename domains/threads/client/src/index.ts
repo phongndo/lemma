@@ -1,4 +1,3 @@
-import { batch, createEffect, createMemo, createSignal } from "solid-js";
 import { PromptRefused, startPrompt } from "@lemma/agent/prompt";
 import { HostError } from "@lemma/contracts";
 import { AgentChannels } from "@lemma/agent";
@@ -9,7 +8,7 @@ import type { SessionInfo, SessionMarks, SessionsChange } from "@lemma/sessions"
 import { applySessionsChange, isBlank, Threads, THREADS_CONTRACT, trackTurn, upsertSession } from "@lemma/threads";
 import type { PromptAnswer } from "@lemma/threads";
 import { PluginsFacts } from "@lemma/settings";
-import { Client, Notify, Router, Slots, defineWebPlugin } from "@lemma/web";
+import { batch, Client, defineWebPlugin, effect, memo, Notify, Router, signal, Slots } from "@lemma/web";
 import { plural } from "@lemma/web/format";
 import { createAttention } from "./attention.ts";
 import { manageBlankThreads } from "./blank.ts";
@@ -42,34 +41,35 @@ export default defineWebPlugin({
   requires: { client: Client, notify: Notify, router: Router, slots: Slots },
   provides: { threads: Threads },
   setup: ({ client, notify, router, slots }, plugin) => {
-    const [list, setList] = createSignal<readonly SessionInfo[]>([]);
-    const [loaded, setLoaded] = createSignal(false);
-    const [running, setRunning] = createSignal<readonly string[]>([]);
+    const [list, setList] = signal<readonly SessionInfo[]>([]);
+    const [loaded, setLoaded] = signal(false);
+    const [running, setRunning] = signal<readonly string[]>([]);
     /** The last prompt a plugin answered instead of placing it, in whichever thread. */
-    const [answered, setAnswered] = createSignal<PromptAnswer>();
-    const [pendingCwd, setPendingCwd] = createSignal<string>();
+    const [answered, setAnswered] = signal<PromptAnswer>();
+    const [pendingCwd, setPendingCwd] = signal<string>();
     const drafts = createDrafts(plugin, { list, loaded });
 
     /** The thread the address names; another page (settings) keeps the one it was opened over. */
-    const routed = createMemo<string | undefined>((previous) => {
+    let routedBefore: string | undefined;
+    const routed = memo(() => {
       const match = router.match();
-      if (isRoute(match, ThreadRoute)) return match.params.id;
-      return isRoute(match, NewThreadRoute) ? undefined : previous;
-    }, undefined);
+      routedBefore = isRoute(match, ThreadRoute) ? match.params.id : isRoute(match, NewThreadRoute) ? undefined : routedBefore;
+      return routedBefore;
+    });
     /** An id no thread has (yet: the list may still be loading) opens nothing; the thread view says so. */
-    const activeId = createMemo(() => {
+    const activeId = memo(() => {
       const id = routed();
       return id !== undefined && list().some((session) => session.id === id) ? id : undefined;
     });
 
-    const active = createMemo(() => list().find((session) => session.id === activeId()));
+    const active = memo(() => list().find((session) => session.id === activeId()));
     /** Nothing sent to it: no prompt in its log, and none on its way. */
     const unsent = (session: SessionInfo) => isBlank(session) && !running().includes(session.id);
-    const blank = createMemo(() => {
+    const blank = memo(() => {
       const session = active();
       return session === undefined || unsent(session);
     });
-    const busy = createMemo(() => {
+    const busy = memo(() => {
       const id = activeId();
       return id !== undefined && running().includes(id);
     });
@@ -77,10 +77,10 @@ export default defineWebPlugin({
 
     const upsert = (info: SessionInfo) => setList((threads) => upsertSession(threads, info));
     /** Sessions deleted while the page is open. */
-    const [removed, setRemoved] = createSignal<ReadonlySet<string>>(new Set());
+    const [removed, setRemoved] = signal<ReadonlySet<string>>(new Set());
     // A deleted session's address leaves for a new thread whenever the page shows it: at once, or on coming back to it
     // (closing settings opened over it, back and forward).
-    createEffect(() => {
+    effect(() => {
       const id = router.matchOf(ThreadRoute)?.params.id;
       if (id !== undefined && removed().has(id)) router.navigate(NewThreadRoute, {}, { replace: true });
     });

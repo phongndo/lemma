@@ -1,6 +1,8 @@
 import type { CommandInfo } from "./commands.ts";
 import { Context } from "effect";
-import type { Accessor } from "solid-js";
+
+/** A value that changes, read by calling it (`@lemma/web`'s `Accessor`): this contract needs no more of the web API. */
+type Accessor<T> = () => T;
 
 export interface CommandsService {
   /** What host plugins offer to run (`lemma commands run`). */

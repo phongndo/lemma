@@ -1,5 +1,4 @@
 import { Context } from "effect";
-import type { Accessor, Component } from "solid-js";
 import type { ConnectionStatus, Host } from "@lemma/client";
 import type {
   ChannelDeclaration,
@@ -33,7 +32,8 @@ import type {
   Transition,
 } from "@lemma/router";
 import { defineSlot } from "./slots.ts";
-import type { Region, SlotItem, SlotsService } from "./slots.ts";
+import type { Region, SlotComponent, SlotItem, SlotsService } from "./slots.ts";
+import type { Accessor } from "./reactive.ts";
 
 /*
  * The web app's runtime: the API its plugins are written against. The boot
@@ -241,7 +241,7 @@ export class PageTrace extends Context.Service<PageTrace, PageTraceService>()("l
  * provides the version it implements, this one, so a plugin written for
  * another is left out, saying so, rather than failing at some later call.
  */
-export const WEB_API = 5;
+export const WEB_API = 6;
 /** Required by a plugin written for version `version` of these contracts (see `WEB_API`). */
 export const WebApi = (version: number): Context.Key<`lemma-web/api@${number}`, number> => Context.Service(`lemma-web/api@${version}`);
 
@@ -263,7 +263,7 @@ export const WebApi = (version: number): Context.Key<`lemma-web/api@${number}`, 
  */
 export interface Page {
   readonly route: AnyRoute;
-  readonly component: Component;
+  readonly component: SlotComponent;
   /**
    * A link to this page is about to be followed (hovered or focused): start fetching what it will show, so it is there
    * on arrival. `isRoute(match, route)` gives the typed params. Only warms: the page must work without it.

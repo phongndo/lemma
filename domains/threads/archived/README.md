@@ -6,7 +6,7 @@ to find, open, unarchive, or delete, one at a time or many at once. It adds:
 - the section `archived` to `SettingsSections`
   ([`@lemma/settings`](../../settings/contract/src/index.ts));
 - its delete dialog (`DeleteThreadsDialog`, from
-  [`@lemma/threads`](../contract/src/delete.tsx)) to `Layers`;
+  [`@lemma/threads`](../contract/src/delete.ts)) to `Layers`;
 - `archived-page.open` (Archived threads) and the page's keys to `Actions`.
 
 Its threads are not in the settings search: the palette (⌘P) finds an archived

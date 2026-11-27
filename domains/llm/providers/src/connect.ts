@@ -1,0 +1,387 @@
+import { asksAnswer } from "@lemma/llm";
+import type { ProviderInfo, SignIn, SignInStep } from "@lemma/llm";
+import { copyText } from "@lemma/web/clipboard";
+import { browserPlace, SignInPaste } from "@lemma/credentials/web";
+import { providerBrand, timeLeft, ProviderLogo } from "@lemma/llm/web";
+import { fieldText, get, local, ref, set, signal, textValue, view } from "@lemma/web";
+import { createNow } from "@lemma/web/now";
+import type { View } from "@effect/ui";
+import type { Accessor, LiveH, WebPluginContext } from "@lemma/web";
+import { CopyButton, Dialog, ExternalIcon, Spinner } from "@lemma/look";
+
+const hostOf = (url: string) => {
+  try {
+    return new URL(url).host;
+  } catch {
+    return url;
+  }
+};
+
+/** Focus on arrival: a step can appear after the dialog opened, so the dialog's own autofocus has passed. */
+const focus = ref<HTMLElement>((element) => queueMicrotask(() => element.focus()));
+
+type Step<T extends SignInStep["type"]> = Extract<SignInStep, { type: T }>;
+
+/** The address to open, whole and selectable, with a copy button: a browser on any machine can open it. */
+const LinkBox = (h: LiveH, props: { readonly url: string; readonly label: string }) =>
+  h.div.class("connect-url").children(
+    h.code
+      .attrs({ tabindex: "0", title: props.url })
+      .onMount(
+        ref<HTMLElement>((code) => {
+          // One click selects it all, for a copy from the keyboard or another tool.
+          const select = () => {
+            const range = document.createRange();
+            range.selectNodeContents(code);
+            const selection = getSelection();
+            selection?.removeAllRanges();
+            selection?.addRange(range);
+          };
+          code.addEventListener("focus", select);
+          return () => code.removeEventListener("focus", select);
+        }),
+      )
+      .children(props.url),
+    CopyButton(h, { text: props.url, label: props.label }),
+  );
+
+const Waiting = (h: LiveH, text: string) => h.p.class("connect-status").attr("role", "status").children(Spinner(h), h.span(text));
+
+/** An API key to paste: stored on the host, with a link to where the provider issues one, and why the last was refused. */
+const KeyField = view<{
+  readonly provider: ProviderInfo;
+  readonly step: Step<"key">;
+  readonly answer: (value: string) => void;
+}>("ConnectKeyField", (h, props, model) => {
+  const value = local(model, "value", "");
+  const keyUrl = providerBrand(props.provider.id).keyUrl;
+  const typed = get(value).trim();
+  return h.form
+    .class("connect-question")
+    .on("submit", () => {
+      const answer = get(value).trim();
+      if (answer !== "") props.answer(answer);
+      return undefined;
+    })
+    .children(
+      h.label.class("connect-lead").attr("for", "connect-key").children(`Paste your ${props.step.label}.`),
+      props.step.problem === undefined ? null : h.p.class("connect-problem").attr("role", "alert").children(props.step.problem),
+      h.div.class("connect-form").children(
+        h.input
+          .class("field")
+          .attrs({
+            id: "connect-key",
+            type: "password",
+            autocomplete: "off",
+            spellcheck: "false",
+            "aria-invalid": String(props.step.problem !== undefined),
+            placeholder: "API key",
+          })
+          .prop(textValue, fieldText(get(value)))
+          .on("input", ({ value: next }) => (set(value, next), undefined))
+          .onMount(focus),
+        h.button
+          .class("button button-primary")
+          .attr("type", "submit")
+          .prop("disabled", typed === "")
+          .children("Save"),
+      ),
+      h.p.class("connect-note").children(
+        `Lemma checks it with ${props.provider.name}, then stores it on the host; it is never shown again.`,
+        keyUrl === undefined
+          ? null
+          : [
+              " ",
+              h.a
+                .class("link-button connect-get-key")
+                .attrs({
+                  href: keyUrl,
+                  target: "_blank",
+                  rel: "noopener noreferrer",
+                })
+                .children("Get a key ", ExternalIcon(h)),
+            ],
+      ),
+    );
+});
+
+/** A question the flow asks on its way (which account, which domain), in the dialog rather than over it. */
+const TextField = view<{
+  readonly step: Step<"text">;
+  readonly answer: (value: string) => void;
+}>("ConnectTextField", (h, props, model) => {
+  const value = local(model, "value", "");
+  return (
+    h.form
+      .class("connect-question")
+      // A blank answer is one: "blank for github.com".
+      .on("submit", () => (props.answer(get(value)), undefined))
+      .children(
+        h.label.class("connect-lead").attr("for", "connect-text").children(props.step.title),
+        h.div.class("connect-form").children(
+          h.input
+            .class("field")
+            .attrs({
+              id: "connect-text",
+              type: props.step.secret ? "password" : "text",
+              autocomplete: "off",
+              spellcheck: "false",
+              placeholder: props.step.placeholder ?? "",
+            })
+            .prop(textValue, fieldText(get(value)))
+            .on("input", ({ value: next }) => (set(value, next), undefined))
+            .onMount(focus),
+          h.button.class("button button-primary").attr("type", "submit").children("Continue"),
+        ),
+      )
+  );
+});
+
+/** `key` is the step's: a new step's choices mount fresh, and the first takes focus. */
+const Choice = (
+  h: LiveH,
+  key: string,
+  props: {
+    readonly step: Step<"choice">;
+    readonly answer: (value: string) => void;
+  },
+) =>
+  h.div
+    .key(key)
+    .class("connect-question")
+    .attrs({ role: "group", "aria-label": props.step.title })
+    .children(
+      h.p.class("connect-lead").children(props.step.title),
+      h.div.class("connect-choices").children(
+        props.step.options.map((option, index) => {
+          const button = h.button
+            .key(option.value)
+            .class("connect-choice")
+            .attr("type", "button")
+            .on("click", () => (props.answer(option.value), undefined))
+            .children(
+              h.span.class("connect-choice-label").children(option.label),
+              option.description === undefined || option.description === "" ? null : h.span.class("connect-choice-desc").children(option.description),
+            );
+          return index === 0 ? button.onMount(focus) : button;
+        }),
+      ),
+    );
+
+/**
+ * The one-time code to enter on the provider's site, how long it lasts, and the page to enter it on. Made in the
+ * plugin's setup: its clock is the plugin's, ticking while a code shows.
+ */
+const makeDeviceCode = (plugin: WebPluginContext<any>) => {
+  const copyCode = plugin.action("copy code", (code: string) => copyText(code));
+  /** How many codes show now: the clock ticks while one does. */
+  const [showing, setShowing] = signal(0);
+  const now = createNow(1000, () => showing() > 0);
+  /**
+   * Each code's deadline, counted from when this page first showed it, on its own clock: the host's may differ. A page
+   * that opened late shows more time than is left, never less; the host ends the sign-in when the code expires.
+   */
+  const deadlines = new Map<string, number | undefined>();
+  const deadlineOf = (step: Step<"code">) => {
+    if (!deadlines.has(step.code)) deadlines.set(step.code, step.expiresIn === undefined ? undefined : Date.now() + step.expiresIn * 1000);
+    return deadlines.get(step.code);
+  };
+  return (h: LiveH, key: string, step: Step<"code">) => {
+    const deadline = deadlineOf(step);
+    const left = deadline === undefined ? undefined : timeLeft(deadline, now());
+    const host = hostOf(step.url);
+    return [
+      h.p
+        .key(`lead ${key}`)
+        .class("connect-lead")
+        .onMount(
+          ref(() => {
+            setShowing((count) => count + 1);
+            return () => setShowing((count) => count - 1);
+          }),
+        )
+        .children("Enter this code at ", h.strong(host), " to approve Lemma."),
+      h.div
+        .class("connect-code")
+        .children(h.code.attr("aria-label", "One-time code").children(step.code), CopyButton(h, { text: step.code, label: "Copy code" })),
+      h.a
+        .key(`open ${key}`)
+        .class("button button-primary connect-open")
+        .attrs({ href: step.url, target: "_blank", rel: "noopener noreferrer" })
+        .onMount(focus)
+        // Copied on the way, so the code is ready to paste on the page that opens.
+        .on("click", () => (copyCode(step.code), undefined))
+        .children(`Copy code and open ${host} `, ExternalIcon(h)),
+      LinkBox(h, { url: step.url, label: "Copy link" }),
+      deadline === undefined
+        ? Waiting(h, "Waiting for you to approve")
+        : left === undefined
+          ? h.p.class("connect-problem").children("The code expired. Cancel and connect again for a new one.")
+          : Waiting(h, `Waiting for you to approve · the code expires in ${left}`),
+      h.p.class("connect-note").children("Only enter this code if you started this sign-in in Lemma."),
+    ];
+  };
+};
+
+interface StepProps {
+  readonly provider: ProviderInfo;
+  readonly signIn: Accessor<SignIn | undefined>;
+  readonly answer: (value: string) => void;
+}
+
+/**
+ * The body for the sign-in's step now, drawn anew for each step: `key` (the step's, in the dialog) keys what it draws,
+ * so a new step mounts fresh, focus and fields with it.
+ */
+const makeStepBody = (plugin: WebPluginContext<any>) => {
+  const DeviceCode = makeDeviceCode(plugin);
+  return (h: LiveH, key: string, props: StepProps): View.Children<any, never> => {
+    const current = props.signIn()?.step;
+    switch (current?.type) {
+      case "working":
+        return [Waiting(h, current.message)];
+      case "key":
+        return [
+          KeyField(h, {
+            key,
+            props: {
+              provider: props.provider,
+              step: current,
+              answer: props.answer,
+            },
+          }),
+        ];
+      case "text":
+        return [TextField(h, { key, props: { step: current, answer: props.answer } })];
+      case "choice":
+        return [Choice(h, key, { step: current, answer: props.answer })];
+      case "code":
+        return DeviceCode(h, key, current);
+      case "browser":
+        return [
+          h.p.class("connect-lead").children("Open this page in a browser and approve access. Lemma finishes signing in on its own."),
+          LinkBox(h, { url: current.url, label: "Copy link" }),
+          h.div
+            .key(key)
+            .class("connect-actions")
+            .children(
+              h.a
+                .class("button button-primary connect-open")
+                .attrs({
+                  href: current.url,
+                  target: "_blank",
+                  rel: "noopener noreferrer",
+                })
+                .onMount(focus)
+                .children("Open in browser ", ExternalIcon(h)),
+              h.span.class("connect-hint").children("or copy the link into any browser"),
+            ),
+          Waiting(h, "Waiting for you to approve in the browser"),
+          current.paste === undefined
+            ? null
+            : SignInPaste(h, {
+                key: `paste ${key}`,
+                props: {
+                  class: "connect-paste",
+                  placeholder: current.paste.placeholder,
+                  submit: props.answer,
+                },
+              }),
+        ];
+      default:
+        return [Waiting(h, "Connecting")];
+    }
+  };
+};
+
+export interface ConnectDialogProps {
+  readonly provider: ProviderInfo;
+  /** How it connects, when the title does not say: `Sign in with ChatGPT`, `API key`. */
+  readonly method?: string | undefined;
+  readonly signIn: Accessor<SignIn | undefined>;
+  /** Answers the sign-in's open step. */
+  readonly answer: (signIn: SignIn, value: string) => void;
+  readonly onCancel: () => void;
+}
+
+/**
+ * Connecting a provider in one place, whichever way: what its sign-in on the host asks now (`SignIn.step`), whichever
+ * client started it. The API key to paste, or the page to open (here, or copied into a browser anywhere) and the code to
+ * enter there, what it waits for, and the flow's other questions. Answers go to the host, which moves the sign-in on.
+ * Closing it cancels the login. Made with the plugin's handle, for its actions and its clock.
+ */
+export const makeConnectDialog = (plugin: WebPluginContext<any>) => {
+  const StepBody = makeStepBody(plugin);
+  return view<ConnectDialogProps>("ConnectDialog", (h, props) => {
+    const answer = (value: string) => {
+      const signIn = props.signIn();
+      if (signIn !== undefined) props.answer(signIn, value);
+    };
+    const signIn = props.signIn();
+    /**
+     * What the body is keyed by: a step that asks by its number, so one asked again (a refused key) starts with a clean
+     * field; another by what it shows, so the same page or code shown again (once a paste is withdrawn) stays as it was.
+     */
+    const stepKey = (() => {
+      if (signIn === undefined) return undefined;
+      const { step } = signIn;
+      if (asksAnswer(step)) return `ask ${signIn.seq}`;
+      return step.type === "browser" ? `browser ${step.url}` : step.type === "code" ? `code ${step.code}` : step.type;
+    })();
+    /** A page from another machine than the host: what is stored, is stored on the host. */
+    const remote = browserPlace(location.hostname) === "elsewhere";
+    const info = signIn?.info;
+    return Dialog(h, {
+      class: "connect",
+      label: `Connect ${props.provider.name}`,
+      title: h.span.class("connect-title").children(
+        ProviderLogo(h, {
+          id: props.provider.id,
+          name: props.provider.name,
+          custom: props.provider.logo,
+        }),
+        h.span(
+          `Connect ${props.provider.name}`,
+          props.method === undefined || props.method === "" ? null : h.span.class("connect-method").children(props.method),
+        ),
+      ),
+      onClose: props.onCancel,
+      // A stray click beside it, on the way back from the browser, should not cancel a login about to finish.
+      closeOnBackdrop: false,
+      footer: [
+        remote ? h.span.class("connect-host").children(`Stored on the host at ${location.hostname}`) : null,
+        h.button
+          .class("button")
+          .attr("type", "button")
+          .on("click", () => (props.onCancel(), undefined))
+          .children("Cancel"),
+      ],
+      children: [
+        info === undefined
+          ? null
+          : h.p.class("connect-info").children(
+              info.message,
+              info.links?.flatMap((link) => [
+                " ",
+                h.a
+                  .class("link-button connect-get-key")
+                  .attrs({
+                    href: link.url,
+                    target: "_blank",
+                    rel: "noopener noreferrer",
+                  })
+                  .children(`${link.label ?? hostOf(link.url)} `, ExternalIcon(h)),
+              ]) ?? null,
+            ),
+        // Before the host lists the sign-in, and once it has ended while the page catches up, it is connecting.
+        ...(stepKey === undefined
+          ? [Waiting(h, "Connecting")]
+          : StepBody(h, stepKey, {
+              provider: props.provider,
+              signIn: props.signIn,
+              answer,
+            })),
+      ],
+    });
+  });
+};

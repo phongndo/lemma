@@ -1,5 +1,5 @@
-import { createSignal } from "solid-js";
-import type { Accessor } from "solid-js";
+import { get, set, state } from "./reactive.ts";
+import type { Accessor } from "./reactive.ts";
 import { bindingOf, modKey } from "./keys.ts";
 
 /**
@@ -14,12 +14,12 @@ import { bindingOf, modKey } from "./keys.ts";
 export const createQuickHold = (
   showing: () => boolean = () => true,
 ): { readonly held: Accessor<boolean>; readonly track: (event: KeyboardEvent | FocusEvent) => void } => {
-  const [held, setHeld] = createSignal(false);
+  const held = state(false);
   return {
-    held,
+    held: () => get(held),
     track: (event) => {
       const next = event instanceof KeyboardEvent && modKey(event) && !event.altKey && !event.shiftKey;
-      setHeld(next);
+      set(held, next);
       if (next && bindingOf(event) === undefined && showing()) event.preventDefault();
     },
   };

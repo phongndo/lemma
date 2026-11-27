@@ -1,4 +1,4 @@
-import { createSignal } from "solid-js";
+import { get, set, state } from "@lemma/web/reactive";
 import type { PluginChange, PluginStatus } from "@lemma/contracts";
 import type { ClientService, HostPluginsService, NotifyService } from "@lemma/web";
 
@@ -10,7 +10,8 @@ const NONE: readonly string[] = [];
  * Changes throw; whoever asked reports how it went.
  */
 export function createHostPlugins(client: ClientService, notify: NotifyService): { readonly plugins: HostPluginsService; readonly dispose: () => void } {
-  const [list, setList] = createSignal<readonly PluginStatus[]>([]);
+  const list = state<readonly PluginStatus[]>([]);
+  const setList = (next: readonly PluginStatus[]) => set(list, next);
   const refresh = async () => {
     setList(await client.plugins());
   };
@@ -22,7 +23,7 @@ export function createHostPlugins(client: ClientService, notify: NotifyService):
   ];
   return {
     plugins: {
-      list,
+      list: () => get(list),
       runtime: () => client.info()?.runtime ?? NONE,
       refresh,
       restart: async (target: PluginStatus, options?: { force?: boolean }) => {

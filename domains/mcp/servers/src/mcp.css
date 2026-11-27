@@ -177,7 +177,8 @@
   color: var(--text-2);
 }
 
-.mcp-icon-drop > img {
+.mcp-icon-drop > img,
+.mcp-icon-drop > [data-fragment] > img {
   width: 26px;
   height: 26px;
   object-fit: contain;

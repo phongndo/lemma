@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { createRoot, createSignal } from "solid-js";
 import type { ComposerCompletion, ComposerSuggestion } from "@lemma/threads";
+import { root, signal } from "@lemma/web";
 import type { SlotItem, SlotsService } from "@lemma/web";
 import { createCompletion, ghostText } from "../src/completion.ts";
 
@@ -8,7 +8,7 @@ const suggestion = (key: string): ComposerSuggestion => ({ key, label: key, inse
 
 /** A completion over one `@` source answering at once, with the text and cursor as signals the test sets. */
 const harness = (run: (h: ReturnType<typeof make>) => Promise<void>) =>
-  createRoot(async (dispose) => {
+  root(async (dispose) => {
     try {
       await run(make());
     } finally {
@@ -24,8 +24,8 @@ const make = () => {
     suggest: (query) => ["a", "b", "c"].map((name) => suggestion(`${query}${name}`)),
   };
   const slots = { list: () => [source] } as unknown as SlotsService;
-  const [text, setText] = createSignal("");
-  const [cursor, setCursor] = createSignal(0);
+  const [text, setText] = signal("");
+  const [cursor, setCursor] = signal(0);
   const completion = createCompletion(slots, text, cursor, () => true);
   /** Types `value` with the cursor at its end (or at `at`), then lets the source's answer settle. */
   const type = async (value: string, at = value.length) => {

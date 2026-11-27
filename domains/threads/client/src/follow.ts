@@ -1,5 +1,5 @@
-import { batch, createEffect, createMemo, createSignal, on, untrack } from "solid-js";
-import type { Accessor } from "solid-js";
+import { batch, effect, memo, on, signal, untrack } from "@lemma/web";
+import type { Accessor, ClientService } from "@lemma/web";
 import { HostError } from "@lemma/contracts";
 import { AgentChannels } from "@lemma/agent";
 import type { AgentActivity, QueuedPrompt } from "@lemma/agent";
@@ -25,7 +25,6 @@ import {
   waitingPrompts,
 } from "@lemma/threads";
 import type { Finished, KnownQueue, LiveState, LogState, ThreadsService, WalkedBranch } from "@lemma/threads";
-import type { ClientService } from "@lemma/web";
 import type { Handle } from "./shared.ts";
 
 /** How long a preloaded log stays fresh enough to open with (ms). */
@@ -59,20 +58,20 @@ export const followOpen = (
   threads: { readonly activeId: Accessor<string | undefined>; readonly active: Accessor<SessionInfo | undefined> },
 ): OpenThread => {
   // Event arrays and streaming drafts change often and are replaced wholesale.
-  const [events, setEvents] = createSignal<readonly SessionEvent[]>([], { equals: false });
-  const [log, setLog] = createSignal<LogState>({ loaded: true });
+  const [events, setEvents] = signal<readonly SessionEvent[]>([], { equals: false });
+  const [log, setLog] = signal<LogState>({ loaded: true });
   /** The open thread's drafts and running tools' output: only the thread shown keeps them, and opening one asks the agent for its own. */
-  const [live, setLive] = createSignal<LiveState>(emptyLive);
+  const [live, setLive] = signal<LiveState>(emptyLive);
   /** What is over of the open thread's live output: its log's events noted as they are appended, and the turns the agent ended. */
   let finished: Finished = createFinished();
   /** The open thread's queue as the agent last reported it, with its revision: an older report never replaces a newer. */
-  const [queue, setQueue] = createSignal<KnownQueue>();
+  const [queue, setQueue] = signal<KnownQueue>();
   /**
    * Prompts that left the open thread's queue and may not be in its log yet, which reaches the page on a channel of
    * its own: they still wait (`waitingPrompts`) until the log has them, or for `LEAVING_MS`. Not the ones withdrawn
    * here (`withdrawn`), which are gone.
    */
-  const [leaving, setLeaving] = createSignal<readonly QueuedPrompt[]>([]);
+  const [leaving, setLeaving] = signal<readonly QueuedPrompt[]>([]);
   let withdrawn = new Set<string>();
   const reportQueue = (report: KnownQueue) => {
     const known = queue();
@@ -89,14 +88,14 @@ export const followOpen = (
     });
   };
 
-  const leaf = createMemo(() => resolveLeaf(events(), threads.active()?.leaf, threads.active()?.lastSeq));
+  const leaf = memo(() => resolveLeaf(events(), threads.active()?.leaf, threads.active()?.lastSeq));
   /** The log and leaf the branch was last read from, to go on from as the log grows. */
   let walked: WalkedBranch | undefined;
   /**
    * The branch shown, root to leaf. A log grown at its end along the branch (a turn appending) extends the last one
    * (`growBranch`): `branchOf` maps the whole log, and this runs on every event appended.
    */
-  const branch = createMemo(() => {
+  const branch = memo(() => {
     const all = events();
     const at = leaf();
     const last = walked;
@@ -104,10 +103,11 @@ export const followOpen = (
     walked = { events: all, leaf: at, branch: next };
     return next;
   });
-  const waiting = createMemo<readonly QueuedPrompt[]>((previous) => waitingPrompts(queue()?.queue ?? [], leaving(), branch(), previous), []);
+  let previous: readonly QueuedPrompt[] = [];
+  const waiting = memo(() => (previous = waitingPrompts(queue()?.queue ?? [], leaving(), branch(), previous)));
   // One the log has placed leaves for good, as it arrives: `waitingPrompts` reads only the log's last turns, which
   // move on past it.
-  createEffect(() => {
+  effect(() => {
     const left = leaving();
     if (left.length === 0) return;
     const placed = recentRequests(branch());
@@ -262,7 +262,7 @@ export const followOpen = (
     else follow([]);
     stopOutput = followOutput(sessionId);
   };
-  createEffect(on(threads.activeId, open));
+  effect(on(threads.activeId, open));
 
   return {
     branch,

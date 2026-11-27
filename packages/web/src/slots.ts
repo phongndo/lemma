@@ -1,9 +1,10 @@
-import { createSignal } from "solid-js";
-import type { Accessor, Component, Setter } from "solid-js";
+import type { Component } from "@effect/ui";
 import { Registry } from "@lemma/core";
 import type { Contribution, PhaseOptions, PluginContext, Registries } from "@lemma/core";
 import { Cause, Effect } from "effect";
 import type { Context, Stream } from "effect";
+import { get, set, state } from "./reactive.ts";
+import type { State } from "./reactive.ts";
 
 /**
  * A named place plugins contribute to: a region of the screen (items carry a
@@ -25,7 +26,14 @@ export interface SlotOptions extends PhaseOptions {
  */
 export const FIRST_WINS: PhaseOptions = Object.freeze({ phases: Object.freeze(["replace", "default"]), defaultPhase: "replace" });
 
-const named = new Map<string, { readonly slot: Slot<any>; readonly shows: "first" | "all"; fallback?: Component<any> }>();
+/**
+ * A component a slot item, or a part, draws: an Effect UI component (`view` from `@lemma/web` makes most). `P` is
+ * the props its slot hands it. They are not checked against the component's own, which may take fewer: Effect UI
+ * holds props invariant, and a component that ignores them is as good a provider as one that reads them all.
+ */
+export type SlotComponent<_P = any> = Component.Mountable<any, any, never, never>;
+
+const named = new Map<string, { readonly slot: Slot<any>; readonly shows: "first" | "all"; fallback?: SlotComponent }>();
 
 /** The phases a declaration gives its slot; a default phase without phases is passed on, for `Registry.make` to refuse. */
 const phasesOf = (options: SlotOptions): PhaseOptions =>
@@ -72,7 +80,7 @@ export const definedSlots = (): readonly { readonly slot: Slot<unknown>; readonl
 
 /** A region filled by one component: the first item wins. */
 export interface Region<P extends Record<string, any> = {}> {
-  readonly component: Component<P>;
+  readonly component: SlotComponent<P>;
 }
 
 /**
@@ -90,7 +98,7 @@ export interface Region<P extends Record<string, any> = {}> {
  * plugin's to provide.
  */
 export type Part<P extends Record<string, any>> = Slot<Region<P>>;
-export const definePart = <P extends Record<string, any>>(name: string, fallback?: Component<P>): Part<P> => {
+export const definePart = <P extends Record<string, any>>(name: string, fallback?: SlotComponent<P>): Part<P> => {
   const part = defineSlot<Region<P>>(`${PART}${name}`, { shows: "first" });
   if (fallback === undefined) return part;
   const entry = named.get(part.name)!;
@@ -100,7 +108,7 @@ export const definePart = <P extends Record<string, any>>(name: string, fallback
 };
 
 /** What renders for `slot` while nothing provides it: a part's fallback (`definePart`), or undefined. */
-export const fallbackOf = (slot: Slot<any>): Component<any> | undefined => named.get(slot.name)?.fallback;
+export const fallbackOf = (slot: Slot<any>): SlotComponent | undefined => named.get(slot.name)?.fallback;
 
 /**
  * Every item has an id, unique within its slot by convention. Items come in
@@ -164,7 +172,7 @@ export interface SlotFailure<T> {
 export type RunSync = <A, E>(effect: Effect.Effect<A, E>) => A;
 
 /**
- * Slots over the core's registries, with a Solid signal per slot so views
+ * Slots over the core's registries, with an atom per slot so views
  * re-render when it changes: from a local add or removal at once, and from a
  * plugin starting or stopping through the registry's change stream, which
  * `watch` follows for as long as the core runs. Returns the page's own view,
@@ -175,18 +183,19 @@ export function createSlots(
   run: RunSync,
   watch: (name: string, changes: Stream.Stream<readonly Contribution<unknown>[]>, apply: (items: readonly Contribution<unknown>[]) => void) => void,
 ): SlotsService {
-  const signals = new Map<string, readonly [Accessor<readonly Contribution<unknown>[]>, Setter<readonly Contribution<unknown>[]>]>();
-  const signal = <T>(slot: Slot<T>) => {
-    let found = signals.get(slot.name);
+  const atoms = new Map<string, State<readonly Contribution<unknown>[]>>();
+  const atomOf = <T>(slot: Slot<T>) => {
+    let found = atoms.get(slot.name);
     if (found === undefined) {
-      found = createSignal<readonly Contribution<unknown>[]>(run(registries.items(slot)) as readonly Contribution<unknown>[], { equals: false });
-      signals.set(slot.name, found);
-      const [, set] = found;
-      watch(slot.name, registries.changes(slot) as Stream.Stream<readonly Contribution<unknown>[]>, set);
+      const made = state<readonly Contribution<unknown>[]>(run(registries.items(slot)) as readonly Contribution<unknown>[], { equals: false });
+      atoms.set(slot.name, made);
+      watch(slot.name, registries.changes(slot) as Stream.Stream<readonly Contribution<unknown>[]>, (items) => set(made, items));
+      found = made;
     }
     return found;
   };
-  const refresh = <T>(slot: Slot<T>) => signal(slot)[1](run(registries.items(slot)) as readonly Contribution<unknown>[]);
+  const read = <T>(slot: Slot<T>) => get(atomOf(slot));
+  const refresh = <T>(slot: Slot<T>) => set(atomOf(slot), run(registries.items(slot)) as readonly Contribution<unknown>[]);
   /** Who added each item last, to report its failures as theirs; a restarted plugin adding it again is a new contributor. */
   const contributors = new WeakMap<object, Contributor>();
   /**
@@ -195,12 +204,13 @@ export function createSlots(
    * `failing` changes with it, so readers see an item leave.
    */
   const failed = new Map<string, (SlotFailure<unknown> & { readonly by: Contributor | undefined })[]>();
-  const [failing, setFailing] = createSignal(0);
+  const failingAtom = state(0);
+  const failing = () => get(failingAtom);
   const stillFailed = (failure: { readonly item: unknown; readonly by: Contributor | undefined }) => contributors.get(failure.item as object) === failure.by;
   const working = (name: string, contribution: Contribution<unknown>) =>
     !(failed.get(name)?.some((failure) => failure.item === contribution.item && stillFailed(failure)) ?? false);
   const visible = <T>(slot: Slot<T>) => {
-    const all = signal(slot)[0]();
+    const all = read(slot);
     failing();
     return failed.has(slot.name) ? all.filter((contribution) => working(slot.name, contribution)) : all;
   };
@@ -230,12 +240,12 @@ export function createSlots(
       if (list.some((failure) => failure.item === item)) return;
       const contributor = contributors.get(item);
       failed.set(slot.name, [...list, { item, error, by: contributor, ...(contributor === undefined ? {} : { pluginId: contributor.id }) }]);
-      setFailing((count) => count + 1);
+      set(failingAtom, (count) => count + 1);
       if (contributor === undefined) console.error(`lemma web: an item of ${slot.name} failed`, error);
       else run(contributor.fault(`draw ${slot.name} "${item.id}"`, Cause.die(error)));
     },
     failures: <T>(slot: Slot<T>) => {
-      const all = signal(slot)[0]();
+      const all = read(slot);
       failing();
       // An item that has left, or that a restart added again, failed no longer.
       const current = (failed.get(slot.name) ?? []).filter((failure) => stillFailed(failure) && all.some((contribution) => contribution.item === failure.item));
@@ -246,10 +256,10 @@ export function createSlots(
     list: items,
     first: (slot) => items(slot)[0],
     get: (slot, id) => items(slot).find((item) => item.id === id),
-    owner: (slot, id) => signal(slot)[0]().find((contribution) => (contribution.item as SlotItem<unknown>).id === id)?.pluginId,
+    owner: (slot, id) => read(slot).find((contribution) => (contribution.item as SlotItem<unknown>).id === id)?.pluginId,
     pluginOf: (item) => contributors.get(item)?.id,
     contributions: <T>(slot: Slot<T>) =>
-      signal(slot)[0]().map(({ item, pluginId, phase, order }) => ({ item: item as SlotItem<T>, pluginId, ...(phase === undefined ? {} : { phase }), order })),
+      read(slot).map(({ item, pluginId, phase, order }) => ({ item: item as SlotItem<T>, pluginId, ...(phase === undefined ? {} : { phase }), order })),
     as: service,
   });
   return service(undefined);

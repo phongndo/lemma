@@ -1,8 +1,8 @@
 import type { PluginStatus } from "@lemma/contracts";
 import { defineRoute } from "@lemma/router";
 import { defineSlot } from "@lemma/web";
+import type { Accessor, SlotComponent } from "@lemma/web";
 import { Context, Schema } from "effect";
-import type { Accessor, Component, JSX } from "solid-js";
 
 export interface SettingsService {
   /** The open section's id; undefined while settings are not the page shown. */
@@ -36,15 +36,15 @@ export const SettingsRoute = defineRoute("settings", {
  */
 export interface SettingsSection {
   readonly title: string;
-  readonly icon: Component;
+  readonly icon: SlotComponent;
   /** What the section is for, in a line at the start of its head. */
   readonly description?: string;
   /** Shown under its head, above its groups, while browsing it. */
-  readonly intro?: Component;
+  readonly intro?: SlotComponent;
   /** The section's own buttons (New profile, Add an integration), at the end of its head. */
-  readonly actions?: Component;
+  readonly actions?: SlotComponent;
   /** Shown while browsing a section with no entries. */
-  readonly empty?: Component;
+  readonly empty?: SlotComponent;
   /** Something needing attention, shown in the nav and on the sidebar's settings button. */
   readonly badge?: Accessor<string | undefined>;
   /**
@@ -53,7 +53,7 @@ export interface SettingsSection {
    */
   readonly badgeTone?: "error" | "info";
   /** Shown instead of the section's groups while browsing it, full width; its groups then only answer searches. */
-  readonly body?: Component;
+  readonly body?: SlotComponent;
 }
 
 export const SettingsSections = defineSlot<SettingsSection>("settings.sections");
@@ -70,9 +70,9 @@ export interface SettingsMenuItem {
    * What the button shows instead of the gear while this item shows, and what it calls itself before "Settings" (a
    * profile's avatar, and its name). The first item showing that has one gives it.
    */
-  readonly face?: { readonly icon: Component; readonly label: Accessor<string> };
+  readonly face?: { readonly icon: SlotComponent; readonly label: Accessor<string> };
   /** Its rows of the menu: `menu-item`s (role `menuitem` or `menuitemradio`), which call `close` when picked. */
-  readonly component: Component<{ readonly close: () => void }>;
+  readonly component: SlotComponent<{ readonly close: () => void }>;
 }
 
 export const SettingsMenu = defineSlot<SettingsMenuItem>("settings.menu");
@@ -80,7 +80,8 @@ export const SettingsMenu = defineSlot<SettingsMenuItem>("settings.menu");
 export interface SettingsEntry {
   /** Everything a search should match. */
   readonly text: string;
-  readonly view: () => JSX.Element;
+  /** Its row: drawn contained, as the plugin's that added the group. */
+  readonly view: SlotComponent;
 }
 
 /** Entries in a section; groups with the same title merge, in order. */
@@ -101,7 +102,7 @@ export const SettingsGroups = defineSlot<SettingsGroup>("settings.groups");
 export interface PluginTab {
   /** Its label for this plugin, with a count, say; undefined leaves the tab out. */
   readonly label: (plugin: PluginStatus, kind: "host" | "web") => string | undefined;
-  readonly component: Component<{ readonly plugin: PluginStatus; readonly kind: "host" | "web" }>;
+  readonly component: SlotComponent<{ readonly plugin: PluginStatus; readonly kind: "host" | "web" }>;
 }
 
 export const PluginTabs = defineSlot<PluginTab>("plugins.tabs");

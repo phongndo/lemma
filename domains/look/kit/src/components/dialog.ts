@@ -1,0 +1,93 @@
+import { Portal, latest, local, peek, ref, view } from "@lemma/web";
+import type { DialogProps } from "@lemma/look";
+import { Icon } from "@lemma/look";
+
+const FOCUSABLE = "button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])";
+
+/**
+ * Modal shell: backdrop, Esc to close, focus moved in on open and restored on
+ * close, Tab kept inside. Without a `title` there is no header: the body leads
+ * (a search field) and names the dialog through `label`. It draws at the end of
+ * the page's body (`Portal`); its keys and the backdrop's press are native
+ * listeners, which read the latest props.
+ */
+export const Dialog = view<DialogProps>("Dialog", (h, props, model) => {
+  const now = latest(model, "props", props);
+  // What had focus as it opened, which takes it back when it closes.
+  const previous = local(model, "previous", () => document.activeElement as HTMLElement | null);
+  return Portal(h, (h) =>
+    h.div
+      .class("backdrop")
+      .onMount(
+        ref<HTMLDivElement>((backdrop) => {
+          const mousedown = (event: MouseEvent) => {
+            const current = now();
+            if (event.target === event.currentTarget && current.closeOnBackdrop !== false) current.onClose?.();
+          };
+          backdrop.addEventListener("mousedown", mousedown);
+          return () => backdrop.removeEventListener("mousedown", mousedown);
+        }),
+      )
+      .children(
+        h.div
+          .class(`dialog ${props.class ?? ""}`)
+          .attrs({ role: "dialog", "aria-modal": "true", "aria-label": props.label, tabindex: "-1" })
+          .onMount(
+            ref<HTMLDivElement>((panel) => {
+              const focusables = () => [...panel.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => !el.hasAttribute("disabled"));
+              const keydown = (event: KeyboardEvent) => {
+                const onClose = now().onClose;
+                if (event.key === "Escape" && onClose !== undefined) {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  onClose();
+                } else if (event.key === "Tab") {
+                  const items = focusables();
+                  if (items.length === 0) return;
+                  const first = items[0]!;
+                  const last = items.at(-1)!;
+                  if (event.shiftKey && document.activeElement === first) {
+                    event.preventDefault();
+                    last.focus();
+                  } else if (!event.shiftKey && document.activeElement === last) {
+                    event.preventDefault();
+                    first.focus();
+                  }
+                }
+              };
+              panel.addEventListener("keydown", keydown);
+              // Prefer an explicit target, then the first control in the body or footer, before the close button.
+              queueMicrotask(() => {
+                const autofocus =
+                  panel.querySelector<HTMLElement>("[autofocus], [data-autofocus]") ??
+                  focusables().find((el) => !el.closest(".dialog-head")) ??
+                  focusables()[0] ??
+                  panel;
+                autofocus.focus();
+              });
+              return () => {
+                panel.removeEventListener("keydown", keydown);
+                peek(previous)?.focus?.();
+              };
+            }),
+          )
+          .children(
+            props.title
+              ? h.header.class("dialog-head").children(
+                  h.h2(props.title),
+                  props.onClose
+                    ? // Its own key: the caller's content, drawn with the caller's `h`, numbers its parts apart from these.
+                      h.button
+                        .class("icon-button")
+                        .attr("aria-label", "Close")
+                        .on("click", () => (now().onClose?.(), undefined))
+                        .children(Icon(h, { name: "x" }, { key: "kit.dialog.close" }))
+                    : null,
+                )
+              : null,
+            h.div.class("dialog-body").children(props.children),
+            props.footer ? h.footer.class("dialog-foot").children(props.footer) : null,
+          ),
+      ),
+  );
+});

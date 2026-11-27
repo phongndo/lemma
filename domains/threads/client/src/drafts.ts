@@ -1,5 +1,5 @@
-import { createEffect, createSignal } from "solid-js";
-import type { Accessor } from "solid-js";
+import { effect, signal } from "@lemma/web";
+import type { Accessor } from "@lemma/web";
 import type { SessionInfo } from "@lemma/sessions";
 import { written } from "@lemma/threads";
 import type { ThreadDraft, ThreadsService } from "@lemma/threads";
@@ -46,7 +46,7 @@ export const createDrafts = (
     if (changed) tell();
   });
   const held = new Map<string, ThreadDraft>(Object.entries(stored.read()).map(([id, text]) => [id, { text, images: [] }] as const));
-  const [drafts, setDrafts] = createSignal<ReadonlyMap<string, ThreadDraft>>(new Map(held));
+  const [drafts, setDrafts] = signal<ReadonlyMap<string, ThreadDraft>>(new Map(held));
   let telling: (() => void) | undefined;
   const tell = () => {
     telling?.();
@@ -82,7 +82,7 @@ export const createDrafts = (
     saving ??= plugin.after(SAVE_MS, saveDrafts);
   };
   // A deleted thread's draft goes with it.
-  createEffect(() => {
+  effect(() => {
     if (!threads.loaded()) return;
     const known = new Set(threads.list().map((session) => session.id));
     // Deleting while iterating a Map is safe: the iteration goes on past each deleted key.

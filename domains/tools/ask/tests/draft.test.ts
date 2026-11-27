@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { answerOf, answersOf, describeAnswer, emptyDraft, pick } from "../src/draft.ts";
 import { answerProblem, displayLabel, inputProblem } from "../src/questions.ts";
-import { askView } from "../src/view.tsx";
+import { askView } from "../src/view.ts";
 import { KEEP_MS, dropped, makeAsking } from "../src/asking.ts";
 
 const one = { header: "Storage", question: "Where?", options: [{ label: "SQLite (Recommended)" }, { label: "JSON files" }] };

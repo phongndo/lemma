@@ -20,4 +20,4 @@ What the contract offers in each of the [five shapes](../../docs/plugins.md#the-
 
 ## Signing in
 
-A plugin whose sign-in goes through a browser draws it as the others do, so a model provider's and an MCP server's look the same: on the host, the page a browser lands on when the sign-in sends it back (`signInPage`, in [`page.ts`](contract/src/page.ts)); in a web half, from `@lemma/credentials/web` ([`web.tsx`](contract/src/web.tsx)), where this page's browser is (`browserPlace`) and the field that takes the address a browser on another device landed on (`SignInPaste`).
+A plugin whose sign-in goes through a browser draws it as the others do, so a model provider's and an MCP server's look the same: on the host, the page a browser lands on when the sign-in sends it back (`signInPage`, in [`page.ts`](contract/src/page.ts)); in a web half, from `@lemma/credentials/web` ([`web.ts`](contract/src/web.ts)), where this page's browser is (`browserPlace`) and the field that takes the address a browser on another device landed on (`SignInPaste`).

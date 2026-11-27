@@ -1,0 +1,26 @@
+{
+  "name": "@lemma/router-ui",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Effect UI bindings for @lemma/router: an atom per route, and an outlet whose pages fail alone",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "check": "tsrs --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830",
+    "@lemma/router": "workspace:*",
+    "@lemma/web": "workspace:*",
+    "effect": "4.1.6"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.4",
+    "happy-dom": "^21.0.4",
+    "tsrs": "7.1.0-beta.tsrs5",
+    "vitest": "5.1.2"
+  }
+}

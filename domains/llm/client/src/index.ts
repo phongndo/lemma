@@ -1,11 +1,10 @@
-import { batch, createMemo, createSignal } from "solid-js";
 import { HostError } from "@lemma/contracts";
 import { LlmChannels, ThinkingLevel } from "@lemma/llm";
 import type { AuthType, CustomProviderSpec, ModelInfo, ProviderInfo, SignIn } from "@lemma/llm";
 import { load, loadJson, loadStrings, recordOf, save } from "@lemma/web/storage";
 import { browserPlace } from "@lemma/credentials/web";
 import { clampThinking, DEFAULT_THINKING, LLM_CONTRACT, Models, resolveModel, signInReturn } from "@lemma/llm/web";
-import { Client, Notify, defineWebPlugin } from "@lemma/web";
+import { Client, Notify, batch, defineWebPlugin, memo, signal } from "@lemma/web";
 
 const MODEL_KEY = "lemma.model";
 const THINKING_KEY = "lemma.thinkingByModel";
@@ -23,29 +22,29 @@ export default defineWebPlugin({
   requires: { client: Client, notify: Notify },
   provides: { models: Models },
   setup: ({ client, notify }, plugin) => {
-    const [providers, setProviders] = createSignal<readonly ProviderInfo[]>([]);
-    const [models, setModels] = createSignal<readonly ModelInfo[]>([]);
-    const [loadedAt, setLoadedAt] = createSignal(false);
-    const [preferred, setPreferred] = createSignal(load(MODEL_KEY));
-    const [thinkingByModel, setThinkingByModel] = createSignal<Readonly<Record<string, ThinkingLevel>>>(
+    const [providers, setProviders] = signal<readonly ProviderInfo[]>([]);
+    const [models, setModels] = signal<readonly ModelInfo[]>([]);
+    const [loadedAt, setLoadedAt] = signal(false);
+    const [preferred, setPreferred] = signal(load(MODEL_KEY));
+    const [thinkingByModel, setThinkingByModel] = signal<Readonly<Record<string, ThinkingLevel>>>(
       loadJson(
         THINKING_KEY,
         {},
         recordOf((value): value is ThinkingLevel => (ThinkingLevel.literals as readonly unknown[]).includes(value)),
       ),
     );
-    const [favorites, setFavorites] = createSignal<readonly string[]>(loadStrings(FAVORITES_KEY));
-    const [loggingIn, setLoggingIn] = createSignal<string>();
-    const [signIns, setSignIns] = createSignal<readonly SignIn[]>([]);
+    const [favorites, setFavorites] = signal<readonly string[]>(loadStrings(FAVORITES_KEY));
+    const [loggingIn, setLoggingIn] = signal<string>();
+    const [signIns, setSignIns] = signal<readonly SignIn[]>([]);
     // Each list is all of them: one heard on reconnecting replaces what was left from before.
     plugin.onCleanup(client.follow(LlmChannels.signIns, undefined, (list) => setSignIns(list)));
 
-    const selected = createMemo(() => resolveModel(models(), preferred()));
-    const thinking = createMemo(() => {
+    const selected = memo(() => resolveModel(models(), preferred()));
+    const thinking = memo(() => {
       const model = selected();
       return model === undefined ? undefined : clampThinking(model, thinkingByModel()[model.ref] ?? DEFAULT_THINKING);
     });
-    const configured = createMemo(() => providers().some((provider) => provider.configured));
+    const configured = memo(() => providers().some((provider) => provider.configured));
 
     /** Each listing applied calls these, so `settle` hears it. */
     const listings = new Set<() => void>();

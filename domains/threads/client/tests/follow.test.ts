@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createSignal } from "solid-js";
+import { signal } from "@lemma/web";
 import { AgentChannels } from "@lemma/agent";
 import type { QueuedPrompt } from "@lemma/agent";
 import { SessionChannels } from "@lemma/sessions";
@@ -25,8 +25,8 @@ const setup = () => {
   browser();
   const plugin = handle();
   const host = fakeClient();
-  const [activeId, setActiveId] = createSignal<string>();
-  const [active, setActive] = createSignal<SessionInfo>();
+  const [activeId, setActiveId] = signal<string>();
+  const [active, setActive] = signal<SessionInfo>();
   const open = rooted(() => followOpen(plugin.plugin, host.client, { activeId, active }));
   /** Opens thread `id`, as the address naming it does. */
   const show = (id: string | undefined, extra: Partial<SessionInfo> = {}) => {

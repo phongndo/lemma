@@ -54,7 +54,11 @@ export const addresses = async (): Promise<string> => {
     const { ToolViews } = (await import("/src/ui/api.ts" as string)).api.contracts as Contracts;
     window.removeToolView = window.checkSlots.add(ToolViews, { id: "bash", summary: () => ({ primary: "summarized by a plugin" }) });
   });
+  // The turn's work has drawn (a fold, open or not) before the fold is looked at below.
+  await page.waitForSelector(".work-head", { timeout: 10_000 });
   if ((await page.locator(".work-head[aria-expanded=false]").count()) > 0) await page.click(".work-head[aria-expanded=false] >> nth=0");
+  // What the open fold holds draws a frame on: its groups and its calls.
+  await page.waitForSelector(".work-group-head, .tool-head", { timeout: 10_000 });
   // Calls made one after another sit in a group of the fold.
   if ((await page.locator(".work-group-head[aria-expanded=false]").count()) > 0) await page.click(".work-group-head[aria-expanded=false] >> nth=0");
   await page.click(".tool-head:has-text('summarized by a plugin') >> nth=0");
@@ -232,19 +236,13 @@ export const addresses = async (): Promise<string> => {
     const lemma = window.lemma;
     const router = (await lemma.service(Router))!;
     const Note = api.defineRoute("check.note", { path: "/notes/:id" });
-    const page = () => {
-      const element = document.createElement("div");
-      element.className = "check-page";
-      element.textContent = `note ${router.matchOf(Note)?.params.id}`;
-      return element;
-    };
-    const link = () => {
-      const element = document.createElement("a");
-      element.className = "check-link";
-      element.href = router.href(Note, { id: "7" });
-      element.textContent = "note";
-      return element;
-    };
+    const page = api.view("CheckPage", (h) => h.div.class("check-page").children(`note ${router.matchOf(Note)?.params.id}`));
+    const link = api.view("CheckLink", (h) =>
+      h.a
+        .class("check-link")
+        .attr("href", router.href(Note, { id: "7" }))
+        .children("note"),
+    );
     window.removals = [
       window.checkSlots.add(Pages, { id: "check.note", route: Note, component: page }),
       window.checkSlots.add(SidebarFooter, { id: "check.link", order: 1_000, component: link }),
@@ -270,9 +268,9 @@ export const addresses = async (): Promise<string> => {
     const Broken = api.defineRoute("check.broken", { path: "/broken/:id" });
     const Twin = api.defineRoute("check.twin", { path: "/broken/:key" });
     window.reruns = 0;
-    api.solid.createRoot((dispose: () => void) => {
+    api.reactive.root((dispose: () => void) => {
       window.disposeCount = dispose;
-      api.solid.createEffect(() => {
+      api.reactive.effect(() => {
         router.matchOf(Broken);
         window.reruns!++;
       });
@@ -281,11 +279,11 @@ export const addresses = async (): Promise<string> => {
       window.checkSlots.add(Pages, {
         id: "check.broken",
         route: Broken,
-        component: () => {
+        component: api.view("CheckBroken", () => {
           throw new Error("check boom");
-        },
+        }),
       }),
-      window.checkSlots.add(Pages, { id: "check.twin", route: Twin, component: () => document.createElement("div") }),
+      window.checkSlots.add(Pages, { id: "check.twin", route: Twin, component: api.view("CheckTwin", (h) => h.div()) }),
     ];
     router.navigate(Broken, { id: "1" });
   });
@@ -313,12 +311,13 @@ export const addresses = async (): Promise<string> => {
   // A `Pages` item whose route is not made with defineRoute is its plugin's fault, named for it and reported, and is
   // left out: the runtime's router goes on taking in pages and navigating.
   await page.evaluate(async () => {
-    const { Pages } = (await import("/src/ui/api.ts" as string)).api.contracts as Contracts;
+    const { api } = (await import("/src/ui/api.ts" as string)) as { readonly api: Api };
+    const { Pages } = api.contracts;
     window.removeMalformed = window.checkSlots.add(Pages, {
       id: "check.no-route",
       // @ts-expect-error: a route not made with defineRoute, which the router refuses.
       route: { id: "check.no-route", path: "/no-route" },
-      component: () => document.createElement("div"),
+      component: api.view("CheckNoRoute", (h) => h.div()),
     });
   });
   await page.waitForFunction(async () => {
@@ -341,12 +340,7 @@ export const addresses = async (): Promise<string> => {
     const { api } = (await import("/src/ui/api.ts" as string)) as { readonly api: Api };
     const { Pages, Router } = api.contracts;
     const After = api.defineRoute("check.after", { path: "/after/:id" });
-    const page = () => {
-      const element = document.createElement("div");
-      element.className = "check-after";
-      element.textContent = "after a page without a route";
-      return element;
-    };
+    const page = api.view("CheckAfter", (h) => h.div.class("check-after").children("after a page without a route"));
     window.removeAfter = window.checkSlots.add(Pages, { id: "check.after", route: After, component: page });
     (await window.lemma.service(Router))!.navigate(After, { id: "1" });
   });

@@ -11,7 +11,7 @@ import { createLogger, createServer } from "vite";
 import type { ThreadsService } from "@lemma/threads";
 import type { SlotsService } from "@lemma/web";
 import type { api } from "../../src/ui/api.ts";
-import type { DevApi } from "../../src/ui/boot.tsx";
+import type { DevApi } from "../../src/ui/boot.ts";
 import { HOST_COOKIE, hostsOf, laneNow, routerUrl } from "./hosts.ts";
 import type { Host } from "./hosts.ts";
 

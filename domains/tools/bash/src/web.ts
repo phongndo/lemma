@@ -1,6 +1,6 @@
 import { ToolViews } from "@lemma/threads";
 import { HostPlugins, Notify, Slots, defineWebPlugin } from "@lemma/web";
-import { addSettings } from "./settings.tsx";
+import { addSettings } from "./settings.ts";
 import { bashView } from "./view.ts";
 
 /**

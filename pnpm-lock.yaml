@@ -212,7 +212,7 @@ importers:
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   apps/cli:
     dependencies:
@@ -252,7 +252,7 @@ importers:
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   apps/desktop:
     dependencies:
@@ -290,6 +290,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
       '@lemma/actions':
         specifier: workspace:*
         version: link:../../domains/actions/contract
@@ -434,9 +437,9 @@ importers:
       '@lemma/router':
         specifier: workspace:*
         version: link:../../packages/router
-      '@lemma/router-solid':
+      '@lemma/router-ui':
         specifier: workspace:*
-        version: link:../../packages/router-solid
+        version: link:../../packages/router-ui
       '@lemma/sessions':
         specifier: workspace:*
         version: link:../../domains/sessions/contract
@@ -551,9 +554,6 @@ importers:
       shiki:
         specifier: 4.6.0
         version: 4.6.0
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
       tailwindcss:
         specifier: 4.3.5
         version: 4.3.5
@@ -570,40 +570,43 @@ importers:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5
       vite:
         specifier: 8.4.0
         version: 8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0)
-      vite-plugin-solid:
-        specifier: 2.11.17
-        version: 2.11.17(solid-js@1.9.20)(supports-color@7.2.0)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/actions/contract:
     dependencies:
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
       '@lemma/contracts':
         specifier: workspace:*
         version: link:../../../packages/contracts
       '@lemma/web':
         specifier: workspace:*
         version: link:../../../packages/web
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
     devDependencies:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/actions/keymap:
     dependencies:
@@ -628,10 +631,13 @@ importers:
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/actions/keys-page:
     dependencies:
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
       '@lemma/actions':
         specifier: workspace:*
         version: link:../contract
@@ -644,22 +650,25 @@ importers:
       '@lemma/web':
         specifier: workspace:*
         version: link:../../../packages/web
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
     devDependencies:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/actions/palette:
     dependencies:
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
       '@lemma/actions':
         specifier: workspace:*
         version: link:../contract
@@ -687,19 +696,19 @@ importers:
       '@lemma/workspace':
         specifier: workspace:*
         version: link:../../workspace/contract
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
     devDependencies:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/agent/cli:
     dependencies:
@@ -736,7 +745,7 @@ importers:
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/agent/contract:
     dependencies:
@@ -773,10 +782,13 @@ importers:
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/agent/loop:
     dependencies:
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
       '@lemma/agent':
         specifier: workspace:*
         version: link:../contract
@@ -810,9 +822,6 @@ importers:
       effect:
         specifier: 4.1.6
         version: 4.1.6
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
     devDependencies:
       '@lemma/sessions-files':
         specifier: workspace:*
@@ -829,15 +838,21 @@ importers:
       fast-check:
         specifier: 4.11.0
         version: 4.11.0
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/agent/modes:
     dependencies:
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
       '@lemma/agent':
         specifier: workspace:*
         version: link:../contract
@@ -868,9 +883,6 @@ importers:
       effect:
         specifier: 4.1.6
         version: 4.1.6
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
     devDependencies:
       '@lemma/agent-loop':
         specifier: workspace:*
@@ -884,15 +896,21 @@ importers:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/agent/titles:
     dependencies:
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
       '@lemma/agent':
         specifier: workspace:*
         version: link:../contract
@@ -920,9 +938,6 @@ importers:
       effect:
         specifier: 4.1.6
         version: 4.1.6
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
     devDependencies:
       '@lemma/agent-loop':
         specifier: workspace:*
@@ -945,12 +960,15 @@ importers:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/browser/chromium:
     dependencies:
@@ -981,7 +999,7 @@ importers:
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/browser/contract:
     dependencies:
@@ -997,7 +1015,7 @@ importers:
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/browser/tools:
     dependencies:
@@ -1031,7 +1049,7 @@ importers:
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/cli/contract:
     dependencies:
@@ -1056,7 +1074,7 @@ importers:
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/cli/registry:
     dependencies:
@@ -1081,7 +1099,7 @@ importers:
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/commands/cli:
     dependencies:
@@ -1109,10 +1127,13 @@ importers:
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/commands/client:
     dependencies:
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
       '@lemma/commands':
         specifier: workspace:*
         version: link:../contract
@@ -1128,19 +1149,19 @@ importers:
       '@lemma/workspace':
         specifier: workspace:*
         version: link:../../workspace/contract
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
     devDependencies:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/commands/contract:
     dependencies:
@@ -1153,9 +1174,6 @@ importers:
       effect:
         specifier: 4.1.6
         version: 4.1.6
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
     devDependencies:
       '@types/node':
         specifier: 24.19.4
@@ -1165,7 +1183,7 @@ importers:
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/commands/host:
     dependencies:
@@ -1190,7 +1208,7 @@ importers:
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/commands/registry:
     dependencies:
@@ -1215,10 +1233,13 @@ importers:
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/context/compaction:
     dependencies:
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
       '@lemma/agent':
         specifier: workspace:*
         version: link:../../agent/contract
@@ -1258,9 +1279,6 @@ importers:
       effect:
         specifier: 4.1.6
         version: 4.1.6
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
     devDependencies:
       '@lemma/agent-loop':
         specifier: workspace:*
@@ -1274,12 +1292,15 @@ importers:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/context/contract:
     devDependencies:
@@ -1313,10 +1334,13 @@ importers:
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/credentials/contract:
     dependencies:
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
       '@lemma/contracts':
         specifier: workspace:*
         version: link:../../../packages/contracts
@@ -1329,19 +1353,19 @@ importers:
       effect:
         specifier: 4.1.6
         version: 4.1.6
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
     devDependencies:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/credentials/file:
     dependencies:
@@ -1366,10 +1390,13 @@ importers:
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/devtools/contract:
     dependencies:
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
       '@lemma/contracts':
         specifier: workspace:*
         version: link:../../../packages/contracts
@@ -1379,22 +1406,25 @@ importers:
       effect:
         specifier: 4.1.6
         version: 4.1.6
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
     devDependencies:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/devtools/dock:
     dependencies:
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
       '@lemma/actions':
         specifier: workspace:*
         version: link:../../actions/contract
@@ -1434,19 +1464,19 @@ importers:
       '@lemma/web':
         specifier: workspace:*
         version: link:../../../packages/web
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
     devDependencies:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/devtools/host:
     dependencies:
@@ -1471,10 +1501,13 @@ importers:
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/devtools/trace:
     dependencies:
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
       '@lemma/client':
         specifier: workspace:*
         version: link:../../../packages/client
@@ -1502,22 +1535,25 @@ importers:
       effect:
         specifier: 4.1.6
         version: 4.1.6
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
     devDependencies:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/frame/connection:
     dependencies:
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
       '@lemma/client':
         specifier: workspace:*
         version: link:../../../packages/client
@@ -1533,66 +1569,75 @@ importers:
       '@lemma/web':
         specifier: workspace:*
         version: link:../../../packages/web
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
     devDependencies:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/frame/contract:
     dependencies:
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
       '@lemma/web':
         specifier: workspace:*
         version: link:../../../packages/web
       effect:
         specifier: 4.1.6
         version: 4.1.6
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
     devDependencies:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/frame/dialogs:
     dependencies:
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
       '@lemma/frame':
         specifier: workspace:*
         version: link:../contract
       '@lemma/web':
         specifier: workspace:*
         version: link:../../../packages/web
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
     devDependencies:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/frame/pages:
     dependencies:
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
       '@lemma/actions':
         specifier: workspace:*
         version: link:../../actions/contract
@@ -1602,9 +1647,9 @@ importers:
       '@lemma/frame':
         specifier: workspace:*
         version: link:../contract
-      '@lemma/router-solid':
+      '@lemma/router-ui':
         specifier: workspace:*
-        version: link:../../../packages/router-solid
+        version: link:../../../packages/router-ui
       '@lemma/sessions':
         specifier: workspace:*
         version: link:../../sessions/contract
@@ -1614,22 +1659,25 @@ importers:
       '@lemma/web':
         specifier: workspace:*
         version: link:../../../packages/web
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
     devDependencies:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/frame/questions:
     dependencies:
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
       '@lemma/contracts':
         specifier: workspace:*
         version: link:../../../packages/contracts
@@ -1645,22 +1693,25 @@ importers:
       '@lemma/web':
         specifier: workspace:*
         version: link:../../../packages/web
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
     devDependencies:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/frame/reload:
     dependencies:
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
       '@lemma/actions':
         specifier: workspace:*
         version: link:../../actions/contract
@@ -1676,22 +1727,25 @@ importers:
       '@lemma/web':
         specifier: workspace:*
         version: link:../../../packages/web
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
     devDependencies:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/frame/shell:
     dependencies:
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
       '@lemma/actions':
         specifier: workspace:*
         version: link:../../actions/contract
@@ -1704,19 +1758,19 @@ importers:
       '@lemma/web':
         specifier: workspace:*
         version: link:../../../packages/web
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
     devDependencies:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/frame/sidebar:
     dependencies:
@@ -1726,9 +1780,9 @@ importers:
       '@dnd-kit/dom':
         specifier: 0.5.3
         version: 0.5.3
-      '@dnd-kit/solid':
-        specifier: 0.5.3
-        version: 0.5.3(solid-js@1.9.20)
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
       '@lemma/actions':
         specifier: workspace:*
         version: link:../../actions/contract
@@ -1750,22 +1804,25 @@ importers:
       '@lemma/workspace':
         specifier: workspace:*
         version: link:../../workspace/contract
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
     devDependencies:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/frame/toasts:
     dependencies:
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
       '@lemma/frame':
         specifier: workspace:*
         version: link:../contract
@@ -1775,41 +1832,44 @@ importers:
       '@lemma/web':
         specifier: workspace:*
         version: link:../../../packages/web
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
     devDependencies:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/frame/tooltips:
     dependencies:
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
       '@lemma/frame':
         specifier: workspace:*
         version: link:../contract
       '@lemma/web':
         specifier: workspace:*
         version: link:../../../packages/web
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
     devDependencies:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/llm/cli:
     dependencies:
@@ -1837,10 +1897,13 @@ importers:
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/llm/client:
     dependencies:
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
       '@lemma/contracts':
         specifier: workspace:*
         version: link:../../../packages/contracts
@@ -1853,19 +1916,19 @@ importers:
       '@lemma/web':
         specifier: workspace:*
         version: link:../../../packages/web
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
     devDependencies:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/llm/commands:
     dependencies:
@@ -1893,10 +1956,13 @@ importers:
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/llm/contract:
     dependencies:
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
       '@lemma/contracts':
         specifier: workspace:*
         version: link:../../../packages/contracts
@@ -1909,22 +1975,25 @@ importers:
       effect:
         specifier: 4.1.6
         version: 4.1.6
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
     devDependencies:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/llm/model-picker:
     dependencies:
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
       '@lemma/actions':
         specifier: workspace:*
         version: link:../../actions/contract
@@ -1943,19 +2012,19 @@ importers:
       '@lemma/web':
         specifier: workspace:*
         version: link:../../../packages/web
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
     devDependencies:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/llm/pi-ai:
     dependencies:
@@ -1995,10 +2064,13 @@ importers:
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/llm/providers:
     dependencies:
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
       '@lemma/actions':
         specifier: workspace:*
         version: link:../../actions/contract
@@ -2029,22 +2101,25 @@ importers:
       effect:
         specifier: 4.1.6
         version: 4.1.6
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
     devDependencies:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/llm/small-model:
     dependencies:
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
       '@lemma/core':
         specifier: workspace:*
         version: link:../../../packages/core
@@ -2063,44 +2138,50 @@ importers:
       effect:
         specifier: 4.1.6
         version: 4.1.6
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
     devDependencies:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/look/appearance:
     dependencies:
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
       '@lemma/look':
         specifier: workspace:*
         version: link:../contract
       '@lemma/web':
         specifier: workspace:*
         version: link:../../../packages/web
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
     devDependencies:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/look/appearance-page:
     dependencies:
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
       '@lemma/actions':
         specifier: workspace:*
         version: link:../../actions/contract
@@ -2113,19 +2194,19 @@ importers:
       '@lemma/web':
         specifier: workspace:*
         version: link:../../../packages/web
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
     devDependencies:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/look/contract:
     dependencies:
@@ -2144,9 +2225,6 @@ importers:
       marked:
         specifier: 18.3.0
         version: 18.3.0
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
     devDependencies:
       '@types/node':
         specifier: 24.19.4
@@ -2156,10 +2234,13 @@ importers:
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/look/diagrams:
     dependencies:
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
       '@lemma/frame':
         specifier: workspace:*
         version: link:../../frame/contract
@@ -2172,22 +2253,25 @@ importers:
       pele:
         specifier: 1.13.0
         version: 1.13.0
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
     devDependencies:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/look/file-icons:
     dependencies:
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
       '@lemma/look':
         specifier: workspace:*
         version: link:../contract
@@ -2197,19 +2281,19 @@ importers:
       effect:
         specifier: 4.1.6
         version: 4.1.6
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
     devDependencies:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/look/highlight:
     dependencies:
@@ -2231,10 +2315,13 @@ importers:
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/look/kit:
     dependencies:
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
       '@lemma/contracts':
         specifier: workspace:*
         version: link:../../../packages/contracts
@@ -2247,19 +2334,19 @@ importers:
       '@lemma/web':
         specifier: workspace:*
         version: link:../../../packages/web
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
     devDependencies:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/mcp/contract:
     dependencies:
@@ -2281,10 +2368,13 @@ importers:
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/mcp/servers:
     dependencies:
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
       '@lemma/agent':
         specifier: workspace:*
         version: link:../../agent/contract
@@ -2324,9 +2414,6 @@ importers:
       effect:
         specifier: 4.1.6
         version: 4.1.6
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
     devDependencies:
       '@lemma/tools-registry':
         specifier: workspace:*
@@ -2337,12 +2424,15 @@ importers:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -2364,10 +2454,13 @@ importers:
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/profiles/switcher:
     dependencies:
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
       '@lemma/contracts':
         specifier: workspace:*
         version: link:../../../packages/contracts
@@ -2392,19 +2485,19 @@ importers:
       effect:
         specifier: 4.1.6
         version: 4.1.6
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
     devDependencies:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/release/contract:
     dependencies:
@@ -2424,6 +2517,9 @@ importers:
 
   domains/release/updates:
     dependencies:
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
       '@lemma/cli':
         specifier: workspace:*
         version: link:../../cli/contract
@@ -2451,19 +2547,19 @@ importers:
       effect:
         specifier: 4.1.6
         version: 4.1.6
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
     devDependencies:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/sessions/cli:
     dependencies:
@@ -2494,7 +2590,7 @@ importers:
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/sessions/contract:
     dependencies:
@@ -2522,7 +2618,7 @@ importers:
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/sessions/files:
     dependencies:
@@ -2556,10 +2652,13 @@ importers:
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/settings/contract:
     dependencies:
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
       '@lemma/contracts':
         specifier: workspace:*
         version: link:../../../packages/contracts
@@ -2572,22 +2671,25 @@ importers:
       effect:
         specifier: 4.1.6
         version: 4.1.6
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
     devDependencies:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/settings/page:
     dependencies:
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
       '@lemma/actions':
         specifier: workspace:*
         version: link:../../actions/contract
@@ -2609,22 +2711,25 @@ importers:
       '@lemma/web':
         specifier: workspace:*
         version: link:../../../packages/web
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
     devDependencies:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/settings/plugins:
     dependencies:
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
       '@lemma/actions':
         specifier: workspace:*
         version: link:../../actions/contract
@@ -2640,19 +2745,19 @@ importers:
       '@lemma/web':
         specifier: workspace:*
         version: link:../../../packages/web
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
     devDependencies:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/skills/contract:
     dependencies:
@@ -2671,10 +2776,13 @@ importers:
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/skills/files:
     dependencies:
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
       '@lemma/agent':
         specifier: workspace:*
         version: link:../../agent/contract
@@ -2705,22 +2813,25 @@ importers:
       effect:
         specifier: 4.1.6
         version: 4.1.6
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
     devDependencies:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/threads/archived:
     dependencies:
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
       '@lemma/actions':
         specifier: workspace:*
         version: link:../../actions/contract
@@ -2745,22 +2856,25 @@ importers:
       '@lemma/workspace':
         specifier: workspace:*
         version: link:../../workspace/contract
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
     devDependencies:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/threads/browser:
     dependencies:
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
       '@lemma/actions':
         specifier: workspace:*
         version: link:../../actions/contract
@@ -2782,22 +2896,25 @@ importers:
       effect:
         specifier: 4.1.6
         version: 4.1.6
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
     devDependencies:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/threads/client:
     dependencies:
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
       '@lemma/agent':
         specifier: workspace:*
         version: link:../../agent/contract
@@ -2819,22 +2936,25 @@ importers:
       '@lemma/web':
         specifier: workspace:*
         version: link:../../../packages/web
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
     devDependencies:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/threads/composer:
     dependencies:
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
       '@lemma/actions':
         specifier: workspace:*
         version: link:../../actions/contract
@@ -2865,22 +2985,25 @@ importers:
       effect:
         specifier: 4.1.6
         version: 4.1.6
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
     devDependencies:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/threads/contract:
     dependencies:
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
       '@lemma/agent':
         specifier: workspace:*
         version: link:../../agent/contract
@@ -2905,22 +3028,25 @@ importers:
       effect:
         specifier: 4.1.6
         version: 4.1.6
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
     devDependencies:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/threads/notifications:
     dependencies:
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
       '@lemma/actions':
         specifier: workspace:*
         version: link:../../actions/contract
@@ -2945,22 +3071,25 @@ importers:
       '@lemma/workspace':
         specifier: workspace:*
         version: link:../../workspace/contract
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
     devDependencies:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/threads/prompt-commands:
     dependencies:
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
       '@lemma/look':
         specifier: workspace:*
         version: link:../../look/contract
@@ -2970,22 +3099,25 @@ importers:
       '@lemma/web':
         specifier: workspace:*
         version: link:../../../packages/web
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
     devDependencies:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/threads/trajectory:
     dependencies:
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
       '@lemma/client':
         specifier: workspace:*
         version: link:../../../packages/client
@@ -3013,22 +3145,25 @@ importers:
       '@lemma/web':
         specifier: workspace:*
         version: link:../../../packages/web
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
     devDependencies:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/threads/transcript:
     dependencies:
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
       '@lemma/actions':
         specifier: workspace:*
         version: link:../../actions/contract
@@ -3053,9 +3188,6 @@ importers:
       effect:
         specifier: 4.1.6
         version: 4.1.6
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
     devDependencies:
       '@lemma/sessions':
         specifier: workspace:*
@@ -3063,12 +3195,15 @@ importers:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/threads/view:
     dependencies:
@@ -3078,9 +3213,9 @@ importers:
       '@dnd-kit/dom':
         specifier: 0.5.3
         version: 0.5.3
-      '@dnd-kit/solid':
-        specifier: 0.5.3
-        version: 0.5.3(solid-js@1.9.20)
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
       '@lemma/actions':
         specifier: workspace:*
         version: link:../../actions/contract
@@ -3105,22 +3240,25 @@ importers:
       '@lemma/workspace':
         specifier: workspace:*
         version: link:../../workspace/contract
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
     devDependencies:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/tools/ask:
     dependencies:
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
       '@lemma/actions':
         specifier: workspace:*
         version: link:../../actions/contract
@@ -3148,9 +3286,6 @@ importers:
       effect:
         specifier: 4.1.6
         version: 4.1.6
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
     devDependencies:
       '@lemma/tools-registry':
         specifier: workspace:*
@@ -3158,15 +3293,21 @@ importers:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/tools/bash:
     dependencies:
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
       '@lemma/agent':
         specifier: workspace:*
         version: link:../../agent/contract
@@ -3194,25 +3335,28 @@ importers:
       effect:
         specifier: 4.1.6
         version: 4.1.6
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
     devDependencies:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/tools/codemode:
     dependencies:
       '@earendil-works/pi-codemode':
         specifier: 1.6.1
         version: 1.6.1
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
       '@lemma/agent':
         specifier: workspace:*
         version: link:../../agent/contract
@@ -3240,9 +3384,6 @@ importers:
       effect:
         specifier: 4.1.6
         version: 4.1.6
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
     devDependencies:
       '@lemma/sessions-files':
         specifier: workspace:*
@@ -3265,12 +3406,15 @@ importers:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/tools/contract:
     dependencies:
@@ -3295,10 +3439,13 @@ importers:
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/tools/delegate:
     dependencies:
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
       '@lemma/agent':
         specifier: workspace:*
         version: link:../../agent/contract
@@ -3332,9 +3479,6 @@ importers:
       effect:
         specifier: 4.1.6
         version: 4.1.6
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
     devDependencies:
       '@lemma/agent-loop':
         specifier: workspace:*
@@ -3348,12 +3492,15 @@ importers:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/tools/edit:
     dependencies:
@@ -3381,10 +3528,13 @@ importers:
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/tools/html:
     dependencies:
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
       '@lemma/core':
         specifier: workspace:*
         version: link:../../../packages/core
@@ -3409,19 +3559,19 @@ importers:
       effect:
         specifier: 4.1.6
         version: 4.1.6
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
     devDependencies:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/tools/lemma:
     dependencies:
@@ -3458,7 +3608,7 @@ importers:
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/tools/patch:
     dependencies:
@@ -3489,7 +3639,7 @@ importers:
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/tools/read:
     dependencies:
@@ -3529,7 +3679,7 @@ importers:
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/tools/registry:
     dependencies:
@@ -3575,7 +3725,7 @@ importers:
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/tools/search-fff:
     dependencies:
@@ -3618,7 +3768,7 @@ importers:
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/tools/write:
     dependencies:
@@ -3646,7 +3796,7 @@ importers:
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/transport/server:
     dependencies:
@@ -3677,10 +3827,13 @@ importers:
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/workspace/add-project:
     dependencies:
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
       '@lemma/actions':
         specifier: workspace:*
         version: link:../../actions/contract
@@ -3696,22 +3849,25 @@ importers:
       '@lemma/workspace':
         specifier: workspace:*
         version: link:../contract
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
     devDependencies:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/workspace/bar:
     dependencies:
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
       '@lemma/actions':
         specifier: workspace:*
         version: link:../../actions/contract
@@ -3733,19 +3889,19 @@ importers:
       '@lemma/workspace':
         specifier: workspace:*
         version: link:../contract
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
     devDependencies:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/workspace/cli:
     dependencies:
@@ -3773,10 +3929,13 @@ importers:
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/workspace/client:
     dependencies:
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
       '@lemma/threads':
         specifier: workspace:*
         version: link:../../threads/contract
@@ -3786,19 +3945,19 @@ importers:
       '@lemma/workspace':
         specifier: workspace:*
         version: link:../contract
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
     devDependencies:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/workspace/commands:
     dependencies:
@@ -3826,10 +3985,13 @@ importers:
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/workspace/contract:
     dependencies:
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
       '@ff-labs/fff-node':
         specifier: 0.11.0
         version: 0.11.0
@@ -3848,22 +4010,25 @@ importers:
       effect:
         specifier: 4.1.6
         version: 4.1.6
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
     devDependencies:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/workspace/file-mentions:
     dependencies:
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
       '@lemma/contracts':
         specifier: workspace:*
         version: link:../../../packages/contracts
@@ -3882,19 +4047,19 @@ importers:
       effect:
         specifier: 4.1.6
         version: 4.1.6
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
     devDependencies:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/workspace/local:
     dependencies:
@@ -3925,10 +4090,13 @@ importers:
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/workspace/projects:
     dependencies:
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
       '@lemma/actions':
         specifier: workspace:*
         version: link:../../actions/contract
@@ -3953,19 +4121,19 @@ importers:
       '@lemma/workspace':
         specifier: workspace:*
         version: link:../contract
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
     devDependencies:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/workspace/search-fff:
     dependencies:
@@ -3993,10 +4161,13 @@ importers:
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   domains/workspace/tidy:
     dependencies:
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
       '@lemma/agent':
         specifier: workspace:*
         version: link:../../agent/contract
@@ -4021,9 +4192,6 @@ importers:
       effect:
         specifier: 4.1.6
         version: 4.1.6
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
     devDependencies:
       '@lemma/contracts':
         specifier: workspace:*
@@ -4037,12 +4205,15 @@ importers:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   examples/approvals:
     dependencies:
@@ -4073,7 +4244,7 @@ importers:
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   examples/budget:
     dependencies:
@@ -4116,7 +4287,7 @@ importers:
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   examples/fresh-loop:
     dependencies:
@@ -4159,7 +4330,7 @@ importers:
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   examples/glossary:
     dependencies:
@@ -4205,7 +4376,7 @@ importers:
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   examples/inbox:
     dependencies:
@@ -4251,7 +4422,7 @@ importers:
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   examples/isolated:
     dependencies:
@@ -4276,7 +4447,7 @@ importers:
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   examples/notes:
     dependencies:
@@ -4325,7 +4496,7 @@ importers:
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   examples/redact:
     dependencies:
@@ -4350,7 +4521,7 @@ importers:
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   examples/team:
     dependencies:
@@ -4375,7 +4546,7 @@ importers:
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   examples/ticker:
     dependencies:
@@ -4400,7 +4571,7 @@ importers:
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   examples/todo:
     dependencies:
@@ -4431,7 +4602,7 @@ importers:
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   examples/writing:
     dependencies:
@@ -4477,7 +4648,7 @@ importers:
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   packages/client:
     dependencies:
@@ -4502,7 +4673,7 @@ importers:
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   packages/composition:
     dependencies:
@@ -4524,7 +4695,7 @@ importers:
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   packages/contracts:
     dependencies:
@@ -4543,7 +4714,7 @@ importers:
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   packages/core:
     dependencies:
@@ -4565,7 +4736,7 @@ importers:
         version: 7.0.2
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   packages/host:
     dependencies:
@@ -4770,7 +4941,7 @@ importers:
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   packages/router:
     dependencies:
@@ -4789,26 +4960,35 @@ importers:
         version: 7.0.2
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
-  packages/router-solid:
+  packages/router-ui:
     dependencies:
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
       '@lemma/router':
         specifier: workspace:*
         version: link:../router
+      '@lemma/web':
+        specifier: workspace:*
+        version: link:../web
+      effect:
+        specifier: 4.1.6
+        version: 4.1.6
     devDependencies:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   packages/sim:
     dependencies:
@@ -4857,7 +5037,7 @@ importers:
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   packages/testing:
     dependencies:
@@ -4888,10 +5068,13 @@ importers:
         version: 7.1.0-beta.tsrs5
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
   packages/web:
     dependencies:
+      '@effect/ui':
+        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
       '@lemma/client':
         specifier: workspace:*
         version: link:../client
@@ -4907,22 +5090,19 @@ importers:
       effect:
         specifier: 4.1.6
         version: 4.1.6
-      solid-js:
-        specifier: 1.9.20
-        version: 1.9.20
     devDependencies:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5
-      vite-plugin-solid:
-        specifier: 2.11.17
-        version: 2.11.17(solid-js@1.9.20)(supports-color@7.2.0)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
+        version: 5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
 
 packages:
 
@@ -5015,89 +5195,8 @@ packages:
     resolution: {integrity: sha512-sl4Bm6yiMNYrZKkqqDFWN0UfnWhlS8ivKxrYl+6t0gCLrqr8y3B2IqZZbFRkfaVVp7C/baApyh71P+LeE1A2sQ==}
     engines: {node: '>=18.0.0'}
 
-  '@babel/code-frame@7.29.7':
-    resolution: {integrity: sha512-Aup7aUOfpbAUg2ROOJN6Iw5f9DMBlzu0mIkm/malLQFN/YQgO48wCj0Kxa3sEHJvPVFg7siR+qRInwXd2qhQKw==}
-    engines: {node: '>=6.9.0'}
-
-  '@babel/compat-data@7.29.7':
-    resolution: {integrity: sha512-locTkQyKvwIEgBzVrn8693ebc97F2U8ZHjbXwDXJ5Fn2TCpNwTlKcaKLkdHop5c/icOFE7qt7Q9JC5hnKNa6Gg==}
-    engines: {node: '>=6.9.0'}
-
-  '@babel/core@7.29.13':
-    resolution: {integrity: sha512-j1nvOQCZYSgp7HLmisnCXFTpVvFODiijQ9QHkORfGKWH6YDtskTEeCJS7eV545GZ9UBzrq0e2xsOd5QQ5PjIqw==}
-    engines: {node: '>=6.9.0'}
-
-  '@babel/generator@7.29.15':
-    resolution: {integrity: sha512-gNWJUX0FlevflramOkaInywOMhU1lkln38gAC7TFZv2tsWbLYbN/2WZFGcq8zbX0Z55e4vGa27IB/NaeZoauWQ==}
-    engines: {node: '>=6.9.0'}
-
-  '@babel/helper-compilation-targets@7.29.13':
-    resolution: {integrity: sha512-8WxJ4/Vmes3ghacj8VOJy3NW8eyHiFY/4thU/LSBuBE470+igjR/j1ZTNn8fV5VdNrLx6iXUwig526UdOvfP0w==}
-    engines: {node: '>=6.9.0'}
-
-  '@babel/helper-globals@7.29.7':
-    resolution: {integrity: sha512-3nQVUAtvkKH9zahfWgw96Jc/uFOmjACE1kQz82E2lqWmHBgjzbNlsC22nuQTfahmWeQtTq5nQ/4Nnd2A1wj4zA==}
-    engines: {node: '>=6.9.0'}
-
-  '@babel/helper-module-imports@7.18.6':
-    resolution: {integrity: sha512-0NFvs3VkuSYbFi1x2Vd6tKrywq+z/cLeYC/RJNFrIX/30Bf5aiGYbtvGXolEktzJH8o5E5KJ3tT+nkxuuZFVlA==}
-    engines: {node: '>=6.9.0'}
-
-  '@babel/helper-module-imports@7.29.7':
-    resolution: {integrity: sha512-ejHwrQQYcm9xnTivShn2IDOlIzInN34AXskvq9QicvCtEzq1Vzclu/tKF8Jq1Cg8JG2GL6/EmjgsCT7lXepE3g==}
-    engines: {node: '>=6.9.0'}
-
-  '@babel/helper-module-transforms@7.29.14':
-    resolution: {integrity: sha512-2XDvQVd9JESaOgGc4jT2/jquTAO7ppA5noTZQqH+MmZ89yjCzScLwtCPbWtkPZylL+TLWR49IwWmk+QkRR4GsA==}
-    engines: {node: '>=6.9.0'}
-    peerDependencies:
-      '@babel/core': ^7.0.0
-
-  '@babel/helper-plugin-utils@7.29.7':
-    resolution: {integrity: sha512-G7sHYigPY17oO5SYWnfD/0MTBwVR781S/JI643e/JhUYgVgWE/61SoW3NH9KWUKyKq5LVh3npif99Wkt6j86Jw==}
-    engines: {node: '>=6.9.0'}
-
-  '@babel/helper-string-parser@7.29.15':
-    resolution: {integrity: sha512-C2FuapQ2Kh1OnVHAoLi5rD3GBJ8COb9Q609T6HEpLqaBAo560PDP5OxBE5dCI/h951MBO/+bCUYU5SZ+8ZlV+w==}
-    engines: {node: '>=6.9.0'}
-
-  '@babel/helper-validator-identifier@7.29.7':
-    resolution: {integrity: sha512-qehxGkRj55h/ff8EMaJ+cYhyaKlHIxqYDn682wQD7RNp9UujOQsHog2uS0r2vzr4pW+sXf90NeeayjcNaX3fFg==}
-    engines: {node: '>=6.9.0'}
-
-  '@babel/helper-validator-option@7.29.7':
-    resolution: {integrity: sha512-N9ZErrD+yW5geCDtBqnOoxmR8+tNKiGuxKlDpuJxfsqpa2dFcexaziGAE/qoHLiDDreVNMupxGmSoNlyvsA3gw==}
-    engines: {node: '>=6.9.0'}
-
-  '@babel/helpers@7.29.15':
-    resolution: {integrity: sha512-l+ezV2czw3t2d2ELq+3CwPL4WLKK5O8IywBXb9/gpmbCOVZFmRYJPmHVqSCv2k+8iKbE30Zf54siOoIZ52XOxA==}
-    engines: {node: '>=6.9.0'}
-
-  '@babel/parser@7.29.15':
-    resolution: {integrity: sha512-RpKWyisHoP81twtSCgmE02iU0RnPcq1DN5bBEbpUePrjA9Q3wXhufnCJrrayPpoZieqFh3zyZQqwtSK0gGccRA==}
-    engines: {node: '>=6.0.0'}
-    hasBin: true
-
-  '@babel/plugin-syntax-jsx@7.29.7':
-    resolution: {integrity: sha512-TSu8+mHCoEaaCDEZ0I3+6mvTBYR4PCxQwf2z9/r5Tbztv6NaLR3B9thGTTxX2WGuGHJqRiAbKPeGTJ5XWXVg6A==}
-    engines: {node: '>=6.9.0'}
-    peerDependencies:
-      '@babel/core': ^7.0.0-0
-
   '@babel/runtime@7.29.15':
     resolution: {integrity: sha512-304gsbbGVmQc+cNGHzwHBlqepYdWLKj3VXCQBGt/EGcV7PUPfKI7kAUNW1FZEOCwlQiLvQjg1JEaAlRQ616h+Q==}
-    engines: {node: '>=6.9.0'}
-
-  '@babel/template@7.29.7':
-    resolution: {integrity: sha512-puq+Gf35oI24FeN11LkoUQFqv9uwNeWpxXZi/Ji3rRIoKAzKnxRaZ+Gkj0vKS9ZCiTESfng1N9LyOyXvo+m+Gg==}
-    engines: {node: '>=6.9.0'}
-
-  '@babel/traverse@7.29.15':
-    resolution: {integrity: sha512-ZfawBo2i8vvt+BTt37dWDKBPjUfm/H+bw+ltwsCRhW7gPtyNVwUXuNo54eO2Xo+P4VXpalPFfFISbBTRKC8SOQ==}
-    engines: {node: '>=6.9.0'}
-
-  '@babel/types@7.29.15':
-    resolution: {integrity: sha512-/XKpKDakL//LZ66bq1XsZOswuqeI5MZqPLDu18o3XdkU1fNJ7bdPtzgnc4ZNS+bBGHV0FJG8jjb8SwcC3nNVQQ==}
     engines: {node: '>=6.9.0'}
 
   '@dnd-kit/abstract@0.5.3':
@@ -5111,11 +5210,6 @@ packages:
 
   '@dnd-kit/geometry@0.5.3':
     resolution: {integrity: sha512-U+zscNjoHfJ1xUV+XDGF89jPCoILLivWSb/U9mfM7h83f6o3X9AS9uIwG46bXUpCqPvlI/9JcOlyga5uvfyjgw==}
-
-  '@dnd-kit/solid@0.5.3':
-    resolution: {integrity: sha512-JThFi88p0yVA8mm7V4b99WGn+d/P6rwv9S2VqUf4qJnzu4ZT8WCvLHkNH9nUi2zaxne5ubT6JHWiw/ieL4F8bg==}
-    peerDependencies:
-      solid-js: ^1.8.0
 
   '@dnd-kit/state@0.5.3':
     resolution: {integrity: sha512-NJTQkBglAT/SXLc+IOLiKwNvsTrWmPG5AO+7Gn0F0n8XyVaf4VCbTCuPuU48sDBfcpg23O0tfGkfZNiZbYTvMw==}
@@ -5149,6 +5243,12 @@ packages:
     peerDependencies:
       effect: ^4.1.6
       redis: '>=5.1.0 <7.0.0'
+
+  '@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830':
+    resolution: {integrity: sha512-b0RsW02XDOdvCfglyl3oGB1wfFpiLc/ANQa+zmKe8qS0z7Z1rTdxsa3fVZfTAlgkdxsyc0jtijYOHC1Mgh5JFQ==, tarball: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830}
+    version: 0.0.0
+    peerDependencies:
+      effect: ^4.1.4
 
   '@electron-internal/extract-zip@1.0.10':
     resolution: {integrity: sha512-3ZpfrVbqRKZ1/K0BjUfziapy3aZQzDeJX70SbsO8tc+gGlzJYnFAgZGE8LtxMV19RsoF8+Uwvd04FtIiMD4KyA==}
@@ -6105,18 +6205,6 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@types/babel__core@7.20.5':
-    resolution: {integrity: sha512-qoQprZvz5wQFJwMDqeseRXWv3rqMvhgpbXFfVyWhbx9X47POIA6i/+dXefEmZKoAgOaTdaIgNSMqMIU61yRyzA==}
-
-  '@types/babel__generator@7.27.0':
-    resolution: {integrity: sha512-ufFd2Xi92OAVPYsy+P4n7/U7e68fex0+Ee8gSG9KX7eo084CWiQ4sdxktvdl0bOPupXtVJPY19zk6EwWqUQ8lg==}
-
-  '@types/babel__template@7.4.4':
-    resolution: {integrity: sha512-h/NUaSyG5EyxBIp8YRxo4RMe2/qQgvyowRwVMzhYhBCONbW8PUsg4lkFMrhgZhUe5z3L3MiLDuvyJ/CaPa2A8A==}
-
-  '@types/babel__traverse@7.28.0':
-    resolution: {integrity: sha512-8PvcXf70gTDZBgt9ptxJ8elBeBjcLOAcOtoO/mPJjtji1+CdGbHgm77om1GrsPxsiE+uXIpNSK64UYaIwQXd4Q==}
-
   '@types/cacheable-request@6.0.3':
     resolution: {integrity: sha512-IQ3EbTzGxIigb1I3qPZc1rWJnH0BmSKv5QYTalEwweFvyBDLSAe24zP0le/hyi7ecGfZVlIVAg4BZqb8WBwKqw==}
 
@@ -6167,6 +6255,9 @@ packages:
 
   '@types/unist@3.0.3':
     resolution: {integrity: sha512-ko/gIFJRv177XgZsZcBwnqJN5x/Gien8qNOn0D5bQU/zAzVf9Zt3BlcUiLqhV9y4ARk0GbT3tnUiPNgnTXzc/Q==}
+
+  '@types/whatwg-mimetype@3.0.2':
+    resolution: {integrity: sha512-c2AKvDT8ToxLIOUlN51gTiHXflsfIFisS4pO7pDPoKouJCESkhZnEy623gwP9laCy5lnLDAw1vAzu2vM2YLOrA==}
 
   '@types/ws@8.18.2':
     resolution: {integrity: sha512-67MQl+fpWKVTT1NYdnmo3U4sc/xPo/zQBncVnI74qmQa0z/b+1g6iYqNmGCPbxO+zz2aklb08a0oHfegiVd0/w==}
@@ -6440,20 +6531,6 @@ packages:
   aws4@1.13.2:
     resolution: {integrity: sha512-lHe62zvbTB5eEABUVi/AwVh0ZKY9rMMDhmm+eeyuuUQbQ3+J+fONVQOZyj+DdrvD4BY33uYniyRJ4UJIaSKAfw==}
 
-  babel-plugin-jsx-dom-expressions@0.40.14:
-    resolution: {integrity: sha512-5RDcd9lN4eVJyvIrkV7xwuGT+EYVTnWmqO9A8alGRVVLY95aA/U0cNGWv3ThWeI+/ufe2MMS6lILyuWsHmFBgA==}
-    peerDependencies:
-      '@babel/core': ^7.20.12
-
-  babel-preset-solid@1.9.19:
-    resolution: {integrity: sha512-2rKUVbaYtjA1xSrRac537GA5g+Ug4v8dCDSZC/8sleosFQPo5pVxvAu1SdKZpSGoOL4A2zM5OLT5PRPPzjU6rA==}
-    peerDependencies:
-      '@babel/core': ^7.0.0
-      solid-js: ^1.9.16
-    peerDependenciesMeta:
-      solid-js:
-        optional: true
-
   balanced-match@1.0.2:
     resolution: {integrity: sha512-3oSeUO0TMV67hN1AmbXsK4yaqU7tjiHlbxRDZOpH0KW9+CeX4bRAaX0Anxt0tx2MrpRpWwQaPwIlISEJhYU5Pw==}
 
@@ -6463,11 +6540,6 @@ packages:
 
   base64-js@1.5.1:
     resolution: {integrity: sha512-AKpaYlHn8t4SVbOHCy+b5+KKgvR4vrsD8vbvrbiQJps7fKDTkjkDry6ji0rUJjC0kzbNePLwzxq8iypo41qeWA==}
-
-  baseline-browser-mapping@2.11.39:
-    resolution: {integrity: sha512-Q9buOYhr2ggrEZpImICecZTJHCCd8yXkRUokFlUEQ8uiD6oP82F4W4jWnhOHZYV+wlvrC51V7Wy0ULyWjil5Wg==}
-    engines: {node: '>=6.0.0'}
-    hasBin: true
 
   bignumber.js@9.3.1:
     resolution: {integrity: sha512-Ko0uX15oIUS7wJ3Rb30Fs6SkVbLmPBAKdlm7q9+ak9bbIeFf0MwuBsQV6z7+X768/cHsfg+WlysDWJcmthjsjQ==}
@@ -6492,16 +6564,15 @@ packages:
     resolution: {integrity: sha512-aa11Dv491GKnYqxaul3aRJ0szew7yMJMfZPnqD44NjGrZXoj62l41OEDDpdpC4eE2P88vBFfLuSyRhpG91NUvg==}
     engines: {node: 20 || >=22}
 
-  browserslist@4.29.6:
-    resolution: {integrity: sha512-CmVVIQ3RVc5HxYEc9X84GvxK/C8C1wH8TlKAiO7uTxF8PDwt7r8t9Qk3J9NkMOVzX5O/HbLv3yzxZg9HPrnI9w==}
-    engines: {node: ^6 || ^7 || ^8 || ^9 || ^10 || ^11 || ^12 || >=13.7}
-    hasBin: true
-
   buffer-equal-constant-time@1.0.1:
     resolution: {integrity: sha512-zRpUiDwd/xk6ADqPMATG8vc9VPrkck7T07OIx0gnjmJAnHnTVXNQG3vfvWNuiZIkwu9KrKdA1iJKfsfTVxE6NA==}
 
   buffer-from@1.1.2:
     resolution: {integrity: sha512-E+XQCRwSbaaiChtv6k6Dwgc+bx+Bs6vuKJHHl5kox/BaKbhiXzqQOwK4cO22yElGp2OCmjwVhT3HmxgyPGnJfQ==}
+
+  buffer-image-size@0.6.4:
+    resolution: {integrity: sha512-nEh+kZOPY1w+gcCMobZ6ETUp9WfibndnosbpwB1iJk/8Gt5ZF2bhS6+B6bPYz424KtwsR6Rflc3tCz1/ghX2dQ==}
+    engines: {node: '>=4.0'}
 
   builder-util-runtime@9.7.0:
     resolution: {integrity: sha512-g/kR520giAFYkSXTzcmF3kqQq7wi8F6N6SzeDgZrqTBN+VHdmgWOyTdD1yD7AATDId/yXLvuP34CxW46/BwCdw==}
@@ -6526,9 +6597,6 @@ packages:
   call-bind-apply-helpers@1.0.2:
     resolution: {integrity: sha512-Sp1ablJ0ivDkSzjcaJdxEunN5/XvksFJ2sMBFfq6x0ryhQV/2b/KwFe21cMpmHtPOSij8K99/wSfoEuTObmuMQ==}
     engines: {node: '>= 0.4'}
-
-  caniuse-lite@1.0.30001828:
-    resolution: {integrity: sha512-7MWeT+3DlrpuDybTWHl4Zb1Z80Z1fLLnOXuBjDXebzDVcqnEWUlV8JcbASg8B8BhcW8QT2UiR1KAtzYFIZHZYA==}
 
   ccount@2.0.1:
     resolution: {integrity: sha512-eyrF0jiFpY+3drT6383f1qhkbGsLSifNAjA61IUjZjmLCWjItY6LB9ft9YhoDgwfmclB2zhu51Lc7+95b8NRAg==}
@@ -6598,9 +6666,6 @@ packages:
   concat-map@0.0.1:
     resolution: {integrity: sha512-/Srv4dswyQNBfohGpz9o6Yb3Gz3SrUDqBH5rTuhGR7ahtlbYKnVxw2bCFMRljaA7EXHaXZ8wsHdodFvbkhKmqg==}
 
-  convert-source-map@2.0.0:
-    resolution: {integrity: sha512-Kvp459HrV2FEJ1CAsi1Ku+MY3kasH19TFykTz2xWmMeq6bk2NU3XXvfJ+Q61m0xktWwt+1HSYf3JZsTms3aRJg==}
-
   core-util-is@1.0.3:
     resolution: {integrity: sha512-ZQBvi1DcpJ4GDqanjucZ2Hj3wEO5pZDS89BWbkcrvdxksJorwUDDZamX9ldFkp9aw2lmBDLgkObEA4DWNJ9FYQ==}
 
@@ -6610,9 +6675,6 @@ packages:
   cross-spawn@7.0.6:
     resolution: {integrity: sha512-uV2QOWP2nWzsy2aMp8aRibhi9dlzF5Hgh5SHaB9OiTGEyDTiJJyx0uy51QXdyWbtAHNua4XJzUKca3OzKUd3vA==}
     engines: {node: '>= 8'}
-
-  csstype@3.2.4:
-    resolution: {integrity: sha512-PoKaoPzQapnEoqUSnHx1u6W6ku8CVEgKsnpmmzU3m1nwkidpPBQ8V/Zq2+bWNrsOKoKLwTGdbx6xF7BXP1zLVQ==}
 
   data-uri-to-buffer@4.0.1:
     resolution: {integrity: sha512-0R9ikRb668HB7QDxT1vkpuUBtqc53YyAwMwGeUFKRojY/NWKvdZ+9UYtRfGmhqNbRkTSVpMbmyhXipFFv2cb/A==}
@@ -6707,9 +6769,6 @@ packages:
   electron-publish@26.18.0:
     resolution: {integrity: sha512-MagnqaZSALSWjcdKu5HEVhYUZD/2BDL3q7XzrqWwub6gf/UfD3ItMgmthVDv9w5y9E0gH1C3JWqKaXwf6f4ROg==}
 
-  electron-to-chromium@1.5.494:
-    resolution: {integrity: sha512-Tph7ohL4Xc0ft3DXElYEIVTmPI3H0MtPCTdgtz5AwWGZG6q+vMiT3IzJ3RJX/HJQ8pYzeimQyvi6SsBTOS0nyQ==}
-
   electron-winstaller@5.4.0:
     resolution: {integrity: sha512-bO3y10YikuUwUuDUQRM4KfwNkKhnpVO7IPdbsrejwN9/AABJzzTQ4GeHwyzNSrVO+tEH3/Np255a3sVZpZDjvg==}
     engines: {node: '>=8.0.0'}
@@ -6729,8 +6788,8 @@ packages:
     resolution: {integrity: sha512-Do6BB2xzlcc/odFg+XEYyneAx4T/WfywO71yw9ePS2tVfRsf7JVR4mUeELadIeHzixkzbG5DpluiEFPi2WGfYQ==}
     engines: {node: '>=10.13.0'}
 
-  entities@6.0.1:
-    resolution: {integrity: sha512-aN97NXWF6AWBTahfVOIrB/NShkzi5H7F9r1s9mD3cDj4Ko5f2qhhVoYMibXF7GlLveb/D2ioWay8lxI97Ven3g==}
+  entities@7.0.1:
+    resolution: {integrity: sha512-TWrgLOFUQTH994YUyl1yT4uyavY5nNB5muff+RtWaqNVCAK408b5ZnnbNAUEWLTCpum9w6arT70i1XdQ4UeOPA==}
     engines: {node: '>=0.12'}
 
   env-paths@2.2.1:
@@ -6883,10 +6942,6 @@ packages:
     resolution: {integrity: sha512-zV/5HKTfCeKWnxG0Dmrw51hEWFGfcF2xiXqcA3+J90WDuP0SvoiSO5ORvcBsifmx/FoIjgQN3oNOGaQ5PhLFkg==}
     engines: {node: '>=18'}
 
-  gensync@1.0.0-beta.2:
-    resolution: {integrity: sha512-3hN7NaskYvMDLQY55gnW3NQ+mesEAepTqlg+VEbj7zzqEMBVNhzcGYYeqFo/TlYz6eQiFcp1HcsCZO+nGgS8zg==}
-    engines: {node: '>=6.9.0'}
-
   get-caller-file@2.0.5:
     resolution: {integrity: sha512-DyFP3BM/3YHTQOCUL/w0OZHR0lpKeGrxotcHWcqNEdnltqFwXVfhEBQ94eIo34AfQpo0rGki4cyIiftY06h2Fg==}
     engines: {node: 6.* || 8.* || >= 10.*}
@@ -6934,6 +6989,10 @@ packages:
   graceful-fs@4.2.12:
     resolution: {integrity: sha512-iuyGF2E4oafQfPsRrG2wtY2ILupMhvtdrhzrxB+0VcjsPpSPttpfYdjnGFGsTi5MaJFjI1jOKHPQ6UTbTj9TAw==}
 
+  happy-dom@21.0.4:
+    resolution: {integrity: sha512-tFm+GaLBgo6o0awHnvHaNoraVo27qJ+2tZEtZ+cIa08hXbeitrxAJajLI05hsUy/2/YTKcUjQYzHe5mCcraLBw==}
+    engines: {node: '>=20.0.0'}
+
   has-flag@4.0.0:
     resolution: {integrity: sha512-EykJT/Q1KjTWctppgIAgfSO0tKVuZUjhgMr17kqTumMl6Afv3EISleU7qZUzoXDFTAHTDC4NOoG/ZxU3EvlMPQ==}
     engines: {node: '>=8'}
@@ -6962,9 +7021,6 @@ packages:
   hosted-git-info@4.1.0:
     resolution: {integrity: sha512-kyCuEOWjJqZuDbRHzL8V93NzQhwIB71oFWSyzVo+KPZI+pnQPPxucdkrOZvkLRnrf5URsQM+IJ09Dw29cRALIA==}
     engines: {node: '>=10'}
-
-  html-entities@2.3.3:
-    resolution: {integrity: sha512-DV5Ln36z34NNTDgnz0EWGBLZENelNAtkiFA4kyNOG2tDI6Mz1uSWiq1wAKdyjnJwyDiDO7Fa2SO1CTxPXL8VxA==}
 
   html-void-elements@3.0.0:
     resolution: {integrity: sha512-bEqo66MRXsUGxWHV5IP0PUiAWwoEjba4VCzg0LjFJBpchPaTfyfCKTG6bc5F8ucKec3q5y6qOdGyYTSBEvhCrg==}
@@ -7003,10 +7059,6 @@ packages:
     resolution: {integrity: sha512-zymm5+u+sCsSWyD9qNaejV3DFvhCKclKdizYaJUuHA83RLjb7nSuGnddCHGv0hk+KY7BMAlsWeK4Ueg6EV6XQg==}
     engines: {node: '>=8'}
 
-  is-what@4.1.16:
-    resolution: {integrity: sha512-ZhMwEosbFJkA0YhFnNDgTM4ZxDRsS6HqTo7qsZM08fehyRYIYa0yHu5R6mgo1n/8MgaPBXiPimPD77baVFYg+A==}
-    engines: {node: '>=12.13'}
-
   isarray@1.0.0:
     resolution: {integrity: sha512-VLghIWNM6ELQzo7zwmcg0NmTVyWKYjvIeM83yjp0wRDTmUnrM678fQbcKBo6n2CJEF0szoG//ytg+TKla89ALQ==}
 
@@ -7044,16 +7096,8 @@ packages:
   jpeg-js@0.4.4:
     resolution: {integrity: sha512-WZzeDOEtTOBK4Mdsar0IqEU5sMr3vSV2RqkAIzUEV2BHnUfKGyswWFPFwK5EeDo93K3FohSHbLAjj0s1Wzd+dg==}
 
-  js-tokens@4.0.0:
-    resolution: {integrity: sha512-RdJUflcE3cUzKiMqQgsCu06FPu9UdIJO0beYbPhHN4k6apgJtifcoCtT9bcxOpYBtpD2kCM6Sbzg4CausW/PKQ==}
-
   js-yaml@4.3.2:
     resolution: {integrity: sha512-SFNOvSJ+Dgf/9An904Yx+CgSlIPCkIpao4qo51lpee25TIRejdH3rhR4EZMGoNx3/TP3O+wzWuiTFl4sqbltzA==}
-    hasBin: true
-
-  jsesc@3.1.0:
-    resolution: {integrity: sha512-/sM3dO2FOzXjKQhJuo0Q173wf2KOo8t4I8vHy6lF9poUp7bKT0/NHE8fPX23PwfhnykfqnC2xRxOnVw5XuGIaA==}
-    engines: {node: '>=6'}
     hasBin: true
 
   json-bigint@1.0.0:
@@ -7182,9 +7226,6 @@ packages:
     resolution: {integrity: sha512-tqNXrS78oMOE73NMxK4EMLQsQowWf8jKooH9g7xPavRT706R6bkQJ6DY2Te7QukaZsulxa30wQ7bk0pm4XiHmA==}
     engines: {node: '>=8'}
 
-  lru-cache@5.1.1:
-    resolution: {integrity: sha512-KpNARQA3Iwv+jTA0utUVVbrh+Jlrr1Fv0e56GGzAFOXN7dk/FviaDW8LHmK52DlcH4WP2n6gI8vN1aesBFgo9w==}
-
   lru-cache@6.0.0:
     resolution: {integrity: sha512-Jo6dJ04CmSjuznwJSS3pUeWmd/H0ffTlkXXgwZi+eq1UCmqQwCh+eLsYOYCwY991i2Fah4h1BEMCx4qThGbsiA==}
     engines: {node: '>=10'}
@@ -7207,10 +7248,6 @@ packages:
 
   mdast-util-to-hast@13.2.2:
     resolution: {integrity: sha512-l2pnmOuqs+SGLVpTVXnRLQu5v1AzvDe181404fbXzzqObVxrAnnVxapAP27pUwzLBL/ABIkgUhGlPVU7QSvIFg==}
-
-  merge-anything@5.1.7:
-    resolution: {integrity: sha512-eRtbOb1N5iyH0tkQDAoQ4Ipsp/5qSR79Dzrz8hEPxRX10RWWR/iQXdoKmBSRCThY1Fh5EhISDtpSc93fpxUniQ==}
-    engines: {node: '>=12.13'}
 
   micromark-util-character@2.1.1:
     resolution: {integrity: sha512-wv8tdUTJ3thSFFFJKtpYKOYiGP2+v96Hvk4Tu8KpCAsTMs6yi+nVmGh1syvSCsaxz45J6Jbw+9DD6g97+NV67Q==}
@@ -7316,10 +7353,6 @@ packages:
   node-int64@0.4.0:
     resolution: {integrity: sha512-O5lz91xSOeoXP6DulyHfllpq+Eg00MWitZIbtPfoSEvqIHdl5gfcY6hYzDWnj0qD5tz52PI08u9qUvSVeUBeHw==}
 
-  node-releases@2.0.66:
-    resolution: {integrity: sha512-uSMWN9/XtWzxaE0d9ZNHe00Hda6028AXH3WRjTsK71neiPCSeL5nGSD9MXTQX/6Qx0k7Op1AyyinmIUw9fBzrg==}
-    engines: {node: '>=18'}
-
   nopt@9.0.0:
     resolution: {integrity: sha512-Zhq3a+yFKrYwSBluL4H9XP3m3y5uvQkB/09CwDruCiRmR/UJYnn9W4R48ry0uGC70aeTPKLynBtscP9efFFcPw==}
     engines: {node: ^20.17.0 || >=22.9.0}
@@ -7413,9 +7446,6 @@ packages:
   p-retry@4.6.2:
     resolution: {integrity: sha512-312Id396EbJdvRONlngUx0NydfrIQ5lsYu0znKVUzVvArzEIt08V1qhtyESbGVd1FGX7UKtiFp5uwKZdM8wIuQ==}
     engines: {node: '>=8'}
-
-  parse5@7.3.0:
-    resolution: {integrity: sha512-IInvU7fabl34qmi9gY8XOVxhYyMyuH2xUNpb2q8/Y+7552KlejkRvqvD19nMoUW/uQGGbqNpA6Tufu5FL5BZgw==}
 
   partial-json@0.1.7:
     resolution: {integrity: sha512-Njv/59hHaokb/hRUjce3Hdv12wd60MtM9Z5Olmn+nehe0QDAsRtRbJPvJ0Z91TusF0SuZRIvnM+S4l6EIP8leA==}
@@ -7630,16 +7660,6 @@ packages:
     resolution: {integrity: sha512-8I8TjW5KMOKsZQTvoxjuSIa7foAwPWGOts+6o7sgjz41/qMD9VQHEDxi6PBvK2l0MXUmqZyNpUK+T2tQaaElvw==}
     engines: {node: '>=10'}
 
-  seroval-plugins@1.6.12:
-    resolution: {integrity: sha512-+reiwp/lYxiyctSrdvX7OQ1YLrcbWYgBiZrhSFL+V43b0/DGRLNVSDyZINbQe+tWplPOI2fw2dPrdv6hcc09kQ==}
-    engines: {node: '>=10'}
-    peerDependencies:
-      seroval: ^1.0
-
-  seroval@1.6.12:
-    resolution: {integrity: sha512-CqbIVfk/7GL3ITwZI55lcPbpQbjHZ2DD5cUj4iH7E9YsCfHNJV1mx7yNp86Z84w5IpmkZZS/2s5vPOWmVWSdQg==}
-    engines: {node: '>=10'}
-
   shebang-command@2.0.0:
     resolution: {integrity: sha512-kHxr2zZpYtdmrN1qDjrrX/Z1rR1kG8Dx+gkpK1G4eXmvXswmcE1hTWBWYUzlraYw1/yZp6YuDY77YtvbN0dmDA==}
     engines: {node: '>=8'}
@@ -7658,14 +7678,6 @@ packages:
   simple-update-notifier@2.0.0:
     resolution: {integrity: sha512-a2B9Y0KlNXl9u/vsW6sTIu9vGEpfKu2wRV6l1H3XEas/0gUIzGzBoP/IouTcUQbm9JWZLH3COxyn03TYlFax6w==}
     engines: {node: '>=10'}
-
-  solid-js@1.9.20:
-    resolution: {integrity: sha512-7zEbPxRU5/hHX8O/rYtQ34p/wq44w09gv0u4+myOW5Ode8unKhoG5FbcGlqRXKqqDuDW9yOJ1OXoHgUUl/1f3Q==}
-
-  solid-refresh@0.6.3:
-    resolution: {integrity: sha512-F3aPsX6hVw9ttm5LYlth8Q15x6MlI/J3Dn+o3EQyRTtTxidepSTwAYdozt01/YA+7ObcciagGEyXIopGZzQtbA==}
-    peerDependencies:
-      solid-js: ^1.3
 
   source-map-js@1.2.4:
     resolution: {integrity: sha512-J7ZjMvHd9O1fcT/5V09QWaaSl2BbWx3F6O08spde82Namf9UB0GxRVIPiNbVsdKkoizHiSpTodo3vp2bAy91MA==}
@@ -7827,12 +7839,6 @@ packages:
   unzipper@0.12.5:
     resolution: {integrity: sha512-tXYOi9R57Uj/2Z25SOs5RRSzq886MBQj2gY8dPL+xl/kv6s6SvByoKfAtvfVeEuhntWDgjd2o9p2lb4TVPAz0A==}
 
-  update-browserslist-db@1.4.0:
-    resolution: {integrity: sha512-WPJuOnjI9FWDct4fB+ej4Mz8opLaw5CDcZ2t44tFZ0vIQVYWzBhWR3mkixuUj/A7+vY4V9+ApOZ2YYLwdgq46w==}
-    hasBin: true
-    peerDependencies:
-      browserslist: '>= 4.21.0'
-
   utf8-byte-length@1.0.5:
     resolution: {integrity: sha512-Xn0w3MtiQ6zoz2vFyUVruaCL53O/DwUvkEeOvj+uulMm0BkUGYWmBYVyElqZaSLhY6ZD0ulfU3aBra2aVT4xfA==}
 
@@ -7844,16 +7850,6 @@ packages:
 
   vfile@6.0.3:
     resolution: {integrity: sha512-KzIbH/9tXat2u30jf+smMwFCsno4wHVdNmzFyL+T/L3UGqqk6JKfVqOFOZEpZSHADH1k40ab6NUIXZq422ov3Q==}
-
-  vite-plugin-solid@2.11.17:
-    resolution: {integrity: sha512-RBFS1nSdsL+X9zQ6gXdQ6SZJJnGykmQ5GIlFHcX/rD+9wfR69Ip+vhAFyWEgk9ya74VRPLjo544gCTyju4diqw==}
-    peerDependencies:
-      '@testing-library/jest-dom': ^5.16.6 || ^5.17.0 || ^6.0.0 || ^7.0.0
-      solid-js: ^1.7.2
-      vite: ^3.0.0 || ^4.0.0 || ^5.0.0 || ^6.0.0 || ^7.0.0 || ^8.0.0 || ^9.0.0
-    peerDependenciesMeta:
-      '@testing-library/jest-dom':
-        optional: true
 
   vite@8.4.0:
     resolution: {integrity: sha512-X2nUJg+9cutlz3hzqyO6p+WTwk9H257DjwAEf9EQYUFrQbDItmetadi9gYmb+l7VDy4r3VXLUnmLTwuPmzejDw==}
@@ -7896,14 +7892,6 @@ packages:
       tsx:
         optional: true
       yaml:
-        optional: true
-
-  vitefu@1.1.4:
-    resolution: {integrity: sha512-qbEIDswfXH3x3IYRMScl/bf1AVW0dn7Z8qkr7g7nohkusfuC7tcFa7t5EoTOz60AunosLM9sDrDjHxsX+Up+CQ==}
-    peerDependencies:
-      vite: ^3.0.0 || ^4.0.0 || ^5.0.0 || ^6.0.0 || ^7.0.0 || ^8.0.0
-    peerDependenciesMeta:
-      vite:
         optional: true
 
   vitest@5.1.2:
@@ -7954,6 +7942,10 @@ packages:
   webcrypto-core@1.9.2:
     resolution: {integrity: sha512-gsXecm82UQNlTBURJGuqOWy1Ww08S3kZUcr3aOJS02Pk0xLtkfeUAVC0u0xhgdonFme80edSJUIJyuvL/7250Q==}
 
+  whatwg-mimetype@3.0.0:
+    resolution: {integrity: sha512-nt+N2dzIutVRxARx1nghPKGv1xHikU7HKdfafKkLNLindmPU/ch3U31NOCGGA/dmPcmb1VlofO0vnKAcsm0o/Q==}
+    engines: {node: '>=12'}
+
   which@2.0.2:
     resolution: {integrity: sha512-BLI3Tl1TW3Pvl70l3yq3Y64i+awpwXqsGBYWkkqMtnbXgrMD+yj7rhW0kuEDxzJaYXGjEW5ogapKNMEKNMjibA==}
     engines: {node: '>= 8'}
@@ -8000,9 +7992,6 @@ packages:
   y18n@5.0.8:
     resolution: {integrity: sha512-0pfFzegeDWJHJIAmTLRP2DwHjdF5s7jo9tuztdQxAhINCdvS+3nGINqPd00AphqJR/0LhANUS6/+7SCb98YOfA==}
     engines: {node: '>=10'}
-
-  yallist@3.1.1:
-    resolution: {integrity: sha512-a4UGQaWPH59mOXUYnAG2ewncQS4i4F43Tv3JoAM+s2VDAmS9NsK8GpDMLrCHPksFT7h3K6TOoUNn2pb7RoXx4g==}
 
   yallist@4.0.0:
     resolution: {integrity: sha512-3wdGidZyq5PB084XLES5TpOSRA3wjXAlIWMhum2kRcv/41Sn2emQ0dycQW4uZXLejwKvg6EsvbdlVL+FYEct7A==}
@@ -8220,118 +8209,7 @@ snapshots:
 
   '@aws/lambda-invoke-store@0.3.0': {}
 
-  '@babel/code-frame@7.29.7':
-    dependencies:
-      '@babel/helper-validator-identifier': 7.29.7
-      js-tokens: 4.0.0
-      picocolors: 1.1.1
-
-  '@babel/compat-data@7.29.7': {}
-
-  '@babel/core@7.29.13(supports-color@7.2.0)':
-    dependencies:
-      '@babel/code-frame': 7.29.7
-      '@babel/generator': 7.29.15
-      '@babel/helper-compilation-targets': 7.29.13
-      '@babel/helper-module-transforms': 7.29.14(@babel/core@7.29.13(supports-color@7.2.0))(supports-color@7.2.0)
-      '@babel/helpers': 7.29.15
-      '@babel/parser': 7.29.15
-      '@babel/template': 7.29.7
-      '@babel/traverse': 7.29.15(supports-color@7.2.0)
-      '@babel/types': 7.29.15
-      '@jridgewell/remapping': 2.3.5
-      convert-source-map: 2.0.0
-      debug: 4.4.3(supports-color@7.2.0)
-      gensync: 1.0.0-beta.2
-      json5: 2.2.3
-      semver: 6.3.2
-    transitivePeerDependencies:
-      - supports-color
-
-  '@babel/generator@7.29.15':
-    dependencies:
-      '@babel/parser': 7.29.15
-      '@babel/types': 7.29.15
-      '@jridgewell/gen-mapping': 0.3.13
-      '@jridgewell/trace-mapping': 0.3.31
-      jsesc: 3.1.0
-
-  '@babel/helper-compilation-targets@7.29.13':
-    dependencies:
-      '@babel/compat-data': 7.29.7
-      '@babel/helper-validator-option': 7.29.7
-      browserslist: 4.29.6
-      lru-cache: 5.1.1
-      semver: 6.3.2
-
-  '@babel/helper-globals@7.29.7': {}
-
-  '@babel/helper-module-imports@7.18.6':
-    dependencies:
-      '@babel/types': 7.29.15
-
-  '@babel/helper-module-imports@7.29.7(supports-color@7.2.0)':
-    dependencies:
-      '@babel/traverse': 7.29.15(supports-color@7.2.0)
-      '@babel/types': 7.29.15
-    transitivePeerDependencies:
-      - supports-color
-
-  '@babel/helper-module-transforms@7.29.14(@babel/core@7.29.13(supports-color@7.2.0))(supports-color@7.2.0)':
-    dependencies:
-      '@babel/core': 7.29.13(supports-color@7.2.0)
-      '@babel/helper-module-imports': 7.29.7(supports-color@7.2.0)
-      '@babel/helper-validator-identifier': 7.29.7
-      '@babel/traverse': 7.29.15(supports-color@7.2.0)
-    transitivePeerDependencies:
-      - supports-color
-
-  '@babel/helper-plugin-utils@7.29.7': {}
-
-  '@babel/helper-string-parser@7.29.15': {}
-
-  '@babel/helper-validator-identifier@7.29.7': {}
-
-  '@babel/helper-validator-option@7.29.7': {}
-
-  '@babel/helpers@7.29.15':
-    dependencies:
-      '@babel/template': 7.29.7
-      '@babel/types': 7.29.15
-
-  '@babel/parser@7.29.15':
-    dependencies:
-      '@babel/types': 7.29.15
-
-  '@babel/plugin-syntax-jsx@7.29.7(@babel/core@7.29.13(supports-color@7.2.0))':
-    dependencies:
-      '@babel/core': 7.29.13(supports-color@7.2.0)
-      '@babel/helper-plugin-utils': 7.29.7
-
   '@babel/runtime@7.29.15': {}
-
-  '@babel/template@7.29.7':
-    dependencies:
-      '@babel/code-frame': 7.29.7
-      '@babel/parser': 7.29.15
-      '@babel/types': 7.29.15
-
-  '@babel/traverse@7.29.15(supports-color@7.2.0)':
-    dependencies:
-      '@babel/code-frame': 7.29.7
-      '@babel/generator': 7.29.15
-      '@babel/helper-globals': 7.29.7
-      '@babel/parser': 7.29.15
-      '@babel/template': 7.29.7
-      '@babel/types': 7.29.15
-      debug: 4.4.3(supports-color@7.2.0)
-    transitivePeerDependencies:
-      - supports-color
-
-  '@babel/types@7.29.15':
-    dependencies:
-      '@babel/helper-string-parser': 7.29.15
-      '@babel/helper-validator-identifier': 7.29.7
 
   '@dnd-kit/abstract@0.5.3':
     dependencies:
@@ -8356,14 +8234,6 @@ snapshots:
   '@dnd-kit/geometry@0.5.3':
     dependencies:
       '@dnd-kit/state': 0.5.3
-      tslib: 2.9.1
-
-  '@dnd-kit/solid@0.5.3(solid-js@1.9.20)':
-    dependencies:
-      '@dnd-kit/abstract': 0.5.3
-      '@dnd-kit/dom': 0.5.3
-      '@dnd-kit/state': 0.5.3
-      solid-js: 1.9.20
       tslib: 2.9.1
 
   '@dnd-kit/state@0.5.3':
@@ -8423,6 +8293,10 @@ snapshots:
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
+
+  '@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)':
+    dependencies:
+      effect: 4.1.6
 
   '@electron-internal/extract-zip@1.0.10': {}
 
@@ -9114,27 +8988,6 @@ snapshots:
   '@tsrs/win32-x64@7.1.0-beta.tsrs5':
     optional: true
 
-  '@types/babel__core@7.20.5':
-    dependencies:
-      '@babel/parser': 7.29.15
-      '@babel/types': 7.29.15
-      '@types/babel__generator': 7.27.0
-      '@types/babel__template': 7.4.4
-      '@types/babel__traverse': 7.28.0
-
-  '@types/babel__generator@7.27.0':
-    dependencies:
-      '@babel/types': 7.29.15
-
-  '@types/babel__template@7.4.4':
-    dependencies:
-      '@babel/parser': 7.29.15
-      '@babel/types': 7.29.15
-
-  '@types/babel__traverse@7.28.0':
-    dependencies:
-      '@babel/types': 7.29.15
-
   '@types/cacheable-request@6.0.3':
     dependencies:
       '@types/http-cache-semantics': 4.2.0
@@ -9193,6 +9046,8 @@ snapshots:
     optional: true
 
   '@types/unist@3.0.3': {}
+
+  '@types/whatwg-mimetype@3.0.2': {}
 
   '@types/ws@8.18.2':
     dependencies:
@@ -9393,29 +9248,11 @@ snapshots:
 
   aws4@1.13.2: {}
 
-  babel-plugin-jsx-dom-expressions@0.40.14(@babel/core@7.29.13(supports-color@7.2.0)):
-    dependencies:
-      '@babel/core': 7.29.13(supports-color@7.2.0)
-      '@babel/helper-module-imports': 7.18.6
-      '@babel/plugin-syntax-jsx': 7.29.7(@babel/core@7.29.13(supports-color@7.2.0))
-      '@babel/types': 7.29.15
-      html-entities: 2.3.3
-      parse5: 7.3.0
-
-  babel-preset-solid@1.9.19(@babel/core@7.29.13(supports-color@7.2.0))(solid-js@1.9.20):
-    dependencies:
-      '@babel/core': 7.29.13(supports-color@7.2.0)
-      babel-plugin-jsx-dom-expressions: 0.40.14(@babel/core@7.29.13(supports-color@7.2.0))
-    optionalDependencies:
-      solid-js: 1.9.20
-
   balanced-match@1.0.2: {}
 
   balanced-match@4.0.4: {}
 
   base64-js@1.5.1: {}
-
-  baseline-browser-mapping@2.11.39: {}
 
   bignumber.js@9.3.1: {}
 
@@ -9439,17 +9276,13 @@ snapshots:
     dependencies:
       balanced-match: 4.0.4
 
-  browserslist@4.29.6:
-    dependencies:
-      baseline-browser-mapping: 2.11.39
-      caniuse-lite: 1.0.30001828
-      electron-to-chromium: 1.5.494
-      node-releases: 2.0.66
-      update-browserslist-db: 1.4.0(browserslist@4.29.6)
-
   buffer-equal-constant-time@1.0.1: {}
 
   buffer-from@1.1.2: {}
+
+  buffer-image-size@0.6.4:
+    dependencies:
+      '@types/node': 24.19.4
 
   builder-util-runtime@9.7.0(supports-color@7.2.0):
     dependencies:
@@ -9495,8 +9328,6 @@ snapshots:
     dependencies:
       es-errors: 1.3.0
       function-bind: 1.1.2
-
-  caniuse-lite@1.0.30001828: {}
 
   ccount@2.0.1: {}
 
@@ -9550,8 +9381,6 @@ snapshots:
 
   concat-map@0.0.1: {}
 
-  convert-source-map@2.0.0: {}
-
   core-util-is@1.0.3: {}
 
   cross-dirname@0.1.0:
@@ -9562,8 +9391,6 @@ snapshots:
       path-key: 3.1.1
       shebang-command: 2.0.0
       which: 2.0.2
-
-  csstype@3.2.4: {}
 
   data-uri-to-buffer@4.0.1: {}
 
@@ -9690,8 +9517,6 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  electron-to-chromium@1.5.494: {}
-
   electron-winstaller@5.4.0(supports-color@7.2.0):
     dependencies:
       '@electron/asar': 3.4.1
@@ -9723,7 +9548,7 @@ snapshots:
       graceful-fs: 4.2.12
       tapable: 2.3.4
 
-  entities@6.0.1: {}
+  entities@7.0.1: {}
 
   env-paths@2.2.1: {}
 
@@ -9910,8 +9735,6 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  gensync@1.0.0-beta.2: {}
-
   get-caller-file@2.0.5: {}
 
   get-intrinsic@1.3.0:
@@ -9992,6 +9815,19 @@ snapshots:
 
   graceful-fs@4.2.12: {}
 
+  happy-dom@21.0.4:
+    dependencies:
+      '@types/node': 24.19.4
+      '@types/whatwg-mimetype': 3.0.2
+      '@types/ws': 8.18.2
+      buffer-image-size: 0.6.4
+      entities: 7.0.1
+      whatwg-mimetype: 3.0.0
+      ws: 8.23.0
+    transitivePeerDependencies:
+      - bufferutil
+      - utf-8-validate
+
   has-flag@4.0.0: {}
 
   has-property-descriptors@1.0.2:
@@ -10030,8 +9866,6 @@ snapshots:
   hosted-git-info@4.1.0:
     dependencies:
       lru-cache: 6.0.0
-
-  html-entities@2.3.3: {}
 
   html-void-elements@3.0.0: {}
 
@@ -10083,8 +9917,6 @@ snapshots:
 
   is-fullwidth-code-point@3.0.0: {}
 
-  is-what@4.1.16: {}
-
   isarray@1.0.0: {}
 
   isbinaryfile@4.0.10: {}
@@ -10109,13 +9941,9 @@ snapshots:
 
   jpeg-js@0.4.4: {}
 
-  js-tokens@4.0.0: {}
-
   js-yaml@4.3.2:
     dependencies:
       argparse: 2.0.1
-
-  jsesc@3.1.0: {}
 
   json-bigint@1.0.0:
     dependencies:
@@ -10219,10 +10047,6 @@ snapshots:
 
   lowercase-keys@2.0.0: {}
 
-  lru-cache@5.1.1:
-    dependencies:
-      yallist: 3.1.1
-
   lru-cache@6.0.0:
     dependencies:
       yallist: 4.0.0
@@ -10251,10 +10075,6 @@ snapshots:
       unist-util-position: 5.0.0
       unist-util-visit: 5.2.0
       vfile: 6.0.3
-
-  merge-anything@5.1.7:
-    dependencies:
-      is-what: 4.1.16
 
   micromark-util-character@2.1.1:
     dependencies:
@@ -10351,8 +10171,6 @@ snapshots:
 
   node-int64@0.4.0: {}
 
-  node-releases@2.0.66: {}
-
   nopt@9.0.0:
     dependencies:
       abbrev: 4.0.0
@@ -10441,10 +10259,6 @@ snapshots:
     dependencies:
       '@types/retry': 0.12.0
       retry: 0.13.1
-
-  parse5@7.3.0:
-    dependencies:
-      entities: 6.0.1
 
   partial-json@0.1.7: {}
 
@@ -10665,12 +10479,6 @@ snapshots:
       type-fest: 0.13.1
     optional: true
 
-  seroval-plugins@1.6.12(seroval@1.6.12):
-    dependencies:
-      seroval: 1.6.12
-
-  seroval@1.6.12: {}
-
   shebang-command@2.0.0:
     dependencies:
       shebang-regex: 3.0.0
@@ -10693,21 +10501,6 @@ snapshots:
   simple-update-notifier@2.0.0:
     dependencies:
       semver: 7.8.6
-
-  solid-js@1.9.20:
-    dependencies:
-      csstype: 3.2.4
-      seroval: 1.6.12
-      seroval-plugins: 1.6.12(seroval@1.6.12)
-
-  solid-refresh@0.6.3(solid-js@1.9.20)(supports-color@7.2.0):
-    dependencies:
-      '@babel/generator': 7.29.15
-      '@babel/helper-module-imports': 7.29.7(supports-color@7.2.0)
-      '@babel/types': 7.29.15
-      solid-js: 1.9.20
-    transitivePeerDependencies:
-      - supports-color
 
   source-map-js@1.2.4: {}
 
@@ -10895,12 +10688,6 @@ snapshots:
       graceful-fs: 4.2.12
       node-int64: 0.4.0
 
-  update-browserslist-db@1.4.0(browserslist@4.29.6):
-    dependencies:
-      browserslist: 4.29.6
-      escalade: 3.2.0
-      picocolors: 1.1.1
-
   utf8-byte-length@1.0.5: {}
 
   util-deprecate@1.0.2: {}
@@ -10914,19 +10701,6 @@ snapshots:
     dependencies:
       '@types/unist': 3.0.3
       vfile-message: 4.0.4
-
-  vite-plugin-solid@2.11.17(solid-js@1.9.20)(supports-color@7.2.0)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0)):
-    dependencies:
-      '@babel/core': 7.29.13(supports-color@7.2.0)
-      '@types/babel__core': 7.20.5
-      babel-preset-solid: 1.9.19(@babel/core@7.29.13(supports-color@7.2.0))(solid-js@1.9.20)
-      merge-anything: 5.1.7
-      solid-js: 1.9.20
-      solid-refresh: 0.6.3(solid-js@1.9.20)(supports-color@7.2.0)
-      vite: 8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0)
-      vitefu: 1.1.4(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
-    transitivePeerDependencies:
-      - supports-color
 
   vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0):
     dependencies:
@@ -10942,11 +10716,7 @@ snapshots:
       jiti: 2.7.0
       napi-windows-process-start-time: 0.1.0
 
-  vitefu@1.1.4(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0)):
-    optionalDependencies:
-      vite: 8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0)
-
-  vitest@5.1.2(@types/node@24.19.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0)):
+  vitest@5.1.2(@types/node@24.19.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0)):
     dependencies:
       '@types/chai': 5.2.3
       '@vitest/mocker': 5.1.2(vite@8.4.0(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0))
@@ -10964,6 +10734,7 @@ snapshots:
       why-is-node-running: 3.2.1
     optionalDependencies:
       '@types/node': 24.19.4
+      happy-dom: 21.0.4
     transitivePeerDependencies:
       - msw
 
@@ -10976,6 +10747,8 @@ snapshots:
       '@peculiar/utils': 2.0.3
       asn1js: 3.1.0
       tslib: 2.9.1
+
+  whatwg-mimetype@3.0.0: {}
 
   which@2.0.2:
     dependencies:
@@ -11004,8 +10777,6 @@ snapshots:
   xmlbuilder@15.1.1: {}
 
   y18n@5.0.8: {}
-
-  yallist@3.1.1: {}
 
   yallist@4.0.0: {}
 

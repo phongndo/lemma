@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createSignal } from "solid-js";
+import { signal } from "@lemma/web";
 import type { SessionInfo } from "@lemma/sessions";
 import { SessionChannels } from "@lemma/sessions";
 import { ThreadHolds, upsertSession } from "@lemma/threads";
@@ -16,12 +16,12 @@ const setup = (options: { readonly threads?: readonly SessionInfo[]; readonly ma
   const page = browser();
   if (options.made !== undefined) page.session.set(MADE_KEY, JSON.stringify(options.made));
   const host = fakeClient();
-  const [list, setList] = createSignal<readonly SessionInfo[]>(options.threads ?? []);
-  const [loaded, setLoaded] = createSignal(true);
-  const [at, setAt] = createSignal<string | undefined>("settings");
-  const [pendingCwd, setPendingCwd] = createSignal<string>();
-  const [drafted, setDrafted] = createSignal<ReadonlySet<string>>(new Set());
-  const [holds, setHolds] = createSignal<readonly ThreadHold[]>([]);
+  const [list, setList] = signal<readonly SessionInfo[]>(options.threads ?? []);
+  const [loaded, setLoaded] = signal(true);
+  const [at, setAt] = signal<string | undefined>("settings");
+  const [pendingCwd, setPendingCwd] = signal<string>();
+  const [drafted, setDrafted] = signal<ReadonlySet<string>>(new Set());
+  const [holds, setHolds] = signal<readonly ThreadHold[]>([]);
   const activeId = () => (list().some((session) => session.id === at()) ? at() : undefined);
   const active = () => list().find((session) => session.id === activeId());
   let made = 0;

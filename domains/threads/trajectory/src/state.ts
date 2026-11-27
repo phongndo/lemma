@@ -1,43 +1,50 @@
-import { createSignal } from "solid-js";
 import { recordFailed, recordStatus } from "@lemma/sessions";
 import type { AssistantRecord, LedgerRecord, LedgerSort } from "@lemma/sessions";
 import { wheeled } from "./scale.ts";
 import { copyText } from "@lemma/web/clipboard";
 import { createStickToBottom } from "@lemma/web/scroll";
 import type { ThreadsService } from "@lemma/threads";
-import type { NotifyService, SlotsService } from "@lemma/web";
+import { signal } from "@lemma/web";
+import type { Content, NotifyService, SlotsService, WebPluginContext } from "@lemma/web";
 
 export interface TrajectoryDeps {
   readonly threads: ThreadsService;
   readonly notify: NotifyService;
   readonly slots: SlotsService;
+  /** The plugin's handle: what the view's actions and listeners start is the plugin's. */
+  readonly plugin: Pick<WebPluginContext<unknown>, "action" | "listen">;
 }
 
 export type Selection = { readonly type: "record"; readonly id: string } | { readonly type: "request"; readonly eventId: string };
 export type Kind = LedgerRecord["kind"];
 export type TypeFilter = "all" | Kind | "error";
 export type SortKey = LedgerSort;
+/** One drawing, not a list of them: what a list of children holds, since lists of children do not nest. */
+export type One = Exclude<Content, readonly unknown[]>;
 
 /** The view's state (selection, filters, zoom) and what its pieces share, one per tab it shows in. */
 export function createView(deps: TrajectoryDeps) {
-  /** Elements the pieces set and read: the filter field, and the table's scroller. */
-  const refs: { filterInput?: HTMLInputElement | undefined; scroller?: HTMLDivElement | undefined } = {};
+  /**
+   * Elements the pieces set and read: the filter field, and the table's scroller. `focusTab` asks the details' shown
+   * tab to take the focus once it is drawn (↑ or ↓ from a tab).
+   */
+  const refs: { filterInput?: HTMLInputElement | undefined; scroller?: HTMLDivElement | undefined; focusTab?: boolean } = {};
   /** The table's rows by record id, for bringing one into view from the overview. */
   const rowElements = new Map<string, HTMLTableRowElement>();
 
-  const [selection, setSelection] = createSignal<Selection>();
-  const [tab, setTab] = createSignal<string>();
-  const [equalDurations, setEqualDurations] = createSignal(false);
-  const [groupTurns, setGroupTurns] = createSignal(true);
-  const [collapsed, setCollapsed] = createSignal<ReadonlySet<string>>(new Set());
-  const [typeFilter, setTypeFilter] = createSignal<TypeFilter>("all");
-  const [query, setQuery] = createSignal("");
-  const [sort, setSort] = createSignal<{ key: SortKey; desc: boolean }>({ key: "time", desc: false });
+  const [selection, setSelection] = signal<Selection>();
+  const [tab, setTab] = signal<string>();
+  const [equalDurations, setEqualDurations] = signal(false);
+  const [groupTurns, setGroupTurns] = signal(true);
+  const [collapsed, setCollapsed] = signal<ReadonlySet<string>>(new Set());
+  const [typeFilter, setTypeFilter] = signal<TypeFilter>("all");
+  const [query, setQuery] = signal("");
+  const [sort, setSort] = signal<{ key: SortKey; desc: boolean }>({ key: "time", desc: false });
   /** A time range dragged on the overview; rows outside it fade. */
-  const [range, setRange] = createSignal<{ readonly from: number; readonly to: number }>();
+  const [range, setRange] = signal<{ readonly from: number; readonly to: number }>();
   /** The visible slice of the time axis, as fractions of its full width. */
-  const [zoom, setZoom] = createSignal({ start: 0, end: 1 });
-  const [menu, setMenu] = createSignal<{ x: number; y: number; record: LedgerRecord }>();
+  const [zoom, setZoom] = signal({ start: 0, end: 1 });
+  const [menu, setMenu] = signal<{ x: number; y: number; record: LedgerRecord }>();
   /** Whether the table keeps its newest row in view as rows arrive, as a log does; scrolling up stops it. */
   const stick = createStickToBottom(() => refs.scroller);
   /** Brings the newest row into view and keeps it there. */

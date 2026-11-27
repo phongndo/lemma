@@ -1,6 +1,6 @@
 export * from "./threads.ts";
 export * from "./attention.ts";
-export * from "./parts.tsx";
+export * from "./parts.ts";
 export * from "./transcript.ts";
 export * from "./fold.ts";
 export * from "./live.ts";
@@ -11,4 +11,4 @@ export * from "./summary.ts";
 export * from "./speed.ts";
 export * from "./commands.ts";
 export { THREADS_CONTRACT } from "./version.ts";
-export * from "./delete.tsx";
+export * from "./delete.ts";
