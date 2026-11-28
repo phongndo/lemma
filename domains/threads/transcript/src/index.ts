@@ -51,7 +51,6 @@ import type {
   QueuePlaces,
   PromptActionProps,
   PromptInfo,
-  StepDraft,
   ThreadsService,
 } from "@lemma/threads";
 import { errorView } from "./error.ts";
@@ -60,27 +59,8 @@ import { displayedCalls, displayEntries, workEntries } from "./work.ts";
 import type { DisplayEntry, WorkEntry } from "./work.ts";
 import { pendingMark } from "./prompt-rail.ts";
 import { createNow } from "@lemma/web/now";
-import {
-  Client,
-  Contained,
-  Each,
-  Notify,
-  Router,
-  Slots,
-  WebPlugins,
-  defineWebPlugin,
-  get,
-  memo,
-  perform,
-  provide,
-  run,
-  serve,
-  set,
-  state,
-  view,
-} from "@lemma/web";
-import { StepDraftRead, WithdrawSteer } from "./reads.ts";
-import { AsyncResult } from "effect/reactivity";
+import { Client, Contained, Each, Notify, Router, Slots, WebPlugins, defineWebPlugin, get, memo, perform, provide, run, set, state, view } from "@lemma/web";
+import { WithdrawSteer } from "./reads.ts";
 import type { LiveH, Part, SlotComponent, SlotsService, State } from "@lemma/web";
 import { AlertIcon, ChevronIcon, BrainIcon, Icon, Markdown, RedoIcon, CopyButton, XIcon, iconView } from "@lemma/look";
 import { Actions } from "@lemma/actions";
@@ -663,25 +643,21 @@ function draftBlockView(h: LiveH, chat: Chat, block: DraftBlock, stepId: string,
 }
 
 /**
- * A step as it streams: the one view that draws with each of its deltas, which it reads by its id (`StepDraftRead`), so
- * no other step's draws again. Its blocks keep their place by where they start.
+ * A step as it streams: the one view that draws with each of its deltas. Its blocks keep their place by where they
+ * start. It reads the live state directly: served as a query, each delta took one hop more on its way to the page, and
+ * only one step streams at a time, so no other step's draw was spared.
  */
-const Draft = view<{ readonly chat: Chat; readonly stepId: string }>(
-  "ChatDraft",
-  (h, props) => {
-    const result = h.queries.draft;
-    const draft = AsyncResult.isSuccess(result) ? (result.value as StepDraft | undefined) : props.chat.draft(props.stepId);
-    if (draft === undefined) return nothing(h);
-    return h.div
-      .class("assistant draft")
-      .attrs({ "aria-live": "polite", "aria-busy": "true" })
-      .children(
-        ...draftEntries(draft).map((entry) => draftBlockView(h, props.chat, entry.block, draft.stepId, entry.index, entry.live)),
-        draft.error ? ErrorNote(h, draft.error) : null,
-      );
-  },
-  { queries: { draft: { query: StepDraftRead, args: ({ props }) => ({ stepId: props.stepId }) } } },
-);
+const Draft = view<{ readonly chat: Chat; readonly stepId: string }>("ChatDraft", (h, props) => {
+  const draft = props.chat.draft(props.stepId);
+  if (draft === undefined) return nothing(h);
+  return h.div
+    .class("assistant draft")
+    .attrs({ "aria-live": "polite", "aria-busy": "true" })
+    .children(
+      ...draftEntries(draft).map((entry) => draftBlockView(h, props.chat, entry.block, draft.stepId, entry.index, entry.live)),
+      draft.error ? ErrorNote(h, draft.error) : null,
+    );
+});
 
 /** The chat transcript for the active session. */
 const Transcript = view<{ readonly chat: Chat }>("ChatTranscript", (h, props) => {
@@ -805,15 +781,9 @@ export default defineWebPlugin({
       title: "Thread",
       icon: iconView("chat"),
       composer: true,
-      // Its streaming steps and pending steers read and act through Effect UI, served from the thread's state here.
+      // Its pending steers act through Effect UI: withdrawing one is a Command, performed here.
       component: provide(
         view("ChatTranscriptView", (h) => ChatView(h, { props: { chat, findWith: setFind, children: Transcript(h, { key: "transcript", props: { chat } }) } })),
-        serve(
-          StepDraftRead,
-          ({ stepId }) =>
-            () =>
-              chat.draft(stepId),
-        ),
         perform(WithdrawSteer, ({ requestId }) => chat.withdraw(requestId)),
       ),
     });
