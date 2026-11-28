@@ -265,7 +265,8 @@ describe("the chat", () => {
     await vi.waitFor(() => expect(element.querySelectorAll(".turn .tool-display")).toHaveLength(2));
     await vi.waitFor(() => expect(mounts).toBe(1));
     const [page, quiet] = element.querySelectorAll<HTMLElement>(".turn .tool-display");
-    expect(page?.hidden).toBe(false);
+    // Whether a box shows follows what it holds through a MutationObserver, which reports after the draw.
+    await vi.waitFor(() => expect(page?.hidden).toBe(false));
     expect(page?.closest(".work-body")).toBeNull();
     await vi.waitFor(() => expect(quiet?.hidden).toBe(true));
     setLive({ ...emptyLive, drafts: [{ turnId: "t1", stepId: "s3", blocks: [{ kind: "text", text: "Here" }], finished: false, seq: 1 }] });
