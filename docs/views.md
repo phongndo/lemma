@@ -199,6 +199,8 @@ const List = provide(
 - `perform` runs a function, a promise, or an Effect. A failure is the fault
   of the plugin whose setup called `perform`: the page reports it, and the
   view that issued the action stays.
+- A view reading a query that nothing above it provides fails. Drawn through
+  a slot, the failure is its plugin's fault, and the slot shows its next item.
 - A view given its props' type (`view<P>(…)`) leaves `h.queries` untyped.
   Name the queries' type as the third type argument to type it.
 - A Story or Scene test needs no provider: what a view issues is data the
