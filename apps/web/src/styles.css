@@ -1072,13 +1072,15 @@
 
   /*
    * A quiet control last in the row (a select chip, a flush button) reaches past the column's edge by its padding, so
-   * its text ends where a switch or a field does.
+   * its text ends where a switch or a field does: the row's own, or the last of a view's several (`[data-fragment]`).
    */
-  .setting-control > :is(.select-chip, .button:not(.button-primary, .button-danger)):last-child {
+  .setting-control > :is(.select-chip, .button:not(.button-primary, .button-danger)):last-child,
+  .setting-control > [data-fragment]:last-child > :is(.select-chip, .button:not(.button-primary, .button-danger)):last-child {
     margin-right: -10px;
   }
 
-  .setting-control > .button.small:not(.button-primary, .button-danger):last-child {
+  .setting-control > .button.small:not(.button-primary, .button-danger):last-child,
+  .setting-control > [data-fragment]:last-child > .button.small:not(.button-primary, .button-danger):last-child {
     margin-right: -8px;
   }
 
