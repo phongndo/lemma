@@ -192,7 +192,7 @@
 }
 
 /* Buttons that show only at times (Reset, once something is changed) leave no empty head behind. */
-.settings-section-head:not(:has(.settings-section-description)):has(.settings-section-actions:not(:has(> :not([data-fragment]:empty)))) {
+.settings-section-head:not(:has(.settings-section-description)):has(.settings-section-actions:empty) {
   display: none;
 }
 

@@ -203,11 +203,8 @@
   color: var(--warn);
 }
 
-/*
- * One whose plugin draws nothing now takes no room, and draws no empty bubble. A view that draws nothing leaves an
- * empty `data-fragment` box, which counts as nothing.
- */
-.composer-notice:not(:has(:not([data-fragment]))) {
+/* One whose plugin draws nothing now takes no room, and draws no empty bubble. */
+.composer-notice:not(:has(> *)) {
   display: none;
 }
 
@@ -425,16 +422,4 @@
   color: var(--text-2);
   font-family: var(--font-mono);
   font-size: var(--font-size-sm);
-}
-
-/*
- * A suggestion's row draws its part's several pieces in one `data-fragment` box of no layout: its icon is muted as a
- * menu item's own icon is, a shade up on the highlighted row.
- */
-.menu-item.completion > [data-fragment] > .icon {
-  color: var(--text-3);
-}
-
-.menu-item.completion[data-active="true"] > [data-fragment] > .icon {
-  color: var(--text-2);
 }

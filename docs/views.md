@@ -49,11 +49,10 @@ Greeting(h, { props: { name: "Ada" } });
 
 `view(name, render)` makes a component that draws again when an accessor or
 atom it read changes, or when its props do. Most of a plugin's components are
-one. A component draws one node: a `view` that returns several draws them in a
-`<span data-fragment>` styled `display: contents`, which layout and assistive
-technology see through. A stylesheet's child selectors (`>`, `:last-child`)
-do not: a rule for markup that may sit in one also names it
-(`.row > [data-fragment] > .chip`).
+one. A `view` may return several nodes, or nothing: they go into its parent's
+children as they are, with no element of their own, so a stylesheet's child
+selectors (`>`, `:last-child`) see them as the parent's. A view that draws
+nothing leaves an empty text, which `:empty` passes over.
 
 JSX maps onto the builder as follows:
 

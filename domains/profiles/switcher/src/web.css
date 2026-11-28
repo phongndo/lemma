@@ -32,7 +32,6 @@
 }
 
 .profiles-avatar > img,
-.profiles-avatar > [data-fragment] > img,
 .profiles-avatar > svg {
   display: block;
   width: 100%;

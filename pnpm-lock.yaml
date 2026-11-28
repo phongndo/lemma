@@ -183,6 +183,7 @@ settings:
 
 patchedDependencies:
   '@earendil-works/pi-ai@1.6.1': 915e8a7c03572c3b43a6019020d17325254f9f8239e82fec810d081d99c83176
+  '@effect/ui@0.0.0': be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112
   '@electron/osx-sign@1.3.3': 0d4efc805b387c578ff9e5c268eca55592e4e934a223f223cb555d6fb3e664b4
 
 importers:
@@ -292,7 +293,7 @@ importers:
     dependencies:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(patch_hash=be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112)(effect@4.1.6)
       '@lemma/actions':
         specifier: workspace:*
         version: link:../../domains/actions/contract
@@ -587,7 +588,7 @@ importers:
     dependencies:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(patch_hash=be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112)(effect@4.1.6)
       '@lemma/contracts':
         specifier: workspace:*
         version: link:../../../packages/contracts
@@ -637,7 +638,7 @@ importers:
     dependencies:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(patch_hash=be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112)(effect@4.1.6)
       '@lemma/actions':
         specifier: workspace:*
         version: link:../contract
@@ -668,7 +669,7 @@ importers:
     dependencies:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(patch_hash=be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112)(effect@4.1.6)
       '@lemma/actions':
         specifier: workspace:*
         version: link:../contract
@@ -788,7 +789,7 @@ importers:
     dependencies:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(patch_hash=be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112)(effect@4.1.6)
       '@lemma/agent':
         specifier: workspace:*
         version: link:../contract
@@ -852,7 +853,7 @@ importers:
     dependencies:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(patch_hash=be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112)(effect@4.1.6)
       '@lemma/agent':
         specifier: workspace:*
         version: link:../contract
@@ -910,7 +911,7 @@ importers:
     dependencies:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(patch_hash=be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112)(effect@4.1.6)
       '@lemma/agent':
         specifier: workspace:*
         version: link:../contract
@@ -1133,7 +1134,7 @@ importers:
     dependencies:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(patch_hash=be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112)(effect@4.1.6)
       '@lemma/commands':
         specifier: workspace:*
         version: link:../contract
@@ -1239,7 +1240,7 @@ importers:
     dependencies:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(patch_hash=be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112)(effect@4.1.6)
       '@lemma/agent':
         specifier: workspace:*
         version: link:../../agent/contract
@@ -1340,7 +1341,7 @@ importers:
     dependencies:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(patch_hash=be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112)(effect@4.1.6)
       '@lemma/contracts':
         specifier: workspace:*
         version: link:../../../packages/contracts
@@ -1396,7 +1397,7 @@ importers:
     dependencies:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(patch_hash=be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112)(effect@4.1.6)
       '@lemma/contracts':
         specifier: workspace:*
         version: link:../../../packages/contracts
@@ -1424,7 +1425,7 @@ importers:
     dependencies:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(patch_hash=be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112)(effect@4.1.6)
       '@lemma/actions':
         specifier: workspace:*
         version: link:../../actions/contract
@@ -1507,7 +1508,7 @@ importers:
     dependencies:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(patch_hash=be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112)(effect@4.1.6)
       '@lemma/client':
         specifier: workspace:*
         version: link:../../../packages/client
@@ -1553,7 +1554,7 @@ importers:
     dependencies:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(patch_hash=be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112)(effect@4.1.6)
       '@lemma/client':
         specifier: workspace:*
         version: link:../../../packages/client
@@ -1587,7 +1588,7 @@ importers:
     dependencies:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(patch_hash=be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112)(effect@4.1.6)
       '@lemma/web':
         specifier: workspace:*
         version: link:../../../packages/web
@@ -1612,7 +1613,7 @@ importers:
     dependencies:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(patch_hash=be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112)(effect@4.1.6)
       '@lemma/frame':
         specifier: workspace:*
         version: link:../contract
@@ -1637,7 +1638,7 @@ importers:
     dependencies:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(patch_hash=be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112)(effect@4.1.6)
       '@lemma/actions':
         specifier: workspace:*
         version: link:../../actions/contract
@@ -1677,7 +1678,7 @@ importers:
     dependencies:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(patch_hash=be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112)(effect@4.1.6)
       '@lemma/contracts':
         specifier: workspace:*
         version: link:../../../packages/contracts
@@ -1711,7 +1712,7 @@ importers:
     dependencies:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(patch_hash=be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112)(effect@4.1.6)
       '@lemma/actions':
         specifier: workspace:*
         version: link:../../actions/contract
@@ -1745,7 +1746,7 @@ importers:
     dependencies:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(patch_hash=be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112)(effect@4.1.6)
       '@lemma/actions':
         specifier: workspace:*
         version: link:../../actions/contract
@@ -1782,7 +1783,7 @@ importers:
         version: 0.5.3
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(patch_hash=be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112)(effect@4.1.6)
       '@lemma/actions':
         specifier: workspace:*
         version: link:../../actions/contract
@@ -1822,7 +1823,7 @@ importers:
     dependencies:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(patch_hash=be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112)(effect@4.1.6)
       '@lemma/frame':
         specifier: workspace:*
         version: link:../contract
@@ -1850,7 +1851,7 @@ importers:
     dependencies:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(patch_hash=be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112)(effect@4.1.6)
       '@lemma/frame':
         specifier: workspace:*
         version: link:../contract
@@ -1903,7 +1904,7 @@ importers:
     dependencies:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(patch_hash=be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112)(effect@4.1.6)
       '@lemma/contracts':
         specifier: workspace:*
         version: link:../../../packages/contracts
@@ -1962,7 +1963,7 @@ importers:
     dependencies:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(patch_hash=be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112)(effect@4.1.6)
       '@lemma/contracts':
         specifier: workspace:*
         version: link:../../../packages/contracts
@@ -1993,7 +1994,7 @@ importers:
     dependencies:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(patch_hash=be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112)(effect@4.1.6)
       '@lemma/actions':
         specifier: workspace:*
         version: link:../../actions/contract
@@ -2070,7 +2071,7 @@ importers:
     dependencies:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(patch_hash=be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112)(effect@4.1.6)
       '@lemma/actions':
         specifier: workspace:*
         version: link:../../actions/contract
@@ -2119,7 +2120,7 @@ importers:
     dependencies:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(patch_hash=be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112)(effect@4.1.6)
       '@lemma/core':
         specifier: workspace:*
         version: link:../../../packages/core
@@ -2156,7 +2157,7 @@ importers:
     dependencies:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(patch_hash=be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112)(effect@4.1.6)
       '@lemma/look':
         specifier: workspace:*
         version: link:../contract
@@ -2181,7 +2182,7 @@ importers:
     dependencies:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(patch_hash=be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112)(effect@4.1.6)
       '@lemma/actions':
         specifier: workspace:*
         version: link:../../actions/contract
@@ -2240,7 +2241,7 @@ importers:
     dependencies:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(patch_hash=be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112)(effect@4.1.6)
       '@lemma/frame':
         specifier: workspace:*
         version: link:../../frame/contract
@@ -2271,7 +2272,7 @@ importers:
     dependencies:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(patch_hash=be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112)(effect@4.1.6)
       '@lemma/look':
         specifier: workspace:*
         version: link:../contract
@@ -2321,7 +2322,7 @@ importers:
     dependencies:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(patch_hash=be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112)(effect@4.1.6)
       '@lemma/contracts':
         specifier: workspace:*
         version: link:../../../packages/contracts
@@ -2374,7 +2375,7 @@ importers:
     dependencies:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(patch_hash=be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112)(effect@4.1.6)
       '@lemma/agent':
         specifier: workspace:*
         version: link:../../agent/contract
@@ -2460,7 +2461,7 @@ importers:
     dependencies:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(patch_hash=be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112)(effect@4.1.6)
       '@lemma/contracts':
         specifier: workspace:*
         version: link:../../../packages/contracts
@@ -2519,7 +2520,7 @@ importers:
     dependencies:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(patch_hash=be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112)(effect@4.1.6)
       '@lemma/cli':
         specifier: workspace:*
         version: link:../../cli/contract
@@ -2658,7 +2659,7 @@ importers:
     dependencies:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(patch_hash=be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112)(effect@4.1.6)
       '@lemma/contracts':
         specifier: workspace:*
         version: link:../../../packages/contracts
@@ -2689,7 +2690,7 @@ importers:
     dependencies:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(patch_hash=be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112)(effect@4.1.6)
       '@lemma/actions':
         specifier: workspace:*
         version: link:../../actions/contract
@@ -2729,7 +2730,7 @@ importers:
     dependencies:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(patch_hash=be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112)(effect@4.1.6)
       '@lemma/actions':
         specifier: workspace:*
         version: link:../../actions/contract
@@ -2782,7 +2783,7 @@ importers:
     dependencies:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(patch_hash=be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112)(effect@4.1.6)
       '@lemma/agent':
         specifier: workspace:*
         version: link:../../agent/contract
@@ -2831,7 +2832,7 @@ importers:
     dependencies:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(patch_hash=be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112)(effect@4.1.6)
       '@lemma/actions':
         specifier: workspace:*
         version: link:../../actions/contract
@@ -2874,7 +2875,7 @@ importers:
     dependencies:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(patch_hash=be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112)(effect@4.1.6)
       '@lemma/actions':
         specifier: workspace:*
         version: link:../../actions/contract
@@ -2914,7 +2915,7 @@ importers:
     dependencies:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(patch_hash=be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112)(effect@4.1.6)
       '@lemma/agent':
         specifier: workspace:*
         version: link:../../agent/contract
@@ -2954,7 +2955,7 @@ importers:
     dependencies:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(patch_hash=be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112)(effect@4.1.6)
       '@lemma/actions':
         specifier: workspace:*
         version: link:../../actions/contract
@@ -3003,7 +3004,7 @@ importers:
     dependencies:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(patch_hash=be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112)(effect@4.1.6)
       '@lemma/agent':
         specifier: workspace:*
         version: link:../../agent/contract
@@ -3046,7 +3047,7 @@ importers:
     dependencies:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(patch_hash=be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112)(effect@4.1.6)
       '@lemma/actions':
         specifier: workspace:*
         version: link:../../actions/contract
@@ -3089,7 +3090,7 @@ importers:
     dependencies:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(patch_hash=be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112)(effect@4.1.6)
       '@lemma/look':
         specifier: workspace:*
         version: link:../../look/contract
@@ -3117,7 +3118,7 @@ importers:
     dependencies:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(patch_hash=be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112)(effect@4.1.6)
       '@lemma/client':
         specifier: workspace:*
         version: link:../../../packages/client
@@ -3163,7 +3164,7 @@ importers:
     dependencies:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(patch_hash=be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112)(effect@4.1.6)
       '@lemma/actions':
         specifier: workspace:*
         version: link:../../actions/contract
@@ -3215,7 +3216,7 @@ importers:
         version: 0.5.3
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(patch_hash=be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112)(effect@4.1.6)
       '@lemma/actions':
         specifier: workspace:*
         version: link:../../actions/contract
@@ -3258,7 +3259,7 @@ importers:
     dependencies:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(patch_hash=be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112)(effect@4.1.6)
       '@lemma/actions':
         specifier: workspace:*
         version: link:../../actions/contract
@@ -3307,7 +3308,7 @@ importers:
     dependencies:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(patch_hash=be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112)(effect@4.1.6)
       '@lemma/agent':
         specifier: workspace:*
         version: link:../../agent/contract
@@ -3356,7 +3357,7 @@ importers:
         version: 1.6.1
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(patch_hash=be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112)(effect@4.1.6)
       '@lemma/agent':
         specifier: workspace:*
         version: link:../../agent/contract
@@ -3445,7 +3446,7 @@ importers:
     dependencies:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(patch_hash=be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112)(effect@4.1.6)
       '@lemma/agent':
         specifier: workspace:*
         version: link:../../agent/contract
@@ -3534,7 +3535,7 @@ importers:
     dependencies:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(patch_hash=be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112)(effect@4.1.6)
       '@lemma/core':
         specifier: workspace:*
         version: link:../../../packages/core
@@ -3833,7 +3834,7 @@ importers:
     dependencies:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(patch_hash=be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112)(effect@4.1.6)
       '@lemma/actions':
         specifier: workspace:*
         version: link:../../actions/contract
@@ -3867,7 +3868,7 @@ importers:
     dependencies:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(patch_hash=be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112)(effect@4.1.6)
       '@lemma/actions':
         specifier: workspace:*
         version: link:../../actions/contract
@@ -3935,7 +3936,7 @@ importers:
     dependencies:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(patch_hash=be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112)(effect@4.1.6)
       '@lemma/threads':
         specifier: workspace:*
         version: link:../../threads/contract
@@ -3991,7 +3992,7 @@ importers:
     dependencies:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(patch_hash=be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112)(effect@4.1.6)
       '@ff-labs/fff-node':
         specifier: 0.11.0
         version: 0.11.0
@@ -4028,7 +4029,7 @@ importers:
     dependencies:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(patch_hash=be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112)(effect@4.1.6)
       '@lemma/contracts':
         specifier: workspace:*
         version: link:../../../packages/contracts
@@ -4096,7 +4097,7 @@ importers:
     dependencies:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(patch_hash=be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112)(effect@4.1.6)
       '@lemma/actions':
         specifier: workspace:*
         version: link:../../actions/contract
@@ -4167,7 +4168,7 @@ importers:
     dependencies:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(patch_hash=be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112)(effect@4.1.6)
       '@lemma/agent':
         specifier: workspace:*
         version: link:../../agent/contract
@@ -4966,7 +4967,7 @@ importers:
     dependencies:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(patch_hash=be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112)(effect@4.1.6)
       '@lemma/router':
         specifier: workspace:*
         version: link:../router
@@ -5074,7 +5075,7 @@ importers:
     dependencies:
       '@effect/ui':
         specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(patch_hash=be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112)(effect@4.1.6)
       '@lemma/client':
         specifier: workspace:*
         version: link:../client
@@ -8294,7 +8295,7 @@ snapshots:
       - bufferutil
       - utf-8-validate
 
-  '@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(effect@4.1.6)':
+  '@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830(patch_hash=be122823951a469aa0f4c86cfc0e51105fe064e6ff67b264dd3bd60a5977a112)(effect@4.1.6)':
     dependencies:
       effect: 4.1.6
 

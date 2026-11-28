@@ -1,0 +1,210 @@
+diff --git a/dist/View.d.ts b/dist/View.d.ts
+index 7d839dc16afc243e1bc75be9312579f2af4dc40a..bed767bd2c7ce3dc461b1e61a986cbf919e0737a 100644
+--- a/dist/View.d.ts
++++ b/dist/View.d.ts
+@@ -18,7 +18,16 @@ import type * as Renderer from "./Renderer.ts";
+  * @category models
+  * @since 0.1.0
+  */
+-export type Node<Msg, R = never> = Element<Msg, R> | Text | Child<Msg, R> | Outlet;
++export type Node<Msg, R = never> = Element<Msg, R> | Text | Child<Msg, R> | Outlet | Fragment<Msg, R>;
++/**
++ * Several nodes placed as one, with no element of their own (patched in by Lemma): a view's root that draws a list,
++ * or nothing. An empty fragment holds an empty text so it keeps its place. `key` matches it among keyed siblings.
++ */
++export interface Fragment<Msg, R = never> {
++    readonly _tag: "Fragment";
++    readonly key?: string | undefined;
++    readonly children: ReadonlyArray<Node<Msg, R>>;
++}
+ /**
+  * Where a component places what its parent passed for one of its slots:
+  * `h.slots.body`.
+diff --git a/dist/View.js b/dist/View.js
+index b95369aba92e158f78123ee606e19a63c9e1c5ab..4c6124c5bf09b093794e54a2171c071911ffe677 100644
+--- a/dist/View.js
++++ b/dist/View.js
+@@ -1062,6 +1062,7 @@ export const textOf = node => {
+     case "Text":
+       return node.text;
+     case "Element":
++    case "Fragment":
+       return node.children.map(textOf).join("");
+     case "Child":
+       return slotNodes(node).map(textOf).join("");
+diff --git a/dist/internal/kernel.js b/dist/internal/kernel.js
+index 1bbaa3725590b77178020ca7f99c105ab1aa3336..cab10c040afedcca0020126ee195b565d2471654 100644
+--- a/dist/internal/kernel.js
++++ b/dist/internal/kernel.js
+@@ -786,6 +786,15 @@ export const create = (inst, view) => {
+       }
+     case "Outlet":
+       return createOutlet(inst, view);
++    case "Fragment":
++      {
++        // A fragment is its children's nodes with none of its own: an empty one holds an empty text, so it keeps a place.
++        const views = view.children.length > 0 ? view.children : noContent;
++        if (dev && views.length > 1) checkKeys(inst.path, views);
++        const kids = new Array(views.length);
++        for (let index = 0; index < views.length; index++) kids[index] = create(inst, views[index]);
++        return new Rec(view, undefined, kids, inst);
++      }
+   }
+ };
+ const createOutlet = (inst, view) => {
+@@ -830,6 +839,8 @@ export const pairs = (old, view) => {
+       return view._tag === "Child" && old.component === view.component && old.key === view.key;
+     case "Outlet":
+       return view._tag === "Outlet" && old.name === view.name;
++    case "Fragment":
++      return view._tag === "Fragment" && old.key === view.key;
+   }
+ };
+ const patch = (inst, old, view) => {
+@@ -864,6 +875,17 @@ const patch = (inst, old, view) => {
+         refresh(inst, placed);
+         return old;
+       }
++    case "Fragment":
++      {
++        const host = inst.tree.host;
++        const olds = old.kids;
++        const views = view.children.length > 0 ? view.children : noContent;
++        if (dev && views.length > 1) checkKeys(inst.path, views);
++        const after = host.nextOf(lastNodeOf(olds[olds.length - 1]));
++        old.v = view;
++        old.kids = patchList(inst, host.parentOf(nodeOf(olds[0])), olds, views, after);
++        return old;
++      }
+   }
+ };
+ const applyProps = (inst, props) => {
+@@ -922,11 +944,11 @@ const restore = (host, rec) => {
+   if (kids !== undefined) {
+     for (let index = 0; index < kids.length; index++) {
+       const kid = kids[index];
+-      if (kid.v._tag === "Element" && restore(host, kid)) found = true;
++      if ((kid.v._tag === "Element" || kid.v._tag === "Fragment") && restore(host, kid)) found = true;
+     }
+   }
+   const props = view.props;
+-  for (const name in props) {
++  if (view._tag === "Element") for (const name in props) {
+     if (host.controlled.has(name)) {
+       host.setProp(rec.node, name, props[name]);
+       found = true;
+@@ -1031,7 +1053,7 @@ const patchElement = (inst, rec, prev, view) => {
+   }
+ };
+ const owned = (inst, view, layers) => layers[0].owner.component["~owned"](inst, view);
+-const keyOf = view => view._tag === "Element" ? view.elementKey : view._tag === "Child" ? view.key === "" ? view.component : view.key : undefined;
++const keyOf = view => view._tag === "Element" ? view.elementKey : view._tag === "Child" ? view.key === "" ? view.component : view.key : view._tag === "Fragment" ? view.key : undefined;
+ const patchList = (inst, parent, olds, views, after, whole) => {
+   const host = inst.tree.host;
+   let start = 0;
+diff --git a/dist/internal/match.js b/dist/internal/match.js
+index 1fd8083d9df0fd393dc1fbe39dca73aed9efdcfb..bdd2863d3554b09de3152778fbeb2446cea57e8e 100644
+--- a/dist/internal/match.js
++++ b/dist/internal/match.js
+@@ -5,13 +5,13 @@ import { segment } from "./paths.js";
+  *
+  * @internal
+  */
+-const isKeyed = view => view._tag === "Child" || view._tag === "Outlet" || view._tag === "Element" && view.elementKey !== undefined;
++const isKeyed = view => view._tag === "Child" || view._tag === "Outlet" || (view._tag === "Element" || view._tag === "Fragment") && (view._tag === "Element" ? view.elementKey : view.key) !== undefined;
+ /**
+  * A keyed node's key among its siblings.
+  *
+  * @internal
+  */
+-const keyOf = view => view._tag === "Child" ? "c:" + segment(view) : view._tag === "Outlet" ? "o:" + view.name : "e:" + view.tag + "[" + view.elementKey + "]";
++const keyOf = view => view._tag === "Child" ? "c:" + segment(view) : view._tag === "Outlet" ? "o:" + view.name : view._tag === "Fragment" ? "f:" + view.key : "e:" + view.tag + "[" + view.elementKey + "]";
+ /**
+  * Whether `view`, once matched with `old`, patches it rather than replacing
+  * it: an element of the same tag, a child of the same component, an outlet
+@@ -29,6 +29,8 @@ export const same = (old, view) => {
+       return view._tag === "Text";
+     case "Outlet":
+       return view._tag === "Outlet" && old.name === view.name;
++    case "Fragment":
++      return view._tag === "Fragment";
+   }
+ };
+ /**
+diff --git a/dist/internal/paths.js b/dist/internal/paths.js
+index 33d1a029789f754c2b6b14902fd1951fbe001e55..2df9265266f6dc76ca46057a1fe6aa198268e406 100644
+--- a/dist/internal/paths.js
++++ b/dist/internal/paths.js
+@@ -109,14 +109,14 @@ export const checkContentPaths = (at, nodes) => {
+  * another fallback can reuse its child's path too.
+  */
+ const visit = (paths, node, replaced, where, last) => {
+-  if (node._tag === "Element") {
++  if (node._tag === "Element" || node._tag === "Fragment") {
+     const children = node.children;
+     const before = last?.children;
+     for (let index = 0; index < children.length; index++) {
+       const child = children[index];
+       const was = before?.[index];
+       // Text and an element with no children hold no child: most of a view, passed over without a call.
+-      if (child !== was && (child._tag === "Child" || child._tag === "Outlet" || child._tag === "Element" && child.children.length > 0)) {
++      if (child !== was && (child._tag === "Child" || child._tag === "Outlet" || (child._tag === "Element" || child._tag === "Fragment") && child.children.length > 0)) {
+         visit(paths, child, replaced, where, pairs(child, was) ? was : undefined);
+       }
+     }
+@@ -138,7 +138,7 @@ const visit = (paths, node, replaced, where, last) => {
+   }
+ };
+ /** Whether a patch would pair two elements: a row a list replaced isn't compared below. */
+-const pairs = (node, was) => was !== undefined && was._tag === "Element" && node._tag === "Element" && was.tag === node.tag && was.elementKey === node.elementKey;
++const pairs = (node, was) => was !== undefined && (was._tag === "Element" && node._tag === "Element" && was.tag === node.tag && was.elementKey === node.elementKey || was._tag === "Fragment" && node._tag === "Fragment" && was.key === node.key);
+ // A missing key is a runtime error, not a type error, so the message names the fix.
+ const keyHint = (name, node) => node.key === "" ? `. A child without a key must be the only ${name} where it is rendered: give each ${name} its own \`key\`` : `. Give each ${name} its own \`key\``;
+ const place = (paths, name) => {
+@@ -156,7 +156,7 @@ const visitPlaced = (paths, input) => {
+     return;
+   }
+   const node = input;
+-  if (node._tag === "Outlet") place(paths, node.name);else if (node._tag === "Element") {
++  if (node._tag === "Outlet") place(paths, node.name);else if (node._tag === "Element" || node._tag === "Fragment") {
+     for (const child of node.children) visitPlaced(paths, child);
+   } else if (node._tag === "Child" && node.slots !== undefined) {
+     for (const name in node.slots) visitPlaced(paths, node.slots[name]);
+diff --git a/dist/internal/prefetch.js b/dist/internal/prefetch.js
+index 01aad51f034b91a2866e5a8ad4a2edfbf5ade258..f882abb83c2f32ede44ff3b4a8bbd809329f29e1 100644
+--- a/dist/internal/prefetch.js
++++ b/dist/internal/prefetch.js
+@@ -132,6 +132,7 @@ const walkPage = (problems, runtime, inst, envCtx, page) => {
+         case "Outlet":
+           return;
+         case "Element":
++        case "Fragment":
+           for (const child of node.children) visitNode(child);
+           return;
+         case "Child":
+diff --git a/dist/internal/serialize.js b/dist/internal/serialize.js
+index 8ad8cc8a9df9b5c90f9963b6dbbd3a58fbb0c6cc..5fdc92fd4c11b4a9fc1b205a7ff8a94c2734e907 100644
+--- a/dist/internal/serialize.js
++++ b/dist/internal/serialize.js
+@@ -83,6 +83,9 @@ export const snapshot = (root, deferred, shippedQuery) => {
+         todo.push(view.tag, Close);
+         kidsOf(owner, at.kids, base);
+         break;
++      case "Fragment":
++        kidsOf(owner, at.kids, base);
++        break;
+       case "Outlet":
+         {
+           const path = at.inst.path + "/" + slotSegment(view.name);
+diff --git a/dist/internal/story.js b/dist/internal/story.js
+index f9d8ef16b91f1a736b4f6209b2dff8cb13309638..b74501a3433ada9a787b0006f3372e7e547bb6bd 100644
+--- a/dist/internal/story.js
++++ b/dist/internal/story.js
+@@ -290,6 +290,7 @@ const expandRoot = (view, name, given, filled, shared, root, status, slotStatus,
+           };
+         }
+       case "Element":
++      case "Fragment":
+         {
+           let changed = false;
+           const children = node.children.map(child => {

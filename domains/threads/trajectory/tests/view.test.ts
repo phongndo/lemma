@@ -104,7 +104,6 @@ describe("the trajectory view", () => {
     await vi.waitFor(() => expect(rows(element).length).toBe(6));
     const root = element.querySelector(".trj")!;
     expect([...root.children].map((child) => child.className)).toEqual(["dt-toolbar", "trj-overview", "trj-body", "dt-status"]);
-    expect(element.querySelector("[data-fragment]")).toBeNull();
     expect(element.querySelector("th.trj-c-tok.dt-num button.trj-sort-button")?.textContent).toBe("Tokens");
     // A group row opens each turn, then its records.
     const groups = [...element.querySelectorAll("tr.trj-group")];

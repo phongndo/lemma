@@ -221,8 +221,8 @@ function DefaultBody(
  */
 const hiddenWhileEmpty = ref<HTMLElement>((box) => {
   const check = () => {
-    // A view that draws nothing leaves an empty text or an empty fragment (`data-fragment`).
-    const empty = box.textContent === "" && box.querySelector(":not([data-fragment])") === null;
+    // A view that draws nothing leaves an empty text.
+    const empty = box.textContent === "" && box.firstElementChild === null;
     if (box.hidden !== empty) box.hidden = empty;
   };
   check();

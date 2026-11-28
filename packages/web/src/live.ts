@@ -1,5 +1,4 @@
-import { Component, Mount, Subscription } from "@effect/ui";
-import type { View } from "@effect/ui";
+import { Component, Mount, Subscription, View } from "@effect/ui";
 import { BrowserHost, Html } from "@effect/ui/html";
 import { UiSchema } from "@effect/ui";
 import { Effect, Fiber, Queue, Schema, Stream } from "effect";
@@ -228,17 +227,14 @@ export const anyProps = <P>(): Schema.declare<P> => Schema.declare((_: unknown):
 
 /**
  * What a view draws, as one node: a component draws exactly one, so several side by side (a menu's items, a button and
- * its popup), or none (a closed palette), go in an element that takes no box of its own (`display: contents`) and no
- * role, which CSS and assistive technology see through. It is marked `data-fragment`.
+ * its popup), or none (a closed palette), go in a fragment, which places its nodes in its parent's with none of its own
+ * (patched into Effect UI: `patches/@effect__ui@0.0.0.patch`). An empty one holds an empty text, which keeps its place.
  */
-const one = (h: any, drawn: unknown): unknown =>
+const one = (drawn: unknown): unknown =>
   Array.isArray(drawn)
-    ? h.span
-        .attrs({ "data-fragment": "", role: "none" })
-        .style({ display: "contents" })
-        .children(...drawn)
+    ? { _tag: "Fragment", children: View.children(drawn as never) }
     : drawn === null || drawn === undefined || drawn === false || drawn === ""
-      ? h.span.attrs({ "data-fragment": "", role: "none" }).style({ display: "contents" })
+      ? { _tag: "Fragment", children: [] }
       : drawn;
 
 /**
@@ -265,7 +261,7 @@ export const view = <P extends object = {}, const Sl extends string = never>(
     subscriptions: live.subscriptions,
     view: (h: any, model: LiveModel) => {
       if (onError !== undefined && !instances.has(model.live)) onErrorOf.set(model.live, onError);
-      return drawTracked(model.live, () => one(h, render(h, h.props as P, model)));
+      return drawTracked(model.live, () => one(render(h, h.props as P, model)));
     },
   } as never) as unknown as Component.Component<string, P, LiveModel, LiveMessage, never, never, Html.Elements, {}, Sl>;
 };

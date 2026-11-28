@@ -140,11 +140,20 @@ describe("portals", () => {
 });
 
 describe("several nodes", () => {
-  test("a view that draws a list draws each, in a box of no layout of its own", async () => {
-    const Pair = view("Pair", (h) => [h.b("one"), h.i("two")]);
-    const element = mount(Pair);
-    await until(() => expect(element.textContent).toBe("onetwo"));
-    expect(element.querySelector<HTMLElement>("[data-fragment]")?.style.display).toBe("contents");
+  test("a view that draws a list places each in its parent, with no box of its own, as the list grows, shrinks, and empties", async () => {
+    const count = state(2);
+    const Row = view("Row", (h) => Array.from({ length: get(count) }, (_, index) => h.b.key(String(index)).children(String(index))));
+    const Host = view("Host", (h) => h.div.class("row").children(h.i("first"), Row(h, {}), h.i("last")));
+    const element = mount(Host);
+    const shape = () => [...element.querySelector(".row")!.childNodes].map((node) => (node.nodeType === 3 ? `"${node.textContent}"` : node.textContent));
+    await until(() => expect(shape()).toEqual(["first", "0", "1", "last"]));
+    set(count, 3);
+    await until(() => expect(shape()).toEqual(["first", "0", "1", "2", "last"]));
+    set(count, 0);
+    // Nothing keeps its place with an empty text, so what comes back lands where the list was.
+    await until(() => expect(shape()).toEqual(["first", '""', "last"]));
+    set(count, 1);
+    await until(() => expect(shape()).toEqual(["first", "0", "last"]));
   });
 });
 

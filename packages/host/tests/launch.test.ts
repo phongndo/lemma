@@ -69,9 +69,9 @@ describe("Effect's bundle", () => {
     const { packages } = manifestOf(cache);
     // A package pinned to a tarball URL (a snapshot build) is locked by its URL: it is the one by its name.
     const pinned = (name: string, version: string) => (/^\d/.test(version) ? `${name}@${version}` : name);
-    const locked = new Set(
-      [...readFileSync(lockfile, "utf8").matchAll(/^ {2}'?((?:@effect\/[\w-]+)|effect)@(\d[^(':]*|https:[^(':]*)/gm)].map((m) => pinned(m[1]!, m[2]!)),
-    );
+    // Only its `packages` sections: `patchedDependencies` names a patched package by the version it patches.
+    const sections = [...readFileSync(lockfile, "utf8").matchAll(/^packages:\n([\s\S]*?)(?=^\S)/gm)].map((m) => m[1]!).join("");
+    const locked = new Set([...sections.matchAll(/^ {2}'?((?:@effect\/[\w-]+)|effect)@(\d[^(':]*|https:[^(':]*)/gm)].map((m) => pinned(m[1]!, m[2]!)));
     const urls = new Set([...locked].filter((entry) => !entry.includes("@", 1)));
     expect(
       new Set(Object.keys(packages).map((dir) => (urls.has(packageOf(dir).name) ? packageOf(dir).name : `${packageOf(dir).name}@${packageOf(dir).version}`))),

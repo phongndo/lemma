@@ -61,7 +61,17 @@ const effectPackages = (): string[] => {
       : [];
   const flat = join(dirname(effect), "@effect");
   const beside = attempt(() => readdirSync(flat), []).map((name) => join(flat, name));
-  return [...new Set([...stored, ...beside].flatMap((dir) => attempt(() => [realpathSync(dir)], [])))].sort();
+  const found = [...new Set([...stored, ...beside].flatMap((dir) => attempt(() => [realpathSync(dir)], [])))];
+  // The store keeps a copy nothing links any more (one a patch or an upgrade replaced), whose modules would land where
+  // the linked copy's do: of several with one name, the one pnpm hoists is kept.
+  const hoisted = (name: string) => attempt(() => realpathSync(join(store, "node_modules/@effect", name)), undefined);
+  return found
+    .filter((dir) => {
+      const name = basename(dir);
+      const linked = hoisted(name);
+      return linked === undefined || linked === dir || found.every((other) => other === dir || basename(other) !== name);
+    })
+    .sort();
 };
 
 interface Package {
