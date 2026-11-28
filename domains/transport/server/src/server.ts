@@ -106,16 +106,22 @@ const under = (path: string, prefix: string) => path === prefix || path.startsWi
 const COMPRESSION = { threshold: 1024, serverNoContextTakeover: true, zlibDeflateOptions: { level: 1 } } as const;
 
 /**
- * A `/rpc/http` exchange's replies of 1 KiB or more, compressed as the client accepts: brotli at quality 4, else gzip at
- * its fastest level, which Node's `fetch` (the CLI's) offers. Either makes a log a fifth or less of its bytes at about
- * 3 ms a megabyte, as the WebSocket's does. A stream's replies go compressed as they come, each flushed at once.
+ * A `/rpc/http` exchange's whole replies of 1 KiB or more, compressed as the client accepts: brotli at quality 4, else
+ * gzip at its fastest level, which Node's `fetch` (the CLI's) offers. Either makes a log a fifth or less of its bytes at
+ * about 3 ms a megabyte, as the WebSocket's does. A streamed reply goes as it is: an HTTP stream has no acknowledgements
+ * (the WebSocket's protocol has), so only the socket filling stops a stream whose client stopped reading, and compressed,
+ * a stream's elements are so small that the socket would take an unbounded number of them before it filled.
  */
-const compressReplies = HttpMiddleware.compression({
+const compression = HttpMiddleware.compression({
   algorithms: ["br", "gzip"],
   levels: { br: 4, gzip: 1 },
   minSize: COMPRESSION.threshold,
   compressible: (type) => type.startsWith(RpcSerialization.ndjson.contentType),
 });
+const compressReplies = <E, R>(app: Effect.Effect<HttpServerResponse.HttpServerResponse, E, R>) =>
+  compression(
+    Effect.map(app, (response) => (response.body._tag === "Stream" ? HttpServerResponse.setHeader(response, "content-encoding", "identity") : response)),
+  );
 
 /**
  * Binds the address and serves until the scope closes. `/rpc` (WebSocket,

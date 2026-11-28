@@ -686,7 +686,7 @@ describe("transport", () => {
     }
   });
 
-  test("compresses an HTTP exchange's replies of 1 KiB or more as the client accepts, a stream's as each comes; off, none", async () => {
+  test("compresses an HTTP exchange's whole replies of 1 KiB or more as the client accepts, and a stream's not, so the socket bounds it; off, none", async () => {
     /** One exchange of `requests`, its replies decoded from the encoding they came in. */
     const post = async (host: { readonly url: string; readonly token: string }, accept: string | undefined, requests: readonly object[]) => {
       const headers = { authorization: `Bearer ${host.token}`, ...(accept === undefined ? {} : { "accept-encoding": accept }) };
@@ -722,7 +722,8 @@ describe("transport", () => {
             const client = yield* host.connect("http");
             expect(yield* client["Channel.Call"]({ id: "sizes.text", payload: 50_000 })).toBe("lemma ".repeat(50_000));
 
-            // A stream that has sent one element and waits: the element has arrived, compressed, before it ends.
+            // A stream that has sent one element and waits: the element has arrived before it ends, uncompressed, so a client
+            // that stops reading fills the socket and stops the stream (channels.test.ts, "a synchronous endless stream").
             const opened = yield* Effect.promise(
               () =>
                 new Promise<{ readonly encoding: string | undefined; readonly first: string }>((resolve, reject) => {
@@ -749,7 +750,7 @@ describe("transport", () => {
                   );
                 }),
             );
-            expect(opened).toEqual({ encoding: compression ? "gzip" : undefined, first: "lemma ".repeat(400) });
+            expect(opened).toEqual({ encoding: undefined, first: "lemma ".repeat(400) });
           }),
         { compression },
         undefined,
