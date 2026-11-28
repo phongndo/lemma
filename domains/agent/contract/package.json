@@ -11,6 +11,7 @@
     "./kit": "./src/kit/index.ts"
   },
   "scripts": {
+    "bench": "node --conditions=lemma-source bench/request.ts",
     "check": "tsrs --noEmit",
     "test": "vitest run"
   },

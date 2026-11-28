@@ -3,5 +3,5 @@
   "compilerOptions": {
     "types": ["node"]
   },
-  "include": ["src", "tests", "vitest.config.ts", "../../../packages/web/assets.d.ts"]
+  "include": ["src", "tests", "bench", "vitest.config.ts", "../../../packages/web/assets.d.ts"]
 }
