@@ -196,6 +196,25 @@ out as no faster: a streamed step drew at the same pace through one, and a
 keyed read that spared every row's draw took the same time an event, since
 a view that draws the same again patches nothing.
 
+## Views loaded on demand
+
+What the first paint does not show (a settings page, a dialog) can load
+apart from the page's first script:
+
+```ts
+// In setup: the module loads when a settings page first draws one of its views.
+const views = lazyViews(() => import("./views.ts"));
+const Preview = views("Preview");
+```
+
+Nothing else may import that module statically, or the bundler keeps it in
+the first script; `import type` is fine. Until it loads, a slot draws its
+fallback (nothing). A load that fails is the plugin's fault, and the next
+draw loads again. The appearance page does this (`domains/look/appearance-page`).
+A library a view attaches to the DOM itself, such as drag and drop, loads
+the same way with `import()`: the sidebar's `sortable.ts` queues what is
+attached until it lands.
+
 ## Drawing into DOM of a plugin's own
 
 A view that builds DOM itself (code blocks, a chart) still draws parts into

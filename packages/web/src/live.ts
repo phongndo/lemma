@@ -274,6 +274,25 @@ export const view = <P extends object = {}, const Sl extends string = never>(
 };
 
 /**
+ * Components from a module loaded on the first draw of any of them, apart from the page's first script: with `load` a
+ * dynamic import of the module, `lazyViews(load)("Preview")` draws its `Preview`, and nothing (a slot's fallback) until
+ * it loads. Nothing else may import the module statically. Made in setup, a failed load is the plugin's fault; the next
+ * draw loads again.
+ */
+export const lazyViews = <M extends Record<string, unknown>>(load: () => Promise<M>) => {
+  const onError = currentOwner()?.onError;
+  let loading: Promise<M> | undefined;
+  const once = () =>
+    (loading ??= load().catch((error: unknown) => {
+      loading = undefined;
+      if (onError === undefined) console.error("lemma web: a module of views failed to load", error);
+      else onError(error);
+      throw error;
+    }));
+  return <K extends keyof M & string>(name: K): M[K] => Component.lazy(name, () => once().then((module) => module[name] as never)) as unknown as M[K];
+};
+
+/**
  * What a `view`'s handler sends to issue `command`, an action's (`Action.make(args)`): `.on("click", run(Withdraw.make({ id })))`.
  * The component above it that `provide`s the action performs it.
  */

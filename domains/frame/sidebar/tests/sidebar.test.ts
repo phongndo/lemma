@@ -144,6 +144,8 @@ describe("the sidebar", () => {
     const { element } = drawSidebar([thread("a", 2), thread("b", 1)]);
     await vi.waitFor(() => expect(element.querySelectorAll("ul.sorted > li").length).toBe(4));
     const row = element.querySelectorAll<HTMLElement>("ul.sorted > li")[3]!;
+    // Drag and drop loads apart from the page (`createSorter`): its rows take part once it has.
+    await import("../src/sortable-dnd.ts");
     const pointer = (type: string, y: number) => new PointerEvent(type, { bubbles: true, button: 0, clientX: 5, clientY: y, isPrimary: true, pointerId: 1 });
     row.querySelector(".thread-title")!.dispatchEvent(pointer("pointerdown", 5));
     document.dispatchEvent(pointer("pointermove", 30));

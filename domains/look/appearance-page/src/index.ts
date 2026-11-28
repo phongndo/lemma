@@ -20,11 +20,10 @@ import type { Accent, AppearanceSettings, Field, Scheme } from "@lemma/look";
 import { ActionIds, Actions } from "@lemma/actions";
 import type { PaletteItem, PalettePage } from "@lemma/actions";
 import { SectionIds, SettingsGroups, SettingsSections } from "@lemma/settings";
-import { Notify, Slots, WebPlugins, defineWebPlugin, effect, memo, signal, view } from "@lemma/web";
+import { Notify, Slots, WebPlugins, defineWebPlugin, effect, lazyViews, memo, signal, view } from "@lemma/web";
 import type { SlotComponent } from "@lemma/web";
 import { onLookChange } from "@lemma/web/paint";
 import styles from "./appearance-page.css?inline";
-import { AccentPicker, CornersSetting, FontSetting, PluginSwitch, Preview, SchemePicker, TextSizeSetting, ThemeCards, WidthSetting } from "./views.ts";
 import type { Choices, Deps } from "./views.ts";
 
 const isColor = (value: string) => CSS.supports("color", value);
@@ -53,6 +52,19 @@ export default defineWebPlugin({
   styles,
   requires: { slots: Slots, webPlugins: WebPlugins, notify: Notify },
   setup: ({ slots, webPlugins, notify }, plugin) => {
+    // The page's views load once settings first draw them, apart from the page's first script.
+    const views = lazyViews(() => import("./views.ts"));
+    const [AccentPicker, CornersSetting, FontSetting, PluginSwitch, Preview, SchemePicker, TextSizeSetting, ThemeCards, WidthSetting] = [
+      views("AccentPicker"),
+      views("CornersSetting"),
+      views("FontSetting"),
+      views("PluginSwitch"),
+      views("Preview"),
+      views("SchemePicker"),
+      views("TextSizeSetting"),
+      views("ThemeCards"),
+      views("WidthSetting"),
+    ] as const;
     const row = () => webPlugins.list().find((candidate) => candidate.id === APPEARANCE_PLUGIN);
     const saved = memo(() => decodeSettings(row()?.config?.values), { equals: same });
     // What was just set shows until the plugin list catches up with it.

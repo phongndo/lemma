@@ -10,7 +10,7 @@ import { defineRoute, isRoute } from "@lemma/router";
 import * as defaults from "@lemma/look-kit/defaults";
 import { copyText } from "@lemma/web/clipboard";
 import { currentTheme, currentToken, onLookChange, onThemeChange, paint, tokenColor, unpaint } from "@lemma/web/paint";
-import { action, defineSlot, defineWebPlugin, definePart, extendWebPlugin, live, local, perform, provide, ref, run, view } from "@lemma/web";
+import { action, defineSlot, defineWebPlugin, definePart, extendWebPlugin, lazyViews, live, local, perform, provide, ref, run, view } from "@lemma/web";
 import * as reactive from "@lemma/web/reactive";
 import type { Part } from "@lemma/web";
 import { bundled } from "../bundled.ts";
@@ -34,6 +34,8 @@ export const api = {
   local,
   /** A mount that hands a view its element, for a widget that works on the DOM itself. */
   ref,
+  /** Components from a module loaded on their first draw, apart from the page's first script ("Views loaded on demand" in docs/views.md). */
+  lazyViews,
   /** The page's atoms: `state`, `computed`, `effect`, `get`, `set`, … (`@lemma/web/reactive`). */
   reactive,
   /**

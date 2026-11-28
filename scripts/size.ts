@@ -35,8 +35,9 @@ const BUDGET: Readonly<Record<string, number>> = {
   // share (reactive.ts, over Effect's atoms) and views that follow it, keep an instance's own state, portal, and draw
   // into a plugin's own DOM (live.ts), and text fields that keep fast typing, which Effect UI would write back over.
   // Raised from 19,500 for actions (data.ts): what a view does, issued as an Effect UI Command, which every plugin
-  // declares and performs the same way and a test checks as data, so the runtime holds it.
-  "packages/web": 20_000,
+  // declares and performs the same way and a test checks as data, so the runtime holds it. And views loaded on demand
+  // (lazyViews), which keep what the first paint does not show out of the page's first script.
+  "packages/web": 20_500,
   "packages/client": 5_500,
 };
 
