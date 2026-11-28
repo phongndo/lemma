@@ -1,9 +1,11 @@
-import { Component, Mount, Subscription, View } from "@effect/ui";
+import { Command, Component, Mount, Subscription, View } from "@effect/ui";
 import { BrowserHost, Html } from "@effect/ui/html";
 import { UiSchema } from "@effect/ui";
 import { Effect, Fiber, Queue, Schema, Stream } from "effect";
 import { currentOwner, onCleanup, registry, root, runWithOwner, state, tracking } from "./reactive.ts";
 import type { Owner, Readable, State } from "./reactive.ts";
+import type { Read } from "./data.ts";
+import type { AsyncResult } from "effect/reactivity";
 
 /*
  * Views that follow the page's atoms. An Effect UI component draws again when
@@ -119,7 +121,11 @@ const release = (id: string) => {
   instance.dispose();
 };
 
-const LiveMessage = UiSchema.TaggedEnum({ ChangedLive: {} });
+const LiveMessage = UiSchema.TaggedEnum({
+  ChangedLive: {},
+  // A `view`'s handler issuing a Command (`run`): only `view` handles it.
+  Ran: { command: Schema.declare((_: unknown): _ is Command.Command<Component.Noop> => typeof _ === "object" && _ !== null) },
+});
 
 /** The Model a live component carries. */
 export interface LiveModel {
@@ -238,14 +244,33 @@ const one = (drawn: unknown): unknown =>
       : drawn;
 
 /**
+ * What a view reads through Effect UI's queries (`@lemma/web`'s `read`), by the name it reads each under: the read,
+ * and its args from the view's props, or `undefined` while it should read nothing.
+ */
+export type ViewQueries<P> = {
+  readonly [name: string]: { readonly query: Read<any, any>; readonly args: (input: { readonly props: P & any }) => unknown };
+};
+
+/** What each of a view's queries holds now: loading, a value, or a failure (`AsyncResult`). */
+export type QueryResults<Q> = string extends keyof Q
+  ? // A view given its props' type (`view<P>(…)`) infers no queries: name them as its third type argument to type them.
+    any
+  : { readonly [K in keyof Q]: Q[K] extends { readonly query: Read<any, infer A> } ? AsyncResult.AsyncResult<A, unknown> : never };
+
+/**
  * A component of no state of its own, which draws `render` with its props and redraws when what it read changes:
  * most of a plugin's views. `slots` names the content a caller may hand it (`children`, by default none); the view
- * places each with `h.slots.<name>`.
+ * places each with `h.slots.<name>`. `queries` names what it reads through Effect UI's queries (`read`): `h.queries.<name>`
+ * holds each, and a component above it serves them (`provide`).
  */
-export const view = <P extends object = {}, const Sl extends string = never>(
+export const view = <P extends object = {}, const Sl extends string = never, const Q extends ViewQueries<P> = ViewQueries<P>>(
   name: string,
-  render: (h: Html.H<LiveMessage> & { readonly slots: { readonly [K in Sl]: View.Input<never> } }, props: P, model: LiveModel) => View.Input<LiveMessage>,
-  options: { readonly slots?: readonly Sl[] } = {},
+  render: (
+    h: Html.H<LiveMessage> & { readonly slots: { readonly [K in Sl]: View.Input<never> }; readonly queries: QueryResults<Q> },
+    props: P,
+    model: LiveModel,
+  ) => View.Input<LiveMessage>,
+  options: { readonly slots?: readonly Sl[]; readonly queries?: Q } = {},
 ) => {
   // Made in a plugin's setup: what its instances make for themselves (`owned`) that throws is that plugin's fault.
   const onError = currentOwner()?.onError;
@@ -255,9 +280,13 @@ export const view = <P extends object = {}, const Sl extends string = never>(
     model: Schema.Struct(live.fields),
     message: LiveMessage,
     ...(options.slots === undefined ? {} : { slots: options.slots }),
+    ...(options.queries === undefined ? {} : { queries: options.queries }),
   } as never).make({
     init: live.init,
-    update: { ChangedLive: ($: { readonly model: LiveModel }) => ({ ...$.model }) },
+    update: {
+      ChangedLive: ($: { readonly model: LiveModel }) => ({ ...$.model }),
+      Ran: ($: { readonly run: (command: unknown) => unknown }, { command }: { readonly command: unknown }) => $.run(command),
+    },
     subscriptions: live.subscriptions,
     view: (h: any, model: LiveModel) => {
       if (onError !== undefined && !instances.has(model.live)) onErrorOf.set(model.live, onError);
@@ -265,6 +294,12 @@ export const view = <P extends object = {}, const Sl extends string = never>(
     },
   } as never) as unknown as Component.Component<string, P, LiveModel, LiveMessage, never, never, Html.Elements, {}, Sl>;
 };
+
+/**
+ * What a `view`'s handler sends to issue `command`, an action's (`Action.make(args)`): `.on("click", run(Withdraw.make({ id })))`.
+ * The component above it that `provide`s the action performs it.
+ */
+export const run = (command: Command.Command<Component.Noop>): LiveMessage => LiveMessage.Ran({ command });
 
 /**
  * A mount that hands its element to `attach` (a Solid `ref`): for a widget that works on the DOM itself (a text

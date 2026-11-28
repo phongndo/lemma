@@ -64,3 +64,4 @@ export * from "./parts.ts";
 export { pluginById } from "./owner.ts";
 export * from "./reactive.ts";
 export * from "./live.ts";
+export * from "./data.ts";

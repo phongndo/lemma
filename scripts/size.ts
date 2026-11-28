@@ -34,7 +34,10 @@ const BUDGET: Readonly<Record<string, number>> = {
   // holds itself, since Effect UI has none of it and every plugin draws with it. That is reactive state that plugins
   // share (reactive.ts, over Effect's atoms) and views that follow it, keep an instance's own state, portal, and draw
   // into a plugin's own DOM (live.ts), and text fields that keep fast typing, which Effect UI would write back over.
-  "packages/web": 19_500,
+  // Raised from 19,500 for reads and actions (data.ts): a plugin's state served to views as Effect UI's queries and
+  // Commands, which every plugin declares and serves the same way, so the runtime holds it. The view tracking it
+  // replaces in Phase 2 is to give the room back.
+  "packages/web": 21_000,
   "packages/client": 5_500,
 };
 

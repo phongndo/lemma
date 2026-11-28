@@ -10,7 +10,7 @@ import { defineRoute, isRoute } from "@lemma/router";
 import * as defaults from "@lemma/look-kit/defaults";
 import { copyText } from "@lemma/web/clipboard";
 import { currentTheme, currentToken, onLookChange, onThemeChange, paint, tokenColor, unpaint } from "@lemma/web/paint";
-import { defineSlot, defineWebPlugin, definePart, extendWebPlugin, live, local, ref, view } from "@lemma/web";
+import { action, defineSlot, defineWebPlugin, definePart, extendWebPlugin, live, local, perform, provide, read, ref, run, serve, view } from "@lemma/web";
 import * as reactive from "@lemma/web/reactive";
 import type { Part } from "@lemma/web";
 import { bundled } from "../bundled.ts";
@@ -36,6 +36,12 @@ export const api = {
   ref,
   /** The page's atoms: `state`, `computed`, `effect`, `get`, `set`, … (`@lemma/web/reactive`). */
   reactive,
+  /**
+   * Reads and actions through Effect UI (`@lemma/web`'s data module, "Reads and actions" in docs/views.md): `read` and
+   * `action` declare one, `serve` and `perform` implement it from what the plugin requires, `provide` gives them to a
+   * component and everything under it, a view reads one with its `queries` option and issues one with `run`.
+   */
+  data: { read, action, serve, perform, provide, run },
   /** A plugin made from another's definition, such as a bundled one's: a replacement that keeps the original's later updates. */
   extendWebPlugin,
   /**

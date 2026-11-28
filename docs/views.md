@@ -157,6 +157,53 @@ Content handed to another component uses function handlers. A Message
 constructor in it (`Message.Clicked()`) is sent to whichever component draws
 the content, which does not know it.
 
+## Reads and actions
+
+A plugin's state stays in the plugin that owns it. A view can also reach it
+through Effect UI's queries and Commands, which Story and Scene tests check
+as data:
+
+```ts
+import { action, perform, provide, read, run, serve, view } from "@lemma/web";
+
+// Declared once, by name and Schema: in the plugin, or in a contract.
+const Title = read("notes/Title", { args: { id: Schema.String }, success: Schema.String });
+const Remove = action("notes/Remove", { args: { id: Schema.String } });
+
+// Read with the `queries` option, keyed by its args; issued with `run`.
+const Row = view<{ id: string }>(
+  "NoteRow",
+  (h, props) =>
+    h.li(AsyncResult.isSuccess(h.queries.title) ? h.queries.title.value : "…", h.button.on("click", run(Remove.make({ id: props.id }))).children("Remove")),
+  { queries: { title: { query: Title, args: ({ props }) => ({ id: props.id }) } } },
+);
+
+// Served, in setup, from what the plugin requires, at the component it mounts.
+const List = provide(
+  view("Notes", (h) => h.ul(...notes.ids().map((id) => Row(h, { key: id, props: { id } })))),
+  serve(
+    Title,
+    ({ id }) =>
+      () =>
+        notes.title(id),
+  ),
+  perform(Remove, ({ id }) => notes.remove(id)),
+);
+```
+
+- `serve` follows an accessor. Each change of the value it returns for an
+  entry's args becomes that entry's value, and only the views reading that
+  key draw again. An entry nothing reads closes at once.
+- Everything under the component that `provide` wraps shares one source per
+  read and key, including slot items other plugins draw there.
+- `perform` runs a function, a promise, or an Effect. A failure is the fault
+  of the plugin whose setup called `perform`: the page reports it, and the
+  view that issued the action stays.
+- A view given its props' type (`view<P>(…)`) leaves `h.queries` untyped.
+  Name the queries' type as the third type argument to type it.
+- A Story or Scene test needs no provider: what a view issues is data the
+  test settles with `resolve` (`@lemma/web`'s `tests/data.test.ts`).
+
 ## Drawing into DOM of a plugin's own
 
 A view that builds DOM itself (code blocks, a chart) still draws parts into
