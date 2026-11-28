@@ -8,6 +8,7 @@
     ".": "./src/index.ts"
   },
   "scripts": {
+    "bench": "node --conditions=lemma-source bench/output.ts",
     "check": "tsrs --noEmit",
     "test": "vitest run"
   },
