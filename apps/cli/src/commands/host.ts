@@ -7,6 +7,7 @@ import { following, ofChannel, received, reconnecting, refined, starting } from 
 import { CliError, defineBuiltin, ExitCode, usage } from "../command.ts";
 import type { Builtin, Io } from "../command.ts";
 import { checkPlugin } from "../check.ts";
+import { addPlugin, newPlugin } from "../install.ts";
 import {
   formatCapabilities,
   formatChannels,
@@ -213,6 +214,39 @@ const check = defineBuiltin({
     "The host runs in a home of its own, which is removed afterwards: the plugin's state or fault, what it provides, requires, handles, and adds, and the host's warnings. The check an author outside this repository runs first.",
   args: [{ name: "path", description: "The plugin's file or folder (default: here)" }],
   run: ({ args, io, rerun }) => checkPlugin(args.path, io, rerun),
+});
+
+const add = defineBuiltin({
+  path: ["plugins", "add"],
+  group: PLUGINS,
+  summary: "Install a plugin from npm, git, or a folder: checked by a host of its own first, then asked",
+  description:
+    "Fetches it (npm pack, a shallow git clone, or a copy), installs what it needs that the host does not supply with no install scripts, and checks it as plugins check does. Once you say yes, it goes into the plugins folder, named for its plugin, where the running host loads it. It runs with the host's access to your files and accounts.",
+  args: [
+    {
+      name: "source",
+      description: "An npm package (name, name@1.2, @scope/name), a git address (github:owner/repo, https://….git, #ref), or ./folder",
+      required: true,
+    },
+  ],
+  flags: {
+    yes: { type: "boolean", description: "Install it without asking, once it passes the check" },
+    force: { type: "boolean", description: "Replace a plugin of that id already there" },
+  },
+  examples: ["lemma plugins add lemma-plugin-notes", "lemma plugins add github:someone/lemma-ticker#v1", "lemma plugins add ./my-plugin --yes"],
+  run: ({ args, flags, io, rerun }) => addPlugin(args.source, { yes: flags.yes === true, force: flags.force === true }, io, rerun),
+});
+
+const create = defineBuiltin({
+  path: ["plugins", "new"],
+  group: PLUGINS,
+  summary: "Write a new folder plugin with both halves where the host loads it, ready to edit",
+  description:
+    "A host half that gives the model a tool, a web half that adds a palette action, and a README, in the plugins folder (or --dir). The running host loads it as it is written.",
+  args: [{ name: "id", description: "Its id: lowercase letters, digits, and dashes", required: true }],
+  flags: { dir: { type: "string", placeholder: "folder", description: "Write it in this folder instead of the plugins folder" } },
+  examples: ["lemma plugins new hello", "lemma plugins new hello --dir ."],
+  run: ({ args, flags, io }) => newPlugin(args.id, { dir: flags.dir }, io),
 });
 
 const reload = defineBuiltin({
@@ -518,6 +552,8 @@ export const hostCommands: readonly Builtin[] = [
   restart,
   config,
   check,
+  add,
+  create,
   reload,
   kernel,
   inspectors,
