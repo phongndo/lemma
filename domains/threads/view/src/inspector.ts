@@ -4,7 +4,7 @@ import { loadJson, save } from "@lemma/web/storage";
 import { withKeys } from "@lemma/web/keys";
 import { ThreadHolds, Views } from "@lemma/threads";
 import { ThreadRoute } from "@lemma/sessions";
-import { Contained, effect, get, latest, local, memo, on, onUnmount, peek, ref, set, signal, untrack, view } from "@lemma/web";
+import { Contained, currentOwner, effect, get, latest, local, memo, on, onUnmount, peek, ref, set, signal, untrack, view } from "@lemma/web";
 import type { Content, LiveH, RouterService, SlotsService } from "@lemma/web";
 import type { PaneService, ThreadView, ThreadsService } from "@lemma/threads";
 import { MaximizeIcon, MinimizeIcon, PlusIcon, Popover, PopoverPart, SidebarIcon, XIcon } from "@lemma/look";
@@ -278,6 +278,8 @@ export function createInspector(deps: {
    */
   let dnd: typeof import("./tabs-dnd.ts") | undefined;
   const dndLoaded = import("./tabs-dnd.ts").then((module) => (dnd = module));
+  // A load that fails leaves the tabs where they are, without dragging: the plugin's fault, so it is reported.
+  dndLoaded.catch(currentOwner()?.onError ?? ((error: unknown) => console.error("lemma web: the inspector's tab dragging failed to load", error)));
   /** The strip's drag, while the pane is drawn, made for its first tab. */
   let manager: DragDropManager | undefined;
   const managerNow = (loaded: typeof import("./tabs-dnd.ts")) =>
@@ -388,7 +390,7 @@ export function createInspector(deps: {
             sortables.set(id, sortable);
           };
           if (dnd !== undefined) attach(dnd);
-          else void dndLoaded.then(attach);
+          else dndLoaded.then(attach, () => undefined);
           return () => {
             gone = true;
             if (sortable === undefined) return;

@@ -3,7 +3,7 @@ import { UiSchema } from "@effect/ui";
 import { BrowserHost, Html } from "@effect/ui/html";
 import { Effect, Fiber, Layer, Schema } from "effect";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { fieldText, live, local, onUnmount, owned, Portal, ref, textValue, view } from "../src/live.ts";
+import { fieldText, lazyViews, live, local, onUnmount, owned, Portal, ref, textValue, view } from "../src/live.ts";
 import { effect, get, root, set, signal, state } from "../src/reactive.ts";
 
 /** Waits until `check` passes: a change is drawn once it has been taken in, not at once. */
@@ -251,5 +251,34 @@ describe("text fields, restored", () => {
     type("abcd");
     set(text, "abc");
     await until(() => expect(input.value).toBe("abc"));
+  });
+});
+
+describe("views loaded on demand", () => {
+  test("draw nothing until their module loads, then its view; a failed load is the plugin's fault, and the next draw loads again", async () => {
+    const faults: unknown[] = [];
+    let loads = 0;
+    let fail = true;
+    const Late = view("Late", (h) => h.b.class("late").children("loaded"));
+    const views = root(
+      () =>
+        lazyViews(async () => {
+          loads++;
+          if (fail) throw new Error("chunk failed");
+          return { Late };
+        }),
+      (error) => faults.push(error),
+    );
+    const LateView = views("Late");
+    // Each draw of a new key mounts a new instance: the first one's load failed, the second's loads again.
+    const key = state("first");
+    const Host = view("LazyHost", (h) => h.div.class("host").children("before ", LateView(h, { key: get(key) })));
+    const element = mount(Host);
+    await until(() => expect(faults.map(String)).toEqual(["Error: chunk failed"]));
+    expect(element.querySelector(".late")).toBeNull();
+    fail = false;
+    set(key, "second");
+    await until(() => expect(element.querySelector(".late")?.textContent).toBe("loaded"));
+    expect(loads).toBe(2);
   });
 });

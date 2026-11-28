@@ -1,3 +1,5 @@
+import { currentOwner } from "@lemma/web";
+
 /** What the list hears of a drag, read afresh at each event: the handlers of the list's latest draw. */
 export interface SortHandlers {
   /** The list's area, which a dragged thread stays inside. */
@@ -30,11 +32,13 @@ export const createSorter = (handlers: () => SortHandlers): Sorter => {
   let sorter: Sorter | undefined;
   let destroyed = false;
   const waiting: { attach: (sorter: Sorter) => () => void; detach?: () => void; gone: boolean }[] = [];
-  void import("./sortable-dnd.ts").then(({ createDndSorter }) => {
+  // A load that fails leaves the list as it is, without drag and drop: the plugin's fault, so it is reported.
+  const onError = currentOwner()?.onError ?? ((error: unknown) => console.error("lemma web: the sidebar's drag and drop failed to load", error));
+  import("./sortable-dnd.ts").then(({ createDndSorter }) => {
     if (destroyed) return;
     sorter = createDndSorter(handlers);
     for (const entry of waiting.splice(0)) if (!entry.gone) entry.detach = entry.attach(sorter);
-  });
+  }, onError);
   const later =
     <A extends unknown[]>(attach: (sorter: Sorter, ...args: A) => (element: HTMLElement) => () => void) =>
     (...args: A) =>
