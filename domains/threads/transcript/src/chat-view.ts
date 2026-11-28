@@ -9,6 +9,9 @@ import { FindBar } from "./find-bar.ts";
 import { JUMP_MARGIN, jumpOver, locate as locatePrompts, pendingMark } from "./prompt-rail.ts";
 import { PromptRail } from "./rail.ts";
 
+/** How long a disclosure's place is held for a resize that may not come (a toggle that changes no size). */
+const ANCHOR_MS = 1_000;
+
 /** The chat's scroll position, kept with each history entry. */
 const SCROLL_STATE = "chat.scroll";
 /** How often, at most, the prompt rail measures where the prompts are while the layout changes (ms): each frame while a turn streams. */
@@ -215,14 +218,15 @@ function createChatView(props: ChatViewProps) {
   /** A disclosure the reader just opened or closed: it stays where it was on screen rather than the view jumping to the bottom. */
   let anchor: { readonly element: Element; readonly top: number } | undefined;
   /** Drops the anchor once the toggle has drawn and had its resize heard, or changed no size, which leaves nothing to hold. */
-  let anchorEnds = 0;
+  let anchorEnds: (() => void) | undefined;
   const noteToggle = (event: MouseEvent) => {
     const button = (event.target as Element | null)?.closest?.("button[aria-expanded]");
     if (button === null || button === undefined) return;
     anchor = { element: button, top: button.getBoundingClientRect().top };
-    // A view draws in a task after the click, so the anchor waits a frame more than the toggle's draw takes.
-    cancelAnimationFrame(anchorEnds);
-    anchorEnds = requestAnimationFrame(() => (anchorEnds = requestAnimationFrame(() => (anchorEnds = requestAnimationFrame(() => (anchor = undefined))))));
+    // The toggle draws a task or more after the click, later on a busy page: the first resize after it takes the anchor,
+    // and one that changes no size lets it go after a while, longer than any draw takes.
+    anchorEnds?.();
+    anchorEnds = chat.after(ANCHOR_MS, () => (anchor = undefined));
   };
 
   /** The prompt the address names (`#prompt-<event id>`, a prompt's link), which the view goes to once it shows it. */
@@ -330,7 +334,7 @@ function createChatView(props: ChatViewProps) {
         scrollerElement.removeEventListener("scroll", onScroll);
         cancelAnimationFrame(saving);
         cancelAnimationFrame(settling);
-        cancelAnimationFrame(anchorEnds);
+        anchorEnds?.();
         endRail();
         dispose();
       };
