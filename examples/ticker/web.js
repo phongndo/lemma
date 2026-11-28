@@ -18,7 +18,7 @@ export default ({ defineWebPlugin, defineRoute, view, local, ref, reactive: { ge
   return defineWebPlugin({
     id: "ticker",
     api: 6,
-    uses: ["lemma/actions@2"],
+    uses: ["lemma/actions@3"],
     routes: [TickerRoute],
     styles,
     requires: { slots: Slots, client: Client, router: Router },

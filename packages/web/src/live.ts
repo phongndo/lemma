@@ -379,28 +379,45 @@ export const afterDraw = (run: () => void): void => {
  * What a text field shows: `.prop(textValue, fieldText(text))` instead of `.prop("value", text)`. Effect UI holds a `value`
  * it is given against the field, writing it back after each event, and a view that follows an atom draws its new text
  * a few tasks after the keystroke: fast typing would be written over with what was drawn before. This leaves the field
- * to the person. A text the field itself reported in the last moments (what was typed, drawn back late, however many
- * times) is never written back; any other (a clear after sending, a value picked elsewhere) is. `fieldText` wraps the text
- * anew on every draw, so the field hears each one, as Effect UI sets a property only when it changes.
+ * to the person. A draw of what the field itself reported (a keystroke drawn back late, in the order typed) is not
+ * written back; any other text (a clear after sending, a value picked elsewhere) is, and a draw that matched an older
+ * keystroke and is followed by nothing heals the field to it. `fieldText` wraps the text anew on every draw, so the field
+ * hears each one, as Effect UI sets a property only when it changes.
  */
 export const textValue = "lemmaTextValue";
 
 /** The text a field shows, as `textValue` takes it: one object per draw. */
 export const fieldText = (text: string | undefined | null): { readonly text: string } => ({ text: text ?? "" });
 
-/** How long a text a field reported counts as the person's own, coming back: longer than any draw takes. */
-const ECHO_MS = 2_000;
+/** How long a field waits, after a draw that matched an older keystroke, for the draws that follow it, before it heals. */
+const HEAL_MS = 250;
 
-/** What each field reported as typed, and when, since its text was last set from outside; oldest first. */
-const typed = new WeakMap<HTMLInputElement | HTMLTextAreaElement, { readonly text: string; readonly at: number }[]>();
+interface Typed {
+  /** What it reported as typed, oldest first, not yet drawn back. */
+  readonly echoes: string[];
+  /** The last text drawn back that was one of them: drawn again, it is still that keystroke. */
+  last: string | undefined;
+  /** The text the last draw gave it, and a count of draws and of keystrokes, which a heal checks have not moved. */
+  wanted: string;
+  draws: number;
+  inputs: number;
+}
+
+const typed = new WeakMap<HTMLInputElement | HTMLTextAreaElement, Typed>();
 
 const heard = (event: Event) => {
   const element = event.currentTarget as HTMLInputElement | HTMLTextAreaElement;
-  const echoes = typed.get(element);
-  if (echoes === undefined) return;
-  const at = Date.now();
-  echoes.push({ text: element.value, at });
-  while (echoes.length > 0 && (echoes.length > 64 || at - echoes[0]!.at > ECHO_MS)) echoes.shift();
+  const state = typed.get(element);
+  if (state === undefined) return;
+  state.inputs++;
+  state.echoes.push(element.value);
+  if (state.echoes.length > 64) state.echoes.splice(0, state.echoes.length - 64);
+};
+
+const write = (element: HTMLInputElement | HTMLTextAreaElement, state: Typed, text: string) => {
+  state.echoes.length = 0;
+  state.last = undefined;
+  if (element.value !== text) element.value = text;
 };
 
 if (typeof HTMLInputElement !== "undefined") {
@@ -410,15 +427,33 @@ if (typeof HTMLInputElement !== "undefined") {
       set(this: HTMLInputElement | HTMLTextAreaElement, next: unknown) {
         const text =
           typeof next === "object" && next !== null ? (next as { readonly text: string }).text : next === undefined || next === null ? "" : String(next);
-        let echoes = typed.get(this);
-        if (echoes === undefined) {
-          typed.set(this, (echoes = []));
+        let state = typed.get(this);
+        if (state === undefined) {
+          typed.set(this, (state = { echoes: [], last: undefined, wanted: text, draws: 0, inputs: 0 }));
           this.addEventListener("input", heard);
         }
-        const now = Date.now();
-        if (echoes.some((echo) => echo.text === text && now - echo.at <= ECHO_MS)) return;
-        echoes.length = 0;
-        if (this.value !== text) this.value = text;
+        state.wanted = text;
+        const draw = ++state.draws;
+        // The keystroke drawn last, drawn again (a draw for something else): still the person's.
+        if (text === state.last && state.echoes.length > 0) return;
+        // A keystroke drawn back, in the order typed: the field has it, or newer.
+        const at = state.echoes.indexOf(text);
+        if (at < 0) {
+          write(this, state, text);
+          return;
+        }
+        state.echoes.splice(0, at + 1);
+        state.last = text;
+        if (state.echoes.length === 0 || this.value === text) return;
+        // Newer keystrokes wait to be drawn. Should no draw or keystroke follow, this text was the page's own (a
+        // restore that happens to match what was typed before): the field takes it, so it and the page agree.
+        const inputs = state.inputs;
+        const heal = (element: HTMLInputElement | HTMLTextAreaElement) => {
+          const now = typed.get(element);
+          if (now === undefined || now.draws !== draw || now.inputs !== inputs || element.value === now.wanted) return;
+          write(element, now, now.wanted);
+        };
+        setTimeout(heal, HEAL_MS, this);
       },
       get(this: HTMLInputElement | HTMLTextAreaElement) {
         return this.value;

@@ -397,7 +397,7 @@
 }
 
 /* Where the sidebar's head has it, so it stays put as the sidebar closes: that head's inset, not the header's. */
-.thread-chat > .main-head:has(> .sidebar-toggle:first-child) {
+.thread-chat > .main-head:has(> .sidebar-toggle:nth-child(1 of :not([data-fragment]:empty))) {
   padding-left: max(8px, var(--titlebar-inset, 0px));
 }
 

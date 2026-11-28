@@ -3,7 +3,7 @@ export default ({ defineWebPlugin, view, reactive: { memo }, contracts: { Slots,
   defineWebPlugin({
     id: "glossary",
     api: 6,
-    uses: ["lemma/threads@2"],
+    uses: ["lemma/threads@3"],
     styles: `
       .glossary-view { flex: 1; min-height: 0; overflow: auto; padding: 32px 24px; }
       .glossary-view dl { max-width: var(--content); margin: 0 auto; }

@@ -224,3 +224,23 @@ describe("text fields", () => {
     await until(() => expect(input.value).toBe(""));
   });
 });
+
+describe("text fields, restored", () => {
+  test("a restore that matches an older keystroke still lands", async () => {
+    const text = state("abc");
+    const Field = view("Restored", (h) => h.input.prop(textValue, fieldText(get(text))).on("input", ({ value }) => (set(text, value), undefined)));
+    const element = mount(Field);
+    await until(() => expect(element.querySelector("input")?.value).toBe("abc"));
+    const input = element.querySelector("input")!;
+    const type = (value: string) => {
+      input.value = value;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    // Deleted, typed again, typed on, then put back by the page before any of it was drawn.
+    type("ab");
+    type("abc");
+    type("abcd");
+    set(text, "abc");
+    await until(() => expect(input.value).toBe("abc"));
+  });
+});

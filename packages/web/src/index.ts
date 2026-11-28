@@ -18,6 +18,12 @@
  *   own; the `appearance` plugin sets them (through `@lemma/web/paint`), and
  *   stylesheets and renderers (diagrams) read them. A `data-theme` on another
  *   element gives it that scheme's own tokens, for a preview (see "the look").
+ * - `data-fragment` on a `display: contents` span marks a view's several nodes
+ *   drawn together (`view`): a child selector (`>`, `:last-child`) in a
+ *   stylesheet looks through it (`.row > [data-fragment] > .chip`) where a
+ *   plugin's markup may sit inside one. `data-portal` marks a `Portal`'s
+ *   container at the end of `<body>`, which holds a menu or a dialog drawn
+ *   outside its caller's markup.
  * - `aria-expanded` on a button marks a disclosure: the chat keeps it in place
  *   when it opens instead of following new output.
  * - `data-motion` on an element keeps its animation when the person asks for

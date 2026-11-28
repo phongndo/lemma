@@ -17,7 +17,7 @@ export default ({ defineWebPlugin, view, reactive: { memo }, contracts: { Slots,
   return defineWebPlugin({
     id: "todo",
     api: 6,
-    uses: ["lemma/threads@2"],
+    uses: ["lemma/threads@3"],
     styles,
     requires: { slots: Slots, threads: Threads },
     setup: ({ slots, threads }) => {

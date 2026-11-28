@@ -51,7 +51,9 @@ Greeting(h, { props: { name: "Ada" } });
 atom it read changes, or when its props do. Most of a plugin's components are
 one. A component draws one node: a `view` that returns several draws them in a
 `<span data-fragment>` styled `display: contents`, which layout and assistive
-technology see through.
+technology see through. A stylesheet's child selectors (`>`, `:last-child`)
+do not: a rule for markup that may sit in one also names it
+(`.row > [data-fragment] > .chip`).
 
 JSX maps onto the builder as follows:
 

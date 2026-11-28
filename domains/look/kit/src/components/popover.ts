@@ -301,7 +301,7 @@ export const makePopover = (plugin: KitHandle) =>
       .on("click", () => (self.toggle(), undefined))
       .onMount(ref<HTMLButtonElement>(self.trigger))
       .children(
-        props.trigger,
+        // The menu's placeholder (a hidden span) first: the trigger's own last child stays its own (`.select-chip > .icon:last-child`).
         isOpen
           ? Portal(h, (h) =>
               h.div
@@ -310,5 +310,6 @@ export const makePopover = (plugin: KitHandle) =>
                 .children(props.children(h, () => self.close())),
             )
           : null,
+        props.trigger,
       );
   });
