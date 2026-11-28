@@ -137,6 +137,24 @@ how it tells a change from noise.
 time, as a session grows ([`@lemma/sim`](../packages/sim/README.md#the-harness-benchmark)).
 Its counts are the same on every machine, and they are hard budgets.
 
+`pnpm perf:check` runs these beside them. Each prints its numbers and writes
+its report, as the others do. They have no budgets yet: they measure the
+baselines that work on each target starts from.
+
+| Script                 | What it measures                                                                             |
+| ---------------------- | -------------------------------------------------------------------------------------------- |
+| `pnpm threads:bench`   | The web's thread log append (`appendLog`) at 10, 1,000, and 10,000 events                    |
+| `pnpm agent:bench`     | One step's request (`prepareRequest`) from a branch of 10, 1,000, and 10,000 events          |
+| `pnpm transport:bench` | `Host.Info` on a WebSocket, idle and beside a stream whose reader stopped                    |
+| `pnpm tools:bench`     | The host's peak RSS while `bash` prints 200 MB, with no listener, a fast one, and a slow one |
+| `pnpm host:bench`      | A real host's RSS and heap before and after 100 edits to a plugin file                       |
+| `pnpm web:size`        | The built web app's entry chunk and first load, raw, gzip, and brotli                        |
+
+`pnpm perf:web` runs in the `browser` shell, apart from `perf:check`. It times
+the built web app in Chromium on a thread of 1,000 messages: switching to it,
+a keystroke in the composer, and a streamed answer. Its doc comment
+(`apps/web/scripts/perf.ts`) says what each time spans.
+
 ## Repository checks
 
 `pnpm check` also runs the repository's own checks.
