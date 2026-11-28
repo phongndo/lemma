@@ -77,12 +77,14 @@ Two commands start or fetch a folder plugin:
   gives the model a tool, a web half that adds a palette action, and a
   README. `--dir` writes it elsewhere.
 - `lemma plugins add <source>` installs one from npm (`notes`, `@acme/notes@1`),
-  from git (`github:someone/notes#v1`, `https://example.com/notes.git`), or from a folder.
-  It installs what the plugin needs that the host does not supply, with no
-  install scripts. A host of its own then checks it, as `lemma plugins check`
-  does. Once you say yes (`--yes` in a script), it goes into
-  `~/.lemma/plugins/`, named for its plugin, with `.lemma-source.json` saying
-  where it came from. It runs with the host's access to your files and
+  from git (`github:someone/notes#v1`, `https://example.com/notes.git`), or
+  from a folder. It fetches it with nothing of it run, npm's scripts
+  included, and says what its manifest says it is. Once you say yes (`--yes`
+  in a script), it installs what the plugin needs that the host does not
+  supply, with no install scripts, and a host of its own checks it, as
+  `lemma plugins check` does. Then it goes into `~/.lemma/plugins/`, named for
+  its plugin (a web half alone, for its package), with `.lemma-source.json`
+  saying where it came from. It runs with the host's access to your files and
   accounts, as any plugin you add does.
 
 ## The five shapes

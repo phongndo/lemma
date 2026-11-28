@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -65,6 +65,55 @@ describe("lemma plugins new and add", () => {
     const fromNpm = await invoke(["plugins", "add", `file:${folder}`, "--yes", "--force", "--json"], home);
     expect(fromNpm.code).toBe(0);
     expect(JSON.parse(fromNpm.out)).toMatchObject({ id: "hello", installed: true, resolved: "0.1.0" });
+
+    // Nothing of it runs before the yes: its host half would leave a mark as it loads.
+    const marked = join(root, "marked");
+    const mark = join(root, "LOADED");
+    await mkdir(marked);
+    await writeFile(join(marked, "package.json"), JSON.stringify({ name: "marked", version: "1.0.0", type: "module", lemma: { host: "./host.js" } }));
+    await writeFile(
+      join(marked, "host.js"),
+      `import { writeFileSync } from "node:fs";\nimport { definePlugin } from "@lemma/core/plain";\nwriteFileSync(${JSON.stringify(mark)}, "");\nexport default definePlugin({ id: "marked", uses: [], setup: () => {} });\n`,
+    );
+    expect(answer(await invoke(["plugins", "add", marked, "--json"], join(root, "home-4")))).toMatchObject({ error: { code: "NotConfirmed" } });
+    expect(existsSync(mark)).toBe(false);
+
+    // Packed with no scripts, and only what the host does not supply installed: here a package of its own, not Effect.
+    const tiny = join(root, "tiny");
+    await mkdir(tiny);
+    await writeFile(join(tiny, "package.json"), JSON.stringify({ name: "tiny", version: "1.0.0", main: "index.js" }));
+    await writeFile(join(tiny, "index.js"), "module.exports = 1;\n");
+    const needs = join(root, "needs");
+    await mkdir(needs);
+    const manifest = {
+      name: "needs",
+      version: "1.0.0",
+      type: "module",
+      scripts: { prepare: `node -e "require('fs').writeFileSync('PREPARED', '')"` },
+      dependencies: { effect: "4.1.6", "@lemma/core": "workspace:*", tiny: `file:${tiny}` },
+      lemma: { host: "./host.js" },
+    };
+    await writeFile(join(needs, "package.json"), JSON.stringify(manifest));
+    await writeFile(
+      join(needs, "host.js"),
+      `import { definePlugin } from "@lemma/core/plain";\nexport default definePlugin({ id: "needs", uses: [], setup: () => {} });\n`,
+    );
+    const withDeps = await invoke(["plugins", "add", `file:${needs}`, "--yes", "--json"], home);
+    expect(withDeps.code, withDeps.err).toBe(0);
+    const installed = join(home, "plugins", "needs");
+    expect(existsSync(join(needs, "PREPARED"))).toBe(false);
+    expect(existsSync(join(installed, "node_modules", "tiny", "index.js"))).toBe(true);
+    expect(existsSync(join(installed, "node_modules", "effect"))).toBe(false);
+    expect(JSON.parse(readFileSync(join(installed, "package.json"), "utf8"))).toMatchObject({ dependencies: manifest.dependencies });
+
+    // A web half alone is named for its package.
+    const webOnly = join(root, "web-only");
+    await mkdir(webOnly);
+    await writeFile(join(webOnly, "package.json"), JSON.stringify({ name: "@acme/shade", version: "1.0.0", lemma: { web: "./web.js" } }));
+    await writeFile(join(webOnly, "web.js"), `export default ({ defineWebPlugin }) => defineWebPlugin({ id: "shade", api: 6, setup: () => {} });\n`);
+    const shade = await invoke(["plugins", "add", webOnly, "--yes", "--json"], home);
+    expect(shade.code, shade.err).toBe(0);
+    expect(existsSync(join(home, "plugins", "shade", "web.js"))).toBe(true);
 
     // A package that is no plugin is not installed.
     await sh(

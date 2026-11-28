@@ -21,6 +21,8 @@ import { homeOf } from "./connect.ts";
  */
 
 const run = promisify(execFile);
+/** A plugin id: what names its folder, its row in `config.jsonc`, and its channels (`<id>.<name>`). */
+const ID = /^[a-z][a-z0-9-]*$/;
 const fail = (code: string, message: string) => new CliError({ code, message, exit: ExitCode.failed });
 
 /** Where a plugin comes from. */
@@ -93,8 +95,8 @@ const fetchInto = (source: Source, stage: string) =>
         return { folder, resolved: stdout.trim() };
       }
       case "npm": {
-        // Packed, not installed: its own install scripts never run.
-        const { stdout } = yield* command("NpmFailed", "npm", ["pack", source.spec, "--json", "--pack-destination", stage], stage);
+        // Packed, not installed, and with no scripts: neither its own (prepack, prepare) nor its dependencies' run.
+        const { stdout } = yield* command("NpmFailed", "npm", ["pack", source.spec, "--json", "--ignore-scripts", "--pack-destination", stage], stage);
         const [packed] = JSON.parse(stdout) as readonly { readonly filename: string; readonly version: string }[];
         if (packed === undefined) return yield* fail("NpmFailed", `npm pack ${source.spec} packed nothing`);
         yield* command("NpmFailed", "tar", ["-xzf", join(stage, packed.filename), "-C", stage], stage);
@@ -104,12 +106,26 @@ const fetchInto = (source: Source, stage: string) =>
     }
   });
 
-/** The install of what the plugin needs that the host does not supply, with no install scripts and no dev tools. */
-const installDependencies = (folder: string, manifest: Manifest) => {
-  const own = Object.keys(manifest.dependencies ?? {}).filter((name) => !supplied(name));
-  if (own.length === 0) return Effect.succeed([] as readonly string[]);
-  return command("NpmFailed", "npm", ["install", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund", "--no-package-lock"], folder).pipe(
-    Effect.as(own),
+/** What the plugin needs that the host does not supply, by name and range. */
+const ownDependencies = (manifest: Manifest): Readonly<Record<string, string>> =>
+  Object.fromEntries(Object.entries(manifest.dependencies ?? {}).filter(([name]) => !supplied(name)));
+
+/**
+ * Installs `own` only, with no install scripts: npm installs every dependency a package.json lists, so it runs against
+ * one listing these alone, and the plugin's own comes back after. What the host supplies is never installed beside it,
+ * which would load a second Effect, or fail on a range only a workspace resolves.
+ */
+const installDependencies = (folder: string, own: Readonly<Record<string, string>>) => {
+  if (Object.keys(own).length === 0) return Effect.void;
+  const manifest = join(folder, "package.json");
+  const kept = join(folder, ".package.json.lemma");
+  return Effect.acquireUseRelease(
+    Effect.promise(async () => {
+      await rename(manifest, kept);
+      await writeFile(manifest, `${JSON.stringify({ private: true, dependencies: own }, null, 2)}\n`);
+    }),
+    () => command("NpmFailed", "npm", ["install", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund", "--no-package-lock"], folder),
+    () => Effect.promise(() => rename(kept, manifest)),
   );
 };
 
@@ -117,10 +133,11 @@ const describe = (source: Source) =>
   source.kind === "path" ? source.path : source.kind === "git" ? `${source.url}${source.ref === undefined ? "" : `#${source.ref}`}` : source.spec;
 
 /**
- * `lemma plugins add <source>`: fetched into a folder of its own, its dependencies installed without their scripts,
- * then checked by a host of its own (`plugins check`), and, once the person says yes (`--yes` for a script), moved
- * into the home's plugins folder, named for its plugin, where the running host loads it. `.lemma-source.json` beside
- * it says where it came from. A plugin already there is replaced only with `--force`.
+ * `lemma plugins add <source>`: fetched into a folder of its own with nothing of it run, then, once the person says yes
+ * to what its manifest says it is (`--yes` for a script), its own dependencies installed without their scripts, checked
+ * by a host of its own (`plugins check`), and moved into the home's plugins folder, named for its plugin, where the
+ * running host loads it. `.lemma-source.json` beside it says where it came from. A plugin already there is replaced
+ * only with `--force`. A web half alone is named for its package.
  */
 export const addPlugin = (
   input: string,
@@ -136,20 +153,52 @@ export const addPlugin = (
     );
     const { folder, resolved } = yield* fetchInto(source, stage);
     const manifest = readManifest(folder);
-    if (manifest?.lemma === undefined || (manifest.lemma.host === undefined && manifest.lemma.web === undefined))
+    const lemma = manifest?.lemma;
+    if (manifest === undefined || lemma === undefined || (lemma.host === undefined && lemma.web === undefined))
       return yield* fail(
         "NotAPlugin",
         `${describe(source)} is not a Lemma plugin: its package.json names no halves ("lemma": { "host": "./plugin.ts", "web": "./web.js" })`,
       );
-    const installed = yield* installDependencies(folder, manifest);
+    // Asked before anything of it runs, from what its manifest says it is.
+    const own = ownDependencies(manifest);
+    const halves = [
+      ...(lemma.host === undefined ? [] : [`host half ${String(lemma.host)}`]),
+      ...(lemma.web === undefined ? [] : [`web half ${String(lemma.web)}`]),
+    ];
+    const summary = [
+      `${manifest.name ?? "a plugin"}${manifest.version === undefined ? "" : `@${manifest.version}`} from ${describe(source)}${resolved === describe(source) ? "" : ` (${resolved})`}`,
+      `  ${halves.join(", ")}`,
+      ...(Object.keys(own).length === 0
+        ? []
+        : [
+            `  installs ${Object.entries(own)
+              .map(([name, range]) => `${name}@${range}`)
+              .join(", ")} from npm, with no install scripts`,
+          ]),
+    ];
+    if (!options.yes) {
+      if (io.ask === undefined) return yield* fail("NotConfirmed", `${summary.join("\n")}\nAdd --yes to install it without asking.`);
+      io.out(summary.join("\n"));
+      const yes = yield* confirm(io, "Check and install it? A host of its own runs it first, then yours, with access to your files and accounts.");
+      if (!yes) return { json: { installed: false }, text: "Not installed.", exit: ExitCode.failed } satisfies Output;
+    }
+    yield* installDependencies(folder, own);
     const checked = (yield* checkPlugin(folder, io, rerun)).json as {
       readonly plugins?: readonly { readonly id: string; readonly state: string; readonly provides: readonly string[]; readonly adds: readonly string[] }[];
       readonly problems?: readonly string[];
     };
     const plugins = checked.plugins ?? [];
-    const id = plugins[0]?.id;
-    // Its folder here is named `plugin`; it is installed under its plugin's id, so that problem is the check's alone.
-    const problems = (checked.problems ?? []).filter((problem) => !problem.startsWith("Its folder is named plugin,"));
+    // A web half alone loads in no host: it is named for its package, unscoped, which names its folder too.
+    const webOnly = lemma.host === undefined;
+    const id = webOnly ? manifest.name?.replace(/^@[^/]+\//, "") : plugins[0]?.id;
+    // Its folder here is named `plugin`; it is installed under its plugin's id, so that problem is the check's alone, as
+    // is a web half alone having no host half to load.
+    const problems = [
+      ...(id === undefined || ID.test(id) ? [] : [`${id} is not a plugin id: name the package for its plugin`]),
+      ...(checked.problems ?? []).filter(
+        (problem) => !problem.startsWith("Its folder is named plugin,") && !(webOnly && problem.startsWith("No host half loaded")),
+      ),
+    ];
     if (id === undefined || problems.length > 0)
       return {
         json: { source: describe(source), installed: false, ...checked, problems },
@@ -158,17 +207,6 @@ export const addPlugin = (
       } satisfies Output;
     const target = join(homeOf(io), "plugins", id);
     if (existsSync(target) && !options.force) return yield* fail("Exists", `${target} is there already: add --force to replace it, or remove it first`);
-    const summary = [
-      `${id} from ${describe(source)}${resolved === describe(source) ? "" : ` (${resolved})`}`,
-      ...plugins.flatMap((plugin) => [...plugin.provides.map((what) => `  provides ${what}`), ...plugin.adds.map((what) => `  adds ${what}`)]),
-      ...(installed.length === 0 ? [] : [`  with ${installed.join(", ")} from npm`]),
-    ];
-    if (!options.yes) {
-      if (io.ask === undefined) return yield* fail("NotConfirmed", `${summary.join("\n")}\nAdd --yes to install it without asking.`);
-      io.out(summary.join("\n"));
-      const yes = yield* confirm(io, `Install ${id} into ${target}? It runs with the host's access to your files and accounts.`);
-      if (!yes) return { json: { id, installed: false }, text: "Not installed.", exit: ExitCode.failed } satisfies Output;
-    }
     yield* Effect.promise(async () => {
       await writeFile(
         join(folder, ".lemma-source.json"),
@@ -184,9 +222,6 @@ export const addPlugin = (
       text: `installed ${id} in ${target}: a running host loads it now (lemma plugins show ${id})`,
     } satisfies Output;
   });
-
-/** A plugin id: what names its folder, its row in `config.jsonc`, and its channels (`<id>.<name>`). */
-const ID = /^[a-z][a-z0-9-]*$/;
 
 /**
  * `lemma plugins new <id>`: a folder plugin with both halves, written where the host loads it (the home's plugins
