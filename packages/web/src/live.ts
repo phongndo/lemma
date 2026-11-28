@@ -4,8 +4,6 @@ import { UiSchema } from "@effect/ui";
 import { Effect, Fiber, Queue, Schema, Stream } from "effect";
 import { currentOwner, onCleanup, registry, root, runWithOwner, state, tracking } from "./reactive.ts";
 import type { Owner, Readable, State } from "./reactive.ts";
-import type { Read } from "./data.ts";
-import type { AsyncResult } from "effect/reactivity";
 
 /*
  * Views that follow the page's atoms. An Effect UI component draws again when
@@ -244,33 +242,14 @@ const one = (drawn: unknown): unknown =>
       : drawn;
 
 /**
- * What a view reads through Effect UI's queries (`@lemma/web`'s `read`), by the name it reads each under: the read,
- * and its args from the view's props, or `undefined` while it should read nothing.
- */
-export type ViewQueries<P> = {
-  readonly [name: string]: { readonly query: Read<any, any>; readonly args: (input: { readonly props: P & any }) => unknown };
-};
-
-/** What each of a view's queries holds now: loading, a value, or a failure (`AsyncResult`). */
-export type QueryResults<Q> = string extends keyof Q
-  ? // A view given its props' type (`view<P>(…)`) infers no queries: name them as its third type argument to type them.
-    any
-  : { readonly [K in keyof Q]: Q[K] extends { readonly query: Read<any, infer A> } ? AsyncResult.AsyncResult<A, unknown> : never };
-
-/**
  * A component of no state of its own, which draws `render` with its props and redraws when what it read changes:
  * most of a plugin's views. `slots` names the content a caller may hand it (`children`, by default none); the view
- * places each with `h.slots.<name>`. `queries` names what it reads through Effect UI's queries (`read`): `h.queries.<name>`
- * holds each, and a component above it serves them (`provide`).
+ * places each with `h.slots.<name>`.
  */
-export const view = <P extends object = {}, const Sl extends string = never, const Q extends ViewQueries<P> = ViewQueries<P>>(
+export const view = <P extends object = {}, const Sl extends string = never>(
   name: string,
-  render: (
-    h: Html.H<LiveMessage> & { readonly slots: { readonly [K in Sl]: View.Input<never> }; readonly queries: QueryResults<Q> },
-    props: P,
-    model: LiveModel,
-  ) => View.Input<LiveMessage>,
-  options: { readonly slots?: readonly Sl[]; readonly queries?: Q } = {},
+  render: (h: Html.H<LiveMessage> & { readonly slots: { readonly [K in Sl]: View.Input<never> } }, props: P, model: LiveModel) => View.Input<LiveMessage>,
+  options: { readonly slots?: readonly Sl[] } = {},
 ) => {
   // Made in a plugin's setup: what its instances make for themselves (`owned`) that throws is that plugin's fault.
   const onError = currentOwner()?.onError;
@@ -280,7 +259,6 @@ export const view = <P extends object = {}, const Sl extends string = never, con
     model: Schema.Struct(live.fields),
     message: LiveMessage,
     ...(options.slots === undefined ? {} : { slots: options.slots }),
-    ...(options.queries === undefined ? {} : { queries: options.queries }),
   } as never).make({
     init: live.init,
     update: {

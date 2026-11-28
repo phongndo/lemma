@@ -4,11 +4,10 @@ import { BrowserHost } from "@effect/ui/html";
 import { Story } from "@effect/ui/testing";
 import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing";
 import { Effect, Fiber, Layer, Schema } from "effect";
-import { AsyncResult } from "effect/reactivity";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { action, perform, provide, read, serve } from "../src/data.ts";
+import { action, perform, provide } from "../src/data.ts";
 import { run, view } from "../src/live.ts";
-import { root, signal } from "../src/reactive.ts";
+import { root } from "../src/reactive.ts";
 
 const running: Fiber.Fiber<unknown, unknown>[] = [];
 const mount = (component: unknown, props: unknown = {}) => {
@@ -20,35 +19,6 @@ const mount = (component: unknown, props: unknown = {}) => {
 afterEach(async () => {
   await Promise.all(running.splice(0).map((fiber) => Effect.runPromise(Fiber.interrupt(fiber))));
   document.body.replaceChildren();
-});
-
-const Title = read("test/Title", { args: { id: Schema.String }, success: Schema.String });
-
-describe("reads", () => {
-  test("a view reads what its provider's accessor holds, by its args; readers of one key share one accessor", async () => {
-    const [titles, setTitles] = signal<Record<string, string>>({ a: "first", b: "second" });
-    const asked: string[] = [];
-    const Label = view<{ readonly id: string }>(
-      "Label",
-      (h) => h.i.class("label").children(AsyncResult.isSuccess(h.queries.title) ? String(h.queries.title.value) : "…"),
-      { queries: { title: { query: Title, args: ({ props }) => ({ id: props.id }) } } },
-    );
-    const List = provide(
-      view("List", (h) =>
-        h.div(Label(h, { key: "1", props: { id: "a" } }), Label(h, { key: "2", props: { id: "a" } }), Label(h, { key: "3", props: { id: "b" } })),
-      ),
-      serve(Title, ({ id }) => {
-        asked.push(id);
-        return () => titles()[id] ?? "";
-      }),
-    );
-    const element = mount(List);
-    const labels = () => [...element.querySelectorAll(".label")].map((label) => label.textContent);
-    await vi.waitFor(() => expect(labels()).toEqual(["first", "first", "second"]));
-    setTitles({ a: "renamed", b: "second" });
-    await vi.waitFor(() => expect(labels()).toEqual(["renamed", "renamed", "second"]));
-    expect(asked.sort()).toEqual(["a", "b"]);
-  });
 });
 
 const Remove = action("test/Remove", { args: { id: Schema.String } });

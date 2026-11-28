@@ -1,71 +1,19 @@
 /**
- * Reads and actions: what a contract declares once, by name and Schema, for views to read through Effect UI's queries
- * (`h.queries`) and issue as its Commands (`$.run`), and what the plugin that draws them serves from the services it
- * requires (`serve`, `perform`), provided at the component it mounts (`provide`).
+ * Actions: what a view issues as an Effect UI Command (`run(Action.make(args))`), declared once by name and Schema,
+ * performed by the plugin that draws the view from the services it requires (`perform`), and provided at the component
+ * it mounts (`provide`). A Story or Scene test checks what a view issues as data, with no provider.
  *
- * The state stays in the plugin that owns it: a read is a second way to reach an accessor it hands out, so a view, a
- * `when`, and an action handler see the same value. Everything under the component that `provide` wraps shares one
- * source per read and key, slot items another plugin draws there included. A replaced provider restarts the plugins
- * that require it, as any other service's replacement does, and they provide again.
+ * Reads (Effect UI queries served from a plugin's accessors) were tried, measured, and left out, as no faster than
+ * the accessors they followed: a streamed step drew at the same pace through one, and a keyed read of a shared map
+ * spared every row's draw but took the same time an event, since a view that draws the same again patches nothing.
+ * A view reads a plugin's state through its accessors.
  */
-import { Command, Component, Query } from "@effect/ui";
-import { Cause, Effect, Layer, Queue, Stream } from "effect";
+import { Command, Component } from "@effect/ui";
+import { Cause, Effect, Layer } from "effect";
 import type { Schema } from "effect";
-import { currentOwner, effect, root } from "./reactive.ts";
-import type { Accessor } from "./reactive.ts";
+import { currentOwner } from "./reactive.ts";
 
 type Fields = { readonly [name: string]: Schema.Top };
-
-/** A read's declaration: its name (`<domain>/<Name>`), the args it is keyed by, and what it answers. */
-export interface ReadOptions<Args extends Fields, Success extends Schema.Top> {
-  readonly args?: Args;
-  readonly success: Success;
-}
-
-/**
- * Declares a read, a stream query whose entry follows an accessor: each change of what it answers for its args is the
- * entry's value. One nothing watches closes at once, as the accessor it follows costs nothing to reopen.
- */
-export const read = <const Args extends Fields = {}, Success extends Schema.Top = Schema.Top>(name: string, options: ReadOptions<Args, Success>) =>
-  Query.StreamService<unknown>()(name, { ...options, idleTimeToLive: 0 } as never) as unknown as Read<Schema.Struct.Type<Args>, Success["Type"]>;
-
-/** A read, as `read` declares it: its `toLayer` serves it, and a component's `queries` reads it. */
-export interface Read<Args, A> {
-  readonly key: string;
-  readonly toLayer: (build: (args: Args) => Stream.Stream<A>) => Layer.Layer<never>;
-}
-
-/**
- * The values `read` takes, the one now and each change after, as a stream: a value equal to the last (`Object.is`) is
- * not sent again. `read` throwing is the fault of the plugin whose setup is running (`onError`).
- */
-export const changes = <A>(read: Accessor<A>, onError?: (error: unknown) => void): Stream.Stream<A> =>
-  Stream.callback<A>((queue) =>
-    Effect.acquireRelease(
-      Effect.sync(() =>
-        root((dispose) => {
-          let last: { readonly value: A } | undefined;
-          effect(() => {
-            const value = read();
-            if (last !== undefined && Object.is(last.value, value)) return;
-            last = { value };
-            Queue.offerUnsafe(queue, value);
-          });
-          return dispose;
-        }, onError),
-      ),
-      (dispose) => Effect.sync(dispose),
-    ),
-  );
-
-/**
- * Serves `query` from an accessor of what it answers for its args: what the plugin requires hands one out. Called in a
- * plugin's setup, an accessor that throws is that plugin's fault.
- */
-export const serve = <Args, A>(query: Read<Args, A>, from: (args: Args) => Accessor<A>): Layer.Layer<never> => {
-  const onError = currentOwner()?.onError;
-  return query.toLayer((args) => changes(from(args), onError));
-};
 
 /** Declares an action, a Command a view issues with `$.run(Action.make(args))`, which answers nothing. */
 export const action = <const Args extends Fields = {}>(name: string, options: { readonly args?: Args } = {}) =>

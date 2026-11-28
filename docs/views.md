@@ -157,54 +157,44 @@ Content handed to another component uses function handlers. A Message
 constructor in it (`Message.Clicked()`) is sent to whichever component draws
 the content, which does not know it.
 
-## Reads and actions
+## Actions
 
-A plugin's state stays in the plugin that owns it. A view can also reach it
-through Effect UI's queries and Commands, which Story and Scene tests check
-as data:
+A view can issue what it does as an Effect UI Command, which Story and Scene
+tests check as data, with no provider:
 
 ```ts
-import { action, perform, provide, read, run, serve, view } from "@lemma/web";
+import { action, perform, provide, run, view } from "@lemma/web";
 
 // Declared once, by name and Schema: in the plugin, or in a contract.
-const Title = read("notes/Title", { args: { id: Schema.String }, success: Schema.String });
 const Remove = action("notes/Remove", { args: { id: Schema.String } });
 
-// Read with the `queries` option, keyed by its args; issued with `run`.
-const Row = view<{ id: string }>(
-  "NoteRow",
-  (h, props) =>
-    h.li(AsyncResult.isSuccess(h.queries.title) ? h.queries.title.value : "…", h.button.on("click", run(Remove.make({ id: props.id }))).children("Remove")),
-  { queries: { title: { query: Title, args: ({ props }) => ({ id: props.id }) } } },
-);
+// Issued with `run`.
+const Row = view<{ id: string }>("NoteRow", (h, props) => h.li(props.id, h.button.on("click", run(Remove.make({ id: props.id }))).children("Remove")));
 
-// Served, in setup, from what the plugin requires, at the component it mounts.
+// Performed, in setup, with the plugin's own action, at the component it mounts.
 const List = provide(
   view("Notes", (h) => h.ul(...notes.ids().map((id) => Row(h, { key: id, props: { id } })))),
-  serve(
-    Title,
-    ({ id }) =>
-      () =>
-        notes.title(id),
+  perform(
+    Remove,
+    plugin.action("remove a note", ({ id }) => notes.remove(id)),
   ),
-  perform(Remove, ({ id }) => notes.remove(id)),
 );
 ```
 
-- `serve` follows an accessor. Each change of the value it returns for an
-  entry's args becomes that entry's value, and only the views reading that
-  key draw again. An entry nothing reads closes at once.
-- Everything under the component that `provide` wraps shares one source per
-  read and key, including slot items other plugins draw there.
-- `perform` runs a function, a promise, or an Effect. A failure is the fault
-  of the plugin whose setup called `perform`: the page reports it, and the
-  view that issued the action stays.
-- A view reading a query that nothing above it provides fails. Drawn through
-  a slot, the failure is its plugin's fault, and the slot shows its next item.
-- A view given its props' type (`view<P>(…)`) leaves `h.queries` untyped.
-  Name the queries' type as the third type argument to type it.
-- A Story or Scene test needs no provider: what a view issues is data the
-  test settles with `resolve` (`@lemma/web`'s `tests/data.test.ts`).
+- `perform` takes the plugin's `plugin.action(name, fn)`: its failure is the
+  plugin's fault, named, and the view that issued it stays.
+- Everything under the component that `provide` wraps can issue the action,
+  slot items other plugins draw there included, and content in a `Portal`.
+- A slot item provides on its own component: `slots.add(ErrorActions, {
+  component: provide(view, perform(…)) })`.
+- A test settles what a view issued with `resolve`
+  (`@lemma/web`'s `tests/data.test.ts`, the providers' `tests/error-action.test.ts`).
+
+A view reads a plugin's state through the accessors its contract hands out.
+Effect UI's queries, served from those accessors, were measured and left
+out as no faster: a streamed step drew at the same pace through one, and a
+keyed read that spared every row's draw took the same time an event, since
+a view that draws the same again patches nothing.
 
 ## Drawing into DOM of a plugin's own
 
