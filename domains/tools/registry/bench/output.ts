@@ -3,7 +3,7 @@
 // a queue with no bound (src/registry.ts): published as `ToolOutput`, batched, when no one listens, or handed to the
 // caller's listener (`ExecuteOptions.update`) chunk by chunk, each once the last one's has ended. Bash spills what it
 // prints past the model's limit to a file, keeping only its ends (domains/tools/bash/src/output.ts). Each case runs in
-// a process of its own, its peak (`maxRSS`) its own:
+// a process of its own, its peak (`maxRSS`) its own, `RUNS` times:
 //
 // - `published`: no listener, as the agent runs a tool;
 // - `listener`: a listener that takes each chunk at once, as a tool that runs others passes its own;
@@ -23,6 +23,8 @@ const CASES = ["published", "listener", "slow listener"] as const;
 type Case = (typeof CASES)[number];
 const megabytes = Number(process.env.LEMMA_BENCH_OUTPUT_MB ?? 200);
 if (!(megabytes > 0)) throw new Error("LEMMA_BENCH_OUTPUT_MB must be a positive number");
+/** Runs of each case: one process's peak varies with when the collector runs. */
+const RUNS = 5;
 
 interface Measured {
   readonly baseMB: number;
@@ -65,19 +67,24 @@ if (child !== undefined) {
   console.log(JSON.stringify(await measure(child)));
 } else {
   console.log(`Node ${process.version} · ${process.platform}/${process.arch} · ${cpus()[0]?.model}`);
-  console.log(`bash printing ${megabytes} MB; each case in a process of its own.\n`);
-  const runs: Record<string, Measured> = {};
+  console.log(`bash printing ${megabytes} MB; each case ${RUNS} times, each in a process of its own: the median, and in brackets min/max.\n`);
+  const median = (values: readonly number[]) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)]!;
   for (const kind of CASES) {
-    const out = execFileSync(process.execPath, [...process.execArgv, import.meta.filename, kind], { encoding: "utf8", maxBuffer: 1024 * 1024 });
-    const measured = JSON.parse(out.trim().split("\n").at(-1)!) as Measured;
-    runs[kind] = measured;
-    record(`Tool output peak RSS MB / ${kind}`, measured.peakMB, "MB");
-    record(`Tool output RSS growth MB / ${kind}`, measured.peakMB - measured.baseMB, "MB");
-    record(`Tool output ms / ${kind}`, measured.seconds * 1000, "ms");
+    const runs = Array.from({ length: RUNS }, () => {
+      const out = execFileSync(process.execPath, [...process.execArgv, import.meta.filename, kind], { encoding: "utf8", maxBuffer: 1024 * 1024 });
+      return JSON.parse(out.trim().split("\n").at(-1)!) as Measured;
+    });
+    const peaks = runs.map((run) => run.peakMB);
+    const growths = runs.map((run) => run.peakMB - run.baseMB);
+    const times = runs.map((run) => run.seconds * 1000);
+    record(`Tool output peak RSS MB / ${kind}`, median(peaks), "MB", peaks);
+    record(`Tool output RSS growth MB / ${kind}`, median(growths), "MB", growths);
+    record(`Tool output ms / ${kind}`, median(times), "ms", times);
     console.log(
-      `${kind.padEnd(14)} peak RSS ${measured.peakMB.toFixed(0).padStart(5)} MB (${(measured.peakMB - measured.baseMB).toFixed(0).padStart(5)} MB over its ${measured.baseMB.toFixed(0)} MB at the start), ${measured.seconds.toFixed(2)} s` +
-        (kind === "published" ? "" : `, ${measured.chunks} chunks heard`),
+      `${kind.padEnd(14)} peak RSS ${median(peaks).toFixed(0).padStart(5)} MB [${Math.min(...peaks).toFixed(0)}, ${Math.max(...peaks).toFixed(0)}], ` +
+        `${median(growths).toFixed(0).padStart(4)} MB over its start, ${(median(times) / 1000).toFixed(2)} s` +
+        (kind === "published" ? "" : `, ${runs[0]!.chunks} chunks heard`),
     );
   }
-  finish("tool-output", { megabytes, cases: CASES });
+  finish("tool-output", { megabytes, cases: CASES, runs: RUNS });
 }

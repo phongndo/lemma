@@ -114,9 +114,14 @@ const agentBranch = (size: number): SessionEvent[] => {
 
 /** A store that only appends, to the end of the branch the turn keeps: the request's event, and nothing is read back. */
 let seq = 0;
+/** What the store was asked to append: a request that extends the last is one `request` event with no `restart`. */
+const appended: EventData[] = [];
 const sessions = {
   append: (_sessionId: string, data: EventData, options?: { readonly parent?: string }) =>
-    Effect.sync((): SessionEvent => ({ seq: ++seq, id: `r${seq}`, parent: options?.parent ?? null, at: 0, data })),
+    Effect.sync((): SessionEvent => {
+      appended.push(data);
+      return { seq: ++seq, id: `r${seq}`, parent: options?.parent ?? null, at: 0, data };
+    }),
 } as unknown as Context.Service.Shape<typeof Sessions>;
 
 console.log(`Node ${process.version} · ${process.platform}/${process.arch} · ${cpus()[0]?.model}`);
@@ -153,6 +158,10 @@ await Effect.runPromise(
             const start = performance.now();
             const { request } = yield* prepareRequest(turn, `step${n}`, model);
             taken += performance.now() - start;
+            const logged = appended.splice(0);
+            if (logged.length !== 1 || logged[0]!.type !== "request" || logged[0]!.restart !== undefined) {
+              throw new Error(`a step's request did not extend the last one: it logged ${JSON.stringify(logged.map((data) => data.type))}`);
+            }
             if (request.messages.length === 0) throw new Error("the request has no history");
           }
           return (taken * 1_000) / count;

@@ -5,7 +5,7 @@
 // serves the new edition, which its file watcher reloads. The memory is read after a full garbage collection, at the
 // start (once the first version has loaded) and after the last edit. Run: `pnpm host:bench`.
 import { cpus } from "node:os";
-import { mkdir, readFile, utimes, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { settled, startLemma } from "../../../scripts/e2e.ts";
 import { finish, record } from "../../core/bench/budgets.ts";
@@ -21,14 +21,14 @@ import { definePlugin } from "@lemma/core";
 import { Channels, serveChannel } from "@lemma/contracts";
 setFlagsFromString("--expose-gc");
 const gc = runInNewContext("gc");
-const Memory = Schema.Struct({ rss: Schema.Number, heapUsed: Schema.Number, external: Schema.Number });
+const Memory = Schema.Struct({ rss: Schema.Number, heapUsed: Schema.Number, external: Schema.Number, loads: Schema.Number });
 export default definePlugin({
   id: "probe",
   setup: function* (_, owner) {
     yield* owner.add(Channels, serveChannel({ kind: "call", id: "probe.memory", payload: Schema.Void, success: Memory }, () => {
       for (let i = 0; i < 3; i++) gc();
       const { rss, heapUsed, external } = process.memoryUsage();
-      return { rss, heapUsed, external };
+      return { rss, heapUsed, external, loads: globalThis.editedLoads ?? 0 };
     }));
   },
 });
@@ -39,6 +39,7 @@ const edited = (edition: number) => `import { Schema } from "effect";
 import { definePlugin } from "@lemma/core";
 import { Channels, serveChannel } from "@lemma/contracts";
 import { ToolResult, Tools } from "@lemma/tools";
+globalThis.editedLoads = (globalThis.editedLoads ?? 0) + 1;
 const table = ${JSON.stringify(Array.from({ length: 200 }, (_, n) => `row ${n} of edition ${edition}: the build reads the session file and the test checks it`))};
 export default definePlugin({
   id: "edited",
@@ -86,23 +87,22 @@ try {
       20_000,
     );
   const memory = async () => {
-    const read = (await settled(() => call("probe.memory") as Promise<{ rss: number; heapUsed: number; external: number } | undefined>))!;
+    const read = (await settled(() => call("probe.memory") as Promise<{ rss: number; heapUsed: number; external: number; loads: number } | undefined>))!;
     if (read === undefined) throw new Error(`the probe did not answer; ${lemma.output()}`);
     return read;
   };
   if ((await served(0)) !== 0) throw new Error(`the first edition was not served; ${lemma.output()}`);
   const before = await memory();
   const start = performance.now();
-  // Each edit's time is set apart from the last, so its version (its mtime) is new even on a coarse clock.
-  const base = Date.now() / 1000;
   for (let edition = 1; edition <= edits; edition++) {
     const file = join(lemma.home, "plugins", "edited.ts");
     await writeFile(file, edited(edition));
-    await utimes(file, base + edition, base + edition);
     if ((await served(edition)) !== edition) throw new Error(`edition ${edition} was not served; ${lemma.output()}`);
   }
   const seconds = (performance.now() - start) / 1000;
   const after = await memory();
+  // Each version is a module evaluated once: one load an edit, besides the first, or a version was loaded twice.
+  if (after.loads !== edits + 1) throw new Error(`the edited file was loaded ${after.loads} times for ${edits} edits`);
   const MB = 1024 * 1024;
   record("Host RSS MB / start", before.rss / MB, "MB");
   record(`Host RSS MB / after ${edits} plugin edits`, after.rss / MB, "MB");
