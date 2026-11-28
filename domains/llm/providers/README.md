@@ -7,7 +7,9 @@ company gateway). Adds the `providers` section to `SettingsSections` and its
 lists (Connected, Popular, All providers, a search's results, and Custom) to
 `SettingsGroups`, the connect, custom-provider, and logout dialogs to
 `Layers`, a notice to `ComposerNotices` while no provider is set up, a way to
-connect again to `ErrorActions` (in `@lemma/threads`), the
+connect again to `ErrorActions` (in `@lemma/threads`: its click issues the
+`llm/ConnectProvider` Command, which a Scene test checks with no models
+service, `tests/error-action.test.ts`), the
 `LlmActionIds.providers` action ("Log in to a provider…") to `Actions`, and
 its row as the default of `ProviderRowPart`
 ([`@lemma/llm/web`](../contract/src/web/parts.ts)).

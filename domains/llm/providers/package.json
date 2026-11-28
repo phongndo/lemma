@@ -8,7 +8,8 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "check": "tsrs --noEmit"
+    "check": "tsrs --noEmit",
+    "test": "vitest run"
   },
   "dependencies": {
     "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830",

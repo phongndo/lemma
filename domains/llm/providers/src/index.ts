@@ -20,8 +20,8 @@ import { Dialogs, Layers } from "@lemma/frame";
 import { Settings, SettingsGroups, SettingsSections } from "@lemma/settings";
 import type { SettingsEntry } from "@lemma/settings";
 import { ComposerNotices, ErrorActions } from "@lemma/threads";
-import type { ErrorActionProps } from "@lemma/threads";
-import { Notify, Slots, WebPlugins, defineWebPlugin, effect, memo, on, ref, root, signal, view } from "@lemma/web";
+import { Notify, Slots, WebPlugins, defineWebPlugin, effect, memo, on, perform, provide, ref, root, signal, view } from "@lemma/web";
+import { ConnectProvider, errorAction } from "./error-action.ts";
 import type { LiveH } from "@lemma/web";
 import { Dialog, FilterIcon, iconView, KeyIcon, MenuItem, pickSvg, PlusIcon, Popover, SearchField, Spinner } from "@lemma/look";
 import { makeConnectDialog } from "./connect.ts";
@@ -660,18 +660,13 @@ export default defineWebPlugin({
     slots.add(ErrorActions, {
       id: SECTION,
       order: 10,
-      component: view<ErrorActionProps>("ProvidersErrorAction", (h, props) => {
-        const provider = models.providers().find((candidate) => candidate.id === props.provider);
-        if (provider === undefined || (provider.configured && provider.expired === undefined)) return null;
-        const method =
-          provider.auth.find((candidate) => candidate.type === "oauth" && candidate.interactive) ?? provider.auth.find((candidate) => candidate.interactive);
-        if (method === undefined) return null;
-        return h.button
-          .class("button small button-primary")
-          .prop("disabled", models.loggingIn() !== undefined)
-          .on("click", () => (connect(provider, method.type), undefined))
-          .children(provider.expired !== undefined ? `Sign in to ${provider.name} again` : `Connect ${provider.name}`);
-      }),
+      component: provide(
+        errorAction({ providers: models.providers, loggingIn: models.loggingIn }),
+        perform(ConnectProvider, ({ provider, type }) => {
+          const found = models.providers().find((candidate) => candidate.id === provider);
+          if (found !== undefined) connect(found, type as AuthType);
+        }),
+      ),
     });
     slots.add(Actions, {
       id: LlmActionIds.providers,

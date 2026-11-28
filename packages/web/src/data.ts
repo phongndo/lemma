@@ -79,8 +79,10 @@ export interface Action<Args> {
 }
 
 /**
- * Performs `action` with `run`: a promise's or an Effect's failure, or a throw, is the fault of the plugin whose setup
- * called this, which reports it, and the view that issued it stays. Its instance going interrupts it, which is no fault.
+ * Performs `action` with `run`: pass the plugin's own `plugin.action(name, fn)`, which runs `fn` as the plugin's work,
+ * names its faults, and does nothing once the plugin is stopping. Anything else `run` throws or fails with is the fault
+ * of the plugin whose setup called this, and the view that issued the action stays. Its instance going interrupts it,
+ * which is no fault.
  */
 export const perform = <Args>(action: Action<Args>, run: (args: Args) => void | Promise<unknown> | Effect.Effect<unknown, unknown>): Layer.Layer<never> => {
   const onError = currentOwner()?.onError;
