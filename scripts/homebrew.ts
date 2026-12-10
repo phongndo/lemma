@@ -72,7 +72,11 @@ export const formula = (version: string, sha256: Readonly<Record<Target, string>
     # prebuilt one with no room in its header for a longer ID refuses (fff's file
     # search): the libraries go in after it has, in its post-install steps.
     # (find, not glob: they are under node_modules/.pnpm, which a glob skips.)
-    libraries = OS.mac? ? libexec.find.select { |path| path.extname == ".dylib" && path.file? && !path.symlink? } : []
+    libraries = if OS.mac?
+      libexec.find.select { |path| path.extname == ".dylib" && path.file? && !path.symlink? }
+    else
+      []
+    end
     unless libraries.empty?
       relative = libraries.map { |library| library.relative_path_from(libexec) }
       system "tar", "-cf", libexec/"libraries.tar", "-C", libexec, *relative

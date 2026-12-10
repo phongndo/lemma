@@ -111,9 +111,10 @@ try {
   assert.ok(!existsSync(join(trial.lemmaHome, "desktop.json")), "a quit app no longer says it runs");
 
   // A host the app's `lemma` starts itself, as the cask's does in a terminal: on the app's Electron run as Node.js, in
-  // the foreground and again in the background (`lemma restart`). Not the AppImage's, whose files went with it. From a
-  // shell whose NODE_OPTIONS Electron would refuse, as one set for an old webpack has, which its agent's shells keep.
-  const own = existsSync(lemma);
+  // the foreground and again in the background (`lemma restart`). Not the AppImage's, whose files go with it: not at
+  // once, so one can still be there to see and then fail to start (ENOTCONN). From a shell whose NODE_OPTIONS Electron
+  // would refuse, as one set for an old webpack has, which its agent's shells keep.
+  const own = format !== "AppImage";
   if (own) {
     trial.env.NODE_OPTIONS = "--openssl-legacy-provider";
     trial.launch(lemma, ["serve", "--no-open"]);
