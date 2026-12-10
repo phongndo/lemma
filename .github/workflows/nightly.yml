@@ -169,7 +169,8 @@ jobs:
           VERSION: ${{ needs.resolve.outputs.version }}
           TARGET: ${{ matrix.target }}
       # Homebrew's formula for these files where they are, from a tap of its own, as the tap's installs it: its style,
-      # its install and test, and that lemma says Homebrew installed it, so lemma update upgrades it with brew.
+      # its install and test, and that lemma says Homebrew installed it, so lemma update upgrades it with brew. Style
+      # only warns: Homebrew adds rules at any time, and one must not hold back a release that installs.
       - uses: Homebrew/actions/setup-homebrew@b4c226ae32acab42c7c2c0745ad224a1e9958022
       - run: |
           tap=$RUNNER_TEMP/tap
@@ -179,7 +180,7 @@ jobs:
           git -C "$tap" add Formula
           git -C "$tap" -c user.name=ci -c user.email=ci@example.invalid commit --quiet -m formula
           brew tap lemma/test "$tap"
-          brew style lemma/test/lemma
+          brew style lemma/test/lemma || echo "::warning::Homebrew's style check found offenses, listed above"
           brew install lemma/test/lemma
           brew test lemma/test/lemma
           "$(brew --prefix)/bin/lemma" version --json | tee "$RUNNER_TEMP/version.json"
@@ -233,7 +234,7 @@ jobs:
           git -C "$tap" add Formula Casks
           git -C "$tap" -c user.name=ci -c user.email=ci@example.invalid commit --quiet -m formula
           brew tap lemma/test "$tap"
-          brew style lemma/test
+          brew style lemma/test || echo "::warning::Homebrew's style check found offenses, listed above"
           brew install --formula lemma/test/lemma
           brew test lemma/test/lemma
           "$(brew --prefix)/bin/lemma" version --json | tee "$RUNNER_TEMP/version.json"
