@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { BrowserHost } from "@effect/ui/html";
+import { McpChannels } from "@lemma/mcp";
 import type { McpServerStatus, McpState } from "@lemma/mcp";
 import { SettingsSections } from "@lemma/settings";
 import { DialogPart } from "@lemma/look";
@@ -45,19 +46,52 @@ const server = (patch: Partial<McpServerStatus>): McpServerStatus =>
     ...patch,
   }) as unknown as McpServerStatus;
 
-/** Runs the plugin's setup over fakes, and returns its settings section and what it was asked to do. */
-const start = (initial: McpState) => {
+/** A promise and what settles it, for a test to answer a call when it chooses. */
+const deferred = <A>() => {
+  let resolve!: (value: A) => void;
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<A>((yes, no) => {
+    resolve = yes;
+    reject = no;
+  });
+  return { promise, resolve, reject };
+};
+/** Lets what is under way run on: the microtasks queued now and those they queue, with no timer. */
+const settled = async () => {
+  for (let turn = 0; turn < 10; turn++) await Promise.resolve();
+};
+
+interface Call {
+  readonly channel: unknown;
+  readonly name: string;
+  readonly args: any;
+  readonly done: () => void;
+  readonly fail: (error: unknown) => void;
+}
+
+/**
+ * Runs the plugin's setup over fakes, and returns its settings section and what it was asked to do. Each call is
+ * answered at once, or with `hold` waits in `calls` for the test to answer it.
+ */
+const start = (initial: McpState, options: { readonly hold?: boolean } = {}) => {
   let definition: any;
   extendWebPlugin(plugin, (given) => ((definition = given), given));
   const added = new Map<string, any>();
-  const calls: { readonly name: string; readonly args: unknown }[] = [];
+  const calls: Call[] = [];
   const params = state<Readonly<Record<string, string>>>({});
   let follow: ((value: McpState) => void) | undefined;
   const services = {
     slots: { add: (slot: Slot<any>, item: any) => (added.set(`${slot.name}:${item.id}`, item), () => {}) },
     client: {
       follow: (_channel: unknown, _input: unknown, next: (value: McpState) => void) => ((follow = next), next(initial), () => {}),
-      channel: { call: async (channel: { readonly name?: string }, args: unknown) => void calls.push({ name: String(channel.name ?? channel), args }) },
+      channel: {
+        call: (channel: { readonly name?: string }, args: unknown) => {
+          const answer = deferred<void>();
+          calls.push({ channel, name: String(channel.name ?? channel), args, done: () => answer.resolve(), fail: answer.reject });
+          if (options.hold !== true) answer.resolve();
+          return answer.promise;
+        },
+      },
     },
     notify: { report: () => {}, toast: () => 0, dismiss: () => {} },
     settings: {
@@ -130,5 +164,67 @@ describe("Settings › Integrations", () => {
     add.click();
     await vi.waitFor(() => expect(calls.map((call) => (call.args as { server: string }).server)).toEqual(["github", "files"]));
     await vi.waitFor(() => expect(get(params)).toEqual({ item: "github" }));
+  });
+
+  it("keeps what is filled in while the JSON is pasted instead, and back", async () => {
+    withDialog();
+    const { section, params } = start({ servers: [], file: "mcp.json" } as unknown as McpState);
+    set(params, { add: "server" });
+    const element = mount(section.body);
+    await vi.waitFor(() => expect(element.querySelector('.mcp-add input[placeholder="github"]')).not.toBeNull());
+    const name = element.querySelector('.mcp-add input[placeholder="github"]') as HTMLInputElement;
+    name.value = "linear";
+    name.dispatchEvent(new Event("input", { bubbles: true }));
+    const select = element.querySelector(".mcp-add select") as HTMLSelectElement;
+    select.value = "json";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    await vi.waitFor(() => expect(element.querySelector("textarea")).not.toBeNull());
+    select.value = "form";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    await vi.waitFor(() => expect(element.querySelector('.mcp-add input[placeholder="github"]')).not.toBeNull());
+    expect((element.querySelector('.mcp-add input[placeholder="github"]') as HTMLInputElement).value).toBe("linear");
+  });
+
+  it("saves a server's form once, however often it is sent before the first save ends", async () => {
+    const { section, params, calls } = start({ servers: [server({})], file: "mcp.json" } as unknown as McpState, { hold: true });
+    set(params, { item: "github" });
+    const element = mount(section.body);
+    await vi.waitFor(() => expect(element.querySelector('[aria-label="Edit github"]')).not.toBeNull());
+    (element.querySelector('[aria-label="Edit github"]') as HTMLButtonElement).click();
+    await vi.waitFor(() => expect(element.querySelector(".mcp-form")).not.toBeNull());
+    const form = element.querySelector(".mcp-form") as HTMLFormElement;
+    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await settled();
+    expect(calls.filter((call) => call.channel === McpChannels.put)).toHaveLength(1);
+  });
+
+  it("shows a server's switch as asked while it turns, one turn at a time, and says when one fails", async () => {
+    const { section, params, calls, follow } = start({ servers: [server({})], file: "mcp.json" } as unknown as McpState, { hold: true });
+    set(params, { item: "github" });
+    const element = mount(section.body);
+    const toggle = () => element.querySelector('.mcp-detail input[aria-label="github on"]') as HTMLInputElement;
+    await vi.waitFor(() => expect(toggle()).not.toBeNull());
+    const flip = (on: boolean) => {
+      toggle().checked = on;
+      toggle().dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    const turns = () => calls.filter((call) => call.channel === McpChannels.configure).map((call) => call.args.change.enabled);
+    flip(false);
+    await vi.waitFor(() => expect(turns()).toEqual([false]));
+    flip(true);
+    await settled();
+    // The second turn waits for the first, and the switch shows it meanwhile.
+    expect(turns()).toEqual([false]);
+    expect(toggle().checked).toBe(true);
+    calls[0]!.done();
+    follow({ servers: [server({ enabled: false, state: "off" })], file: "mcp.json" } as unknown as McpState);
+    await vi.waitFor(() => expect(turns()).toEqual([false, true]));
+    expect(toggle().checked).toBe(true);
+    calls[1]!.fail(new Error("the file is read-only"));
+    await vi.waitFor(() => expect(element.querySelector(".mcp-detail")?.textContent).toContain("Could not turn it on: the file is read-only"));
+    expect(toggle().checked).toBe(false);
+    // Its row says so too, until the server is as asked.
+    expect(element.querySelector(".integration-row-status")?.textContent).toBe("Could not turn it on");
   });
 });

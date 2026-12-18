@@ -31,6 +31,9 @@ is saved.
 - Settings › Integrations lists every server with its state and a switch. A
   server opened there shows why it failed, what it printed, and its tools, and
   edits or deletes its entry.
+- A server's switch shows the turn last asked for until it is done, and turns
+  one at a time. A turn that fails is said in the server's row and details
+  while the server is not as asked.
 - Add a server there by a form, or by pasting JSON from another client or a
   server's README: a whole config, servers by name, or one server.
 - `/settings/integrations?item=github` opens one server.

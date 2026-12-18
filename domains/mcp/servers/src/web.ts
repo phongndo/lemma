@@ -28,6 +28,7 @@ import {
 import { errorMessage } from "@lemma/contracts";
 import { plural } from "@lemma/web/format";
 import { createNow } from "@lemma/web/now";
+import { createOps } from "@lemma/web/ops";
 import { addMcpCommand } from "./command.ts";
 import { EXPOSURES, LABELS, TOOL_EXPOSURES } from "./exposures.ts";
 import { draftOf, entryOf, parsePasted, isImageAddress } from "./form.ts";
@@ -87,27 +88,33 @@ const Countdown = view<{ readonly inMs: number; readonly now: Accessor<number> }
 /** What went wrong with a server or its sign-in, as the host says it. */
 const Warning = (h: LiveH, message: string) => h.div.class("callout callout-warn mcp-error").children(AlertIcon(h), h.span(message));
 
-/** A form's saving: whether it is under way, and what it failed with, which the form shows rather than a toast. */
-interface Saving {
-  readonly error: State<string | undefined>;
-  readonly saving: State<boolean>;
-}
+/** A form's save: none, one under way, or what the last failed with, which the form shows rather than a toast. */
+type Save = { readonly _tag: "Idle" } | { readonly _tag: "Saving" } | { readonly _tag: "Failed"; readonly error: string };
 
-const savingOf = (model: LiveModel): Saving => ({ error: local<string | undefined>(model, "error", undefined), saving: local(model, "saving", false) });
+const saveOf = (model: LiveModel, key: string): State<Save> => local<Save>(model, key, { _tag: "Idle" });
 
-/** Runs a form's `work` as the plugin's action `what`, keeping its progress and failure in `into`. */
+/**
+ * Runs a form's `work` as the plugin's action `what`, keeping its progress and failure in `into`. A form sent again
+ * while it saves (a second Enter before the button is disabled) waits for that save rather than writing twice.
+ */
 const makeSave = (plugin: PluginHandle, what: string) =>
-  plugin.action(what, async (into: Saving, work: () => Promise<void>) => {
-    set(into.error, undefined);
-    set(into.saving, true);
+  plugin.action(what, async (into: State<Save>, work: () => Promise<void>) => {
+    if (get(into)._tag === "Saving") return;
+    set(into, { _tag: "Saving" });
     try {
       await work();
+      set(into, { _tag: "Idle" });
     } catch (cause) {
-      set(into.error, errorMessage(cause));
-    } finally {
-      set(into.saving, false);
+      set(into, { _tag: "Failed", error: errorMessage(cause) });
     }
   });
+
+/** A server's switch: the turn under way shows, and a failed one is said while the server is not as it asked. */
+interface Switches {
+  readonly enabled: (server: McpServerStatus) => boolean;
+  readonly failed: (server: McpServerStatus) => { readonly on: boolean; readonly error: string } | undefined;
+  readonly turn: (server: string, enabled: boolean) => void;
+}
 
 /** Everything the views draw with: the host's actions, the plugin's, and the clock a countdown reads. */
 interface Context {
@@ -118,11 +125,11 @@ interface Context {
   readonly signOut: (server: string) => void;
   readonly reconnect: (server: string) => void;
   readonly remove: (server: string, close: () => void) => void;
-  readonly setEnabled: (server: string, enabled: boolean) => void;
+  readonly switches: Switches;
   readonly setExposure: (server: string, value: string) => void;
   readonly setToolExposure: (server: string, tool: string, value: string) => void;
-  readonly saveServer: (into: Saving, work: () => Promise<void>) => void;
-  readonly addPasted: (into: Saving, work: () => Promise<void>) => void;
+  readonly saveServer: (into: State<Save>, work: () => Promise<void>) => void;
+  readonly addPasted: (into: State<Save>, work: () => Promise<void>) => void;
 }
 
 /**
@@ -312,7 +319,8 @@ const IconField = view<{ readonly value: string; readonly onChange: (icon: strin
 
 interface ServerFormProps {
   readonly context: Context;
-  readonly draft: ServerDraft;
+  /** What is filled in: its owner's, so it outlives the form (switching to pasted JSON and back). */
+  readonly draft: State<ServerDraft>;
   readonly naming: boolean;
   readonly submitLabel: string;
   readonly submit: (draft: ServerDraft) => Promise<void>;
@@ -322,8 +330,8 @@ interface ServerFormProps {
 
 /** A server's entry as a form: its name (only while adding), how it is reached, and a description for the model. */
 const ServerForm = view<ServerFormProps>("ServerForm", (h, props, model) => {
-  const draft = local(model, "draft", () => props.draft);
-  const saving = savingOf(model);
+  const { draft } = props;
+  const saving = saveOf(model, "save");
   const current = get(draft);
   const update = (patch: Partial<ServerDraft>) => set(draft, (now) => ({ ...now, ...patch }));
   const save = () =>
@@ -332,8 +340,9 @@ const ServerForm = view<ServerFormProps>("ServerForm", (h, props, model) => {
       if ("error" in made) throw new Error(made.error);
       await props.submit(get(draft));
     });
-  const error = get(saving.error);
-  const busy = get(saving.saving);
+  const saved = get(saving);
+  const error = saved._tag === "Failed" ? saved.error : undefined;
+  const busy = saved._tag === "Saving";
   return h.form
     .class("mcp-form")
     .on("submit", () => (save(), undefined))
@@ -423,7 +432,8 @@ const AddServer = view<{ readonly context: Context; readonly added: (id: string)
   const mode = local<"form" | "json">(model, "mode", "form");
   const text = local(model, "text", "");
   const name = local(model, "name", "");
-  const paste = savingOf(model);
+  const draft = local(model, "draft", () => draftOf("", undefined));
+  const paste = saveOf(model, "paste");
   const parsed = get(text).trim() === "" ? undefined : parsePasted(get(text), get(name).trim());
   const one = parsed !== undefined && "error" in parsed && parsed.error === "This is one server: give it a name";
   const servers = parsed !== undefined && "servers" in parsed ? parsed.servers : undefined;
@@ -435,8 +445,9 @@ const AddServer = view<{ readonly context: Context; readonly added: (id: string)
       for (const server of servers) await actions.put(server.name, server.entry);
       props.added(servers[0]!.name);
     });
-  const pasteError = get(paste.error);
-  const adding = get(paste.saving);
+  const pasted = get(paste);
+  const pasteError = pasted._tag === "Failed" ? pasted.error : undefined;
+  const adding = pasted._tag === "Saving";
   return h.div.class("mcp-add").children(
     Segmented(h, {
       label: "How to add it",
@@ -451,7 +462,7 @@ const AddServer = view<{ readonly context: Context; readonly added: (id: string)
       ? ServerForm(h, {
           props: {
             context: props.context,
-            draft: draftOf("", undefined),
+            draft,
             naming: true,
             submitLabel: "Add server",
             cancel: props.cancel,
@@ -519,9 +530,11 @@ const AddServer = view<{ readonly context: Context; readonly added: (id: string)
 const ServerDetail = view<{ readonly context: Context; readonly id: string; readonly close: () => void }>("ServerDetail", (h, props, model) => {
   const { context } = props;
   const editing = local(model, "editing", false);
+  const draft = local(model, "draft", () => draftOf(props.id, undefined));
   const toolsOpen = local(model, "toolsOpen", false);
   const server = context.actions.state()?.servers.find((candidate) => candidate.name === props.id);
   if (server === undefined) return null;
+  const turnFailed = context.switches.failed(server);
   const reached = server.tools.filter((tool) => tool.exposure !== "hidden").length;
   const title = server.server?.title ?? server.server?.name;
   const tip = "Code mode keeps them out of the model's tool list until it searches for them; Direct lists them like a built-in tool";
@@ -565,16 +578,21 @@ const ServerDetail = view<{ readonly context: Context; readonly id: string; read
             ? h.button
                 .class("icon-button")
                 .attrs({ type: "button", "aria-label": `Edit ${server.name}`, "data-tip": "Edit" })
-                .on("click", () => (set(editing, true), undefined))
+                .on("click", () => (set(draft, draftOf(server.name, server.entry)), set(editing, true), undefined))
                 .children(PencilIcon(h))
             : null,
           server.sourceKind === "file"
             ? ConfirmDelete(h, { label: `Delete ${server.name}`, tip: "Delete from mcp.json", onConfirm: () => context.remove(props.id, props.close) })
             : null,
-          Toggle(h, { label: `${server.name} on`, checked: server.enabled, onChange: (enabled) => context.setEnabled(server.name, enabled) }),
+          Toggle(h, {
+            label: `${server.name} on`,
+            checked: context.switches.enabled(server),
+            onChange: (enabled) => context.switches.turn(server.name, enabled),
+          }),
         ),
       ),
       server.description ? h.p.class("mcp-server-description").children(server.description) : null,
+      turnFailed ? Warning(h, `Could not turn it ${turnFailed.on ? "on" : "off"}: ${turnFailed.error}`) : null,
       server.error ? Warning(h, server.error) : null,
       server.stderr !== undefined && server.state === "failed"
         ? h.details.class("mcp-stderr").children(h.summary("What it printed"), h.pre(server.stderr))
@@ -586,7 +604,7 @@ const ServerDetail = view<{ readonly context: Context; readonly id: string; read
           ? ServerForm(h, {
               props: {
                 context,
-                draft: draftOf(server.name, server.entry),
+                draft,
                 naming: false,
                 base: server.entry,
                 submitLabel: "Save",
@@ -657,6 +675,21 @@ export default defineWebPlugin({
       cancelSignIn: (server) => reported(`Stopping the sign-in to ${server}`, () => client.channel.call(McpChannels.cancelSignIn, { server })),
       signOut: (server) => reported(`Signing out of ${server}`, () => client.channel.call(McpChannels.signOut, { server })),
     };
+    // Each server's switch turns one turn at a time, the turn asked last showing until it ends. A failed turn is said
+    // by the server's row and details, rather than a toast, while the server is not as it asked.
+    const turns = createOps<string, boolean>();
+    const switches: Switches = {
+      enabled: (server) => {
+        const turn = turns.of(server.name);
+        return turn?._tag === "Running" ? turn.value : server.enabled;
+      },
+      failed: (server) => {
+        const turn = turns.of(server.name);
+        return turn?._tag === "Failed" && turn.value !== server.enabled ? { on: turn.value, error: errorMessage(turn.error) } : undefined;
+      },
+      turn: (server, enabled) =>
+        void turns.run(server, enabled, () => client.channel.call(McpChannels.configure, { server, change: { enabled } })).catch(() => {}),
+    };
     const items = memo((): readonly ServerItem[] =>
       (state()?.servers ?? []).map((server) => ({
         id: server.name,
@@ -664,9 +697,9 @@ export default defineWebPlugin({
         ...(server.server?.version === undefined ? {} : { version: server.server.version }),
         ...(server.icon === undefined ? {} : { icon: server.icon }),
         ...(server.iconDark === undefined ? {} : { iconDark: server.iconDark }),
-        status: statusOf(server),
-        enabled: server.enabled,
-        setEnabled: (enabled) => void actions.configure(server.name, { enabled }).catch(() => {}),
+        status: switches.failed(server) === undefined ? statusOf(server) : { tone: "error", text: `Could not turn it ${server.enabled ? "off" : "on"}` },
+        enabled: switches.enabled(server),
+        setEnabled: (enabled) => switches.turn(server.name, enabled),
         keywords: `mcp server ${server.target} ${server.description ?? ""} ${server.tools.map((tool) => tool.name).join(" ")}`,
       })),
     );
@@ -682,7 +715,7 @@ export default defineWebPlugin({
         await actions.put(server, null);
         close();
       }),
-      setEnabled: plugin.action("turn server on or off", (server: string, enabled: boolean) => actions.configure(server, { enabled })),
+      switches,
       setExposure: plugin.action("set exposure", (server: string, value: string) => actions.configure(server, { exposure: value as Exposure })),
       setToolExposure: plugin.action("set tool exposure", (server: string, tool: string, value: string) =>
         actions.configure(server, { tools: { [tool]: value === "default" ? null : (value as Exposure) } }),
