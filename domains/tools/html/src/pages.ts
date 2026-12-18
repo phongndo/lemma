@@ -1,13 +1,13 @@
 import { Dialog } from "@lemma/look";
 import { ThreadRoute } from "@lemma/sessions";
 import type { ThreadViewProps } from "@lemma/threads";
-import { effect, latest, onCleanup, owned, ref, signal, view } from "@lemma/web";
+import { effect, latest, memo, onCleanup, owned, ref, signal, view } from "@lemma/web";
 import type { Accessor, RouterService, WebPluginContext } from "@lemma/web";
 import { loadJson, recordOf, save } from "@lemma/web/storage";
 import { generation } from "./frame.ts";
 import type { HtmlFrame } from "./frame.ts";
-import { assignTab, isRememberedHeights, mergeHeights, recallHeight, rememberHeight } from "./page.ts";
-import type { HeightChange, PageTabs, RenderedPage } from "./page.ts";
+import { NOT_PENDING, assignTab, isRememberedHeights, mergeHeights, pendingAfter, pendingKey, recallHeight, rememberHeight } from "./page.ts";
+import type { HeightChange, PageTabs, Pending, PendingEvent, RenderedPage } from "./page.ts";
 
 /** The pane's view of one page: its id in `Views`, and the `view` of a thread's address (`ThreadRoute`) that opens it. */
 export const PAGE_VIEW = "page";
@@ -82,7 +82,11 @@ export function createPages(deps: {
     save(HEIGHTS_KEY, JSON.stringify(heights));
   };
   const [tabs, setTabs] = signal(loadTabs());
-  const [pending, setPending] = signal<string>();
+  const [waiting, setWaiting] = signal<Pending>(NOT_PENDING);
+  const movePending = (event: PendingEvent) => setWaiting((current) => pendingAfter(current, event));
+  const pending = memo(() => pendingKey(waiting()));
+  /** Each open in the pane, numbered, so its time lets go only what it opened. */
+  let opens = 0;
   const [viewing, view] = signal<DrawnPage>();
   deps.listen(window, "storage", (event) => {
     const { key } = event as StorageEvent;
@@ -119,8 +123,9 @@ export function createPages(deps: {
     openInPane: (page) => {
       const id = thread();
       if (id === undefined) return;
-      setPending(page.key);
-      deps.after(PENDING_MS, () => setPending((key) => (key === page.key ? undefined : key)));
+      const ticket = ++opens;
+      movePending({ _tag: "Opened", key: page.key, ticket });
+      deps.after(PENDING_MS, () => movePending({ _tag: "TimeUp", ticket }));
       // A thread's address naming a view opens it in that thread's pane, as threads.view keeps it (`ThreadRoute`).
       router.navigate(ThreadRoute, { id, view: PAGE_VIEW }, { replace: true });
     },
@@ -128,7 +133,7 @@ export function createPages(deps: {
     tabPage: (tab) => pending() ?? tabs()[tab],
     showInTab: (tab, key = pending()) => {
       if (key === undefined) return;
-      setPending(undefined);
+      movePending({ _tag: "Taken" });
       const next = assignTab(loadTabs(), tab, key);
       save(TABS_KEY, JSON.stringify(next));
       setTabs(next);

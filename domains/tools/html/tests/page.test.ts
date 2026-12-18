@@ -14,6 +14,9 @@ import {
   pageOf,
   recallHeight,
   rememberHeight,
+  NOT_PENDING,
+  pendingAfter,
+  pendingKey,
 } from "../src/page.ts";
 import type { RememberedHeights } from "../src/page.ts";
 
@@ -201,5 +204,18 @@ describe("what windows store", () => {
     for (let tab = 0; tab <= REMEMBERED_TABS; tab++) tabs = assignTab(tabs, `t${tab}`, "a");
     expect(Object.keys(tabs)).toHaveLength(REMEMBERED_TABS);
     expect(tabs).not.toHaveProperty("t0");
+  });
+});
+
+describe("pendingAfter", () => {
+  it("lets a page opened in the pane go only by the time of the open that asked for it", () => {
+    const first = pendingAfter(NOT_PENDING, { _tag: "Opened", key: "a", ticket: 1 });
+    expect(pendingKey(first)).toBe("a");
+    const again = pendingAfter(first, { _tag: "Opened", key: "a", ticket: 2 });
+    expect(pendingAfter(again, { _tag: "TimeUp", ticket: 1 })).toBe(again);
+    expect(pendingAfter(again, { _tag: "TimeUp", ticket: 2 })).toBe(NOT_PENDING);
+    expect(pendingAfter(again, { _tag: "Taken" })).toBe(NOT_PENDING);
+    expect(pendingAfter(NOT_PENDING, { _tag: "TimeUp", ticket: 1 })).toBe(NOT_PENDING);
+    expect(pendingKey(NOT_PENDING)).toBeUndefined();
   });
 });

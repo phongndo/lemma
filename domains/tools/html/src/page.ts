@@ -186,3 +186,31 @@ export const assignTab = (tabs: PageTabs, tab: string, key: string): PageTabs =>
   const { [tab]: _, ...rest } = tabs;
   return Object.fromEntries([...Object.entries(rest), [tab, key] as const].slice(-REMEMBERED_TABS));
 };
+
+/**
+ * A page opened in the pane, waiting for a tab to take it: none, or the page `key` by the open that asked for it
+ * (`ticket`), so only that open's time lets it go, not an earlier one's.
+ */
+export type Pending = { readonly _tag: "None" } | { readonly _tag: "Opening"; readonly key: string; readonly ticket: number };
+
+export const NOT_PENDING: Pending = { _tag: "None" };
+
+export type PendingEvent =
+  | { readonly _tag: "Opened"; readonly key: string; readonly ticket: number }
+  | { readonly _tag: "TimeUp"; readonly ticket: number }
+  | { readonly _tag: "Taken" };
+
+/** What waits after `event`: a time up lets go only the open it was started for. */
+export const pendingAfter = (pending: Pending, event: PendingEvent): Pending => {
+  switch (event._tag) {
+    case "Opened":
+      return { _tag: "Opening", key: event.key, ticket: event.ticket };
+    case "TimeUp":
+      return pending._tag === "Opening" && pending.ticket === event.ticket ? NOT_PENDING : pending;
+    case "Taken":
+      return NOT_PENDING;
+  }
+};
+
+/** The page waiting, by its key. */
+export const pendingKey = (pending: Pending): string | undefined => (pending._tag === "Opening" ? pending.key : undefined);
