@@ -86,9 +86,10 @@ export const slots = async (): Promise<string> => {
   await page.waitForSelector(".palette", { state: "detached", timeout: 5_000 }).catch(() => assert.fail("the palette's key did not close it"));
   // Completions: the bundled `@` finds the project's files, and Enter writes the pick in place of the word.
   await page.click("textarea");
-  await page.keyboard.type("see @compo");
-  // While a word's answers are on their way the list shows the last word's (busy), and Enter picks the row marked then:
-  // the file is picked once this word's answers are in and mark it.
+  // A word only the file matches: fff ranks by its scan and by what was opened lately, so `compo` may put the folder
+  // `src/components` first. While a word's answers are on their way the list shows the last word's (busy), and Enter
+  // picks the row marked then: the file is picked once this word's answers are in and mark it.
+  await page.keyboard.type("see @composer");
   await page
     .waitForSelector('.completions [role=listbox][aria-busy="false"] .completion[aria-selected="true"] >> text=Composer.tsx', { timeout: 5_000 })
     .catch(() => assert.fail("typing @ does not offer the project's files, first"));
