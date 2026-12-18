@@ -6,6 +6,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { lazyViews, live, local, onUnmount, owned, Portal, ref, view } from "../src/live.ts";
 import { effect, get, ownState, pageState, registry, root, set, state } from "../src/reactive.ts";
 import { createNow } from "../src/now.ts";
+import { Isolated } from "../src/draw.ts";
 
 /** Waits until `check` passes: a change is drawn once it has been taken in, not at once. */
 const until = (check: () => void) => vi.waitFor(check);
@@ -203,6 +204,27 @@ describe("an instance's own", () => {
     set(shown, false);
     await until(() => expect(events).toEqual(["unmounted"]));
     expect(element.querySelector("i")).toBeNull();
+  });
+
+  test("a view whose first draw throws lets go of what it made for itself", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const tick = state(0);
+      const seen: number[] = [];
+      const events: string[] = [];
+      const Broken = view("Broken", (_h, _props, model) => {
+        owned(model, "watch", () => effect(() => void seen.push(get(tick))));
+        onUnmount(model, "log", () => events.push("unmounted"));
+        throw new Error("first draw failed");
+      });
+      const element = mount(view("Host", (h) => h.div(Isolated(h, { component: Broken }))));
+      await until(() => expect(element.querySelector("div")).not.toBeNull());
+      await until(() => expect(events).toEqual(["unmounted"]));
+      set(tick, 1);
+      expect(seen).toEqual([0]);
+    } finally {
+      errors.mockRestore();
+    }
   });
 });
 

@@ -85,15 +85,23 @@ const changed = (instance: Tracked) => () => {
 const drawTracked = <A>(id: string, draw: () => A): A => {
   const instance = tracked(id);
   const read = new Set<Readable<unknown>>();
-  const result = tracking(
-    {
-      read: (atom) => {
-        read.add(atom);
-        return registry.get(atom);
+  let result: A;
+  try {
+    result = tracking(
+      {
+        read: (atom) => {
+          read.add(atom);
+          return registry.get(atom);
+        },
       },
-    },
-    draw,
-  );
+      draw,
+    );
+  } catch (error) {
+    // Effect UI closes an instance whose draw throws, and one whose first draw throws never starts the Subscription
+    // whose end releases it: it ends here.
+    release(id);
+    throw error;
+  }
   for (const [atom, unsubscribe] of instance.reads) {
     if (read.has(atom)) continue;
     unsubscribe();
