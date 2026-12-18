@@ -1,7 +1,7 @@
 import type { SessionInfo, SessionMarks } from "@lemma/sessions";
 import { formatKeys, withKeys } from "@lemma/web/keys";
 import { sessionTitle, ThreadActions, SidebarRow } from "@lemma/threads";
-import { SidebarActions, SidebarFooter } from "@lemma/frame";
+import { SidebarActions, SidebarFooter, menuActions } from "@lemma/frame";
 import type { LayoutService } from "@lemma/frame";
 import { Each, get, latest, local, onUnmount, owned, peek, ref, set, untrack, view } from "@lemma/web";
 import type { ThreadAttention, ThreadsService } from "@lemma/threads";
@@ -62,7 +62,8 @@ export interface Deps {
 /** A thread's row, as the `sidebar.row` part draws it: it follows the thread as it changes. */
 const makeThreadItem = (deps: Deps) => {
   const { threads, slots } = deps;
-  const actionsFor = (session: SessionInfo) => slots.list(ThreadActions).filter((action) => action.when?.(session) ?? true);
+  // Another plugin's `when` that throws is its fault: its item leaves, and the row draws with the rest.
+  const actionsFor = (session: SessionInfo) => menuActions(slots, ThreadActions, session);
   return view<{ readonly id: string; readonly onPick: () => void }>("SidebarThread", (h, props) => {
     const { id } = props;
     const session = deps.sessionOf(id);

@@ -1,5 +1,5 @@
 import { currentSlots, island, local, peek, ref, view } from "@lemma/web";
-import type { Island } from "@lemma/web";
+import type { Island, SlotItem } from "@lemma/web";
 import { copyText } from "@lemma/web/clipboard";
 import { codePlaces, createBlockLexer, CodeBlocks, Icon } from "@lemma/look";
 import type { CodeBlock, CodeBlockRenderer, IconName, MarkdownBlock, MarkdownProps } from "@lemma/look";
@@ -66,7 +66,15 @@ const codeBlock = (block: CodeBlock, renderers: readonly CodeBlockRenderer[]): {
   wrap.append(pre, tools);
 
   // The first matching renderer fills the block: in place of the code, or for a preview, beside it behind a toggle.
-  const renderer = renderers.find((candidate) => candidate.match(block.lang));
+  const renderer = renderers.find((candidate) => {
+    try {
+      return candidate.match(block.lang);
+    } catch (error) {
+      // Its plugin's fault, not this part's: it leaves the slot after this draw, and the next draw renders without it.
+      queueMicrotask(() => currentSlots()?.fail(CodeBlocks, candidate as SlotItem<CodeBlockRenderer>, error));
+      return false;
+    }
+  });
   if (renderer !== undefined) {
     const target = document.createElement("div");
     target.className = renderer.preview ? "code-preview" : "code-render";

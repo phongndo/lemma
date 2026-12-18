@@ -7,7 +7,7 @@ import { inDesktop, Layout, SidebarActions, SidebarRegion } from "@lemma/frame";
 import { Workspace } from "@lemma/workspace/web";
 import { Slots, WebPlugins, defineWebPlugin, effect, memo, on, signal, untrack, view } from "@lemma/web";
 import type { Action } from "@lemma/actions";
-import type { Content, LiveH } from "@lemma/web";
+import type { Content, LiveH, SlotItem } from "@lemma/web";
 import { CommandIcon, PenSquareIcon, SearchIcon, iconView } from "@lemma/look";
 import { createNow } from "@lemma/web/now";
 import { afterArchiving, draftRows, flagsOf, nestedAgents, nextNeeding, sections, stepFrom, transitioned } from "./list.ts";
@@ -154,6 +154,16 @@ export default defineWebPlugin({
     slots.add(SidebarRegion, { id: "sidebar", phase: "default", component: makeSidebar(deps, plugin) });
     slots.add(SidebarRowPart, { id: "sidebar.row", phase: "default", component: makeThreadRow(plugin) });
 
+    /** Runs another plugin's action: what it throws, or what its promise rejects with, is that plugin's fault, as the keymap has it. */
+    const runAction = (found: SlotItem<Action>) => {
+      const fail = (error: unknown) => slots.fail(Actions, found, error);
+      try {
+        const result: unknown = found.run();
+        if (typeof (result as PromiseLike<unknown> | undefined)?.then === "function") (result as PromiseLike<unknown>).then(undefined, fail);
+      } catch (error) {
+        fail(error);
+      }
+    };
     // Its head's buttons, across from the toggle: the palette, search in the palette's thread search, and a new thread.
     const actionButton = (id: string, order: number, label: string, action: string, icon: (h: LiveH) => Content) =>
       slots.add(SidebarActions, {
@@ -161,7 +171,7 @@ export default defineWebPlugin({
         order,
         component: view<{ readonly onPick: () => void }>("SidebarAction", (h, props) => {
           const found = slots.get(Actions, action);
-          return found === undefined ? null : HeadButton(h, { label, keys: keysOf(action), run: () => found.run(), onPick: props.onPick }, icon(h));
+          return found === undefined ? null : HeadButton(h, { label, keys: keysOf(action), run: () => runAction(found), onPick: props.onPick }, icon(h));
         }),
       });
     actionButton("sidebar.palette", 5, "Command palette", ActionIds.palette, CommandIcon);

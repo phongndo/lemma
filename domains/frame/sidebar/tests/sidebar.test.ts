@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 import type { SessionInfo } from "@lemma/sessions";
-import { SidebarRowPart } from "@lemma/threads";
-import type { ThreadDraft, ThreadsService } from "@lemma/threads";
+import { SidebarRowPart, ThreadActions } from "@lemma/threads";
+import type { ThreadAction, ThreadDraft, ThreadsService } from "@lemma/threads";
 import { get, island, providePageSlots, set, state } from "@lemma/web";
 import type { Slot, SlotItem, SlotsService } from "@lemma/web";
 import { noMarks, nestedAgents, sections } from "../src/list.ts";
@@ -51,14 +51,19 @@ const thread = (id: string, at: number, extra: Partial<SessionInfo> = {}): Sessi
   ...extra,
 });
 
-/** The page's slots, holding only the row part: what the sidebar draws its threads with. */
-const pageSlots = (): SlotsService => {
+/** The page's slots, holding the row part (what the sidebar draws its threads with) and the threads' menu items. */
+const pageSlots = (actions: readonly SlotItem<ThreadAction>[], fail: SlotsService["fail"]): SlotsService => {
   const row: readonly SlotItem<any>[] = [{ id: "sidebar.row", component: makeThreadRow(plugin) }];
-  const items = (slot: Slot<any>): readonly SlotItem<any>[] => (slot === SidebarRowPart ? row : []);
-  return { list: items, first: (slot: Slot<any>) => items(slot)[0], get: () => undefined, fail: () => {} } as unknown as SlotsService;
+  const items = (slot: Slot<any>): readonly SlotItem<any>[] => (slot === SidebarRowPart ? row : slot === ThreadActions ? actions : []);
+  return { list: items, first: (slot: Slot<any>) => items(slot)[0], get: () => undefined, fail } as unknown as SlotsService;
 };
 
-const drawSidebar = (sessions: readonly SessionInfo[], drafts: ReadonlyMap<string, ThreadDraft> = new Map()) => {
+const drawSidebar = (
+  sessions: readonly SessionInfo[],
+  drafts: ReadonlyMap<string, ThreadDraft> = new Map(),
+  actions: readonly SlotItem<ThreadAction>[] = [],
+  fail: SlotsService["fail"] = () => {},
+) => {
   const list = state(sessions);
   const activeId = state<string | undefined>(undefined);
   const threads = {
@@ -74,9 +79,10 @@ const drawSidebar = (sessions: readonly SessionInfo[], drafts: ReadonlyMap<strin
     preload: () => {},
   } as unknown as ThreadsService;
   const lists = () => sections(get(list), noMarks);
+  const slots = pageSlots(actions, fail);
   const deps: Deps = {
     threads,
-    slots: { list: () => [] } as unknown as SlotsService,
+    slots,
     layout: { toggleSidebar: () => {}, closeDrawer: () => {}, sidebarHidden: () => false },
     now: () => 60_000,
     lists,
@@ -94,7 +100,7 @@ const drawSidebar = (sessions: readonly SessionInfo[], drafts: ReadonlyMap<strin
     shortcut: () => undefined,
     keysOf: () => undefined,
   };
-  providePageSlots(pageSlots());
+  providePageSlots(slots);
   const element = document.createElement("div");
   document.body.append(element);
   islands.push(island(makeSidebar(deps, plugin), { onPick: () => {} }, element));
@@ -130,6 +136,26 @@ describe("the sidebar", () => {
     expect(element.querySelector(".archived-head > span")?.textContent).toBe("Archived (1)");
     expect(element.querySelector(".archived-rows li")).toBeNull();
     expect(element.querySelector(".thread-empty")).toBeNull();
+  });
+
+  test("a thread action whose `when` throws is its plugin's fault, left out, and the rows still show", async () => {
+    const broken: SlotItem<ThreadAction> = {
+      id: "broken",
+      label: () => "Broken",
+      when: () => {
+        throw new Error("no when");
+      },
+      run: () => {},
+    };
+    const fine: SlotItem<ThreadAction> = { id: "fine", label: () => "Fine", run: () => {} };
+    const fail = vi.fn();
+    const { element } = drawSidebar([thread("a", 2), thread("b", 1)], new Map(), [broken, fine], fail);
+    await vi.waitFor(() => expect(element.querySelectorAll("ul.sorted .thread-title").length).toBe(2));
+    expect(fail).toHaveBeenCalledWith(ThreadActions, broken, expect.objectContaining({ message: "no when" }));
+    // The rest of the menu is still there: a right-click opens it, in place of the browser's.
+    const right = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+    element.querySelector(".thread-row")!.dispatchEvent(right);
+    expect(right.defaultPrevented).toBe(true);
   });
 
   test("shows the open thread among the folded archived, and says when nothing is listed", async () => {

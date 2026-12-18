@@ -22,7 +22,11 @@ import { DropIdle, dropMoved } from "../src/components/picture.ts";
 import { MenuClosed, menuMoved } from "../src/components/popover.ts";
 
 /** Slots over plain atoms, holding the kit's parts: what drawing reads of the page's. */
-const pageSlots = () => {
+const pageSlots = (
+  fail: (slot: Slot<any>, item: SlotItem<any>, error: unknown) => void = (_slot, _item, error) => {
+    throw error;
+  },
+) => {
   const items = new Map<string, ReturnType<typeof state<readonly SlotItem<any>[]>>>();
   const atomOf = (slot: Slot<any>) => {
     let found = items.get(slot.name);
@@ -32,9 +36,7 @@ const pageSlots = () => {
   const service = {
     list: (slot: Slot<any>) => get(atomOf(slot)),
     first: (slot: Slot<any>) => get(atomOf(slot))[0],
-    fail: (_slot: Slot<any>, _item: SlotItem<any>, error: unknown) => {
-      throw error;
-    },
+    fail,
   } as unknown as SlotsService;
   const put = <T>(slot: Slot<T>, next: readonly SlotItem<T>[]) => set(atomOf(slot), next);
   const part = (slot: Slot<any>, component: unknown) => put(slot, [{ id: `kit.${slot.name}`, component }]);
@@ -413,6 +415,32 @@ describe("markdown", () => {
     };
     slots.put(CodeBlocks, [{ id: "upper", ...renderer }]);
     await vi.waitFor(() => expect(element.querySelector(".md .code-render b")?.textContent).toBe("LET X = 1"));
+  });
+});
+
+describe("markdown's renderers", () => {
+  test("one whose match throws is its plugin's fault, and the code shows through the next", async () => {
+    const failed: [Slot<any>, SlotItem<any>, unknown][] = [];
+    const slots = pageSlots((slot, item, error) => void failed.push([slot, item, error]));
+    providePageSlots(slots.service);
+    const broken: SlotItem<CodeBlockRenderer> = {
+      id: "broken",
+      match: () => {
+        throw new Error("no match");
+      },
+      render: () => {},
+    };
+    const upper: SlotItem<CodeBlockRenderer> = {
+      id: "upper",
+      match: (lang) => lang === "ts",
+      render: (block, target) => void target.append(Object.assign(document.createElement("b"), { textContent: block.code.toUpperCase() })),
+    };
+    slots.put(CodeBlocks, [broken, upper]);
+    const Host = view("Host", (h) => Markdown(h, { text: "```ts\nlet x = 1\n```\n" }));
+    const { element } = mount(Host, {});
+    await vi.waitFor(() => expect(element.querySelector(".md .code-render b")?.textContent).toBe("LET X = 1"));
+    await vi.waitFor(() => expect(failed.map(([slot, item]) => [slot, item])).toEqual([[CodeBlocks, broken]]));
+    expect((failed[0]![2] as Error).message).toBe("no match");
   });
 });
 

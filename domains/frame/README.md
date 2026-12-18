@@ -26,6 +26,13 @@ What the contract offers in each of the [five shapes](../../docs/plugins.md#the-
 | Call      | `Dialogs`, `Layout`                                                         |
 | Serve     | `Dialogs`, `Layout`: a plugin providing one replaces the frame's            |
 
+## Menus
+
+A menu about one thing (a thread, a project) lists a slot of `MenuAction`s.
+
+- List the items that apply with `menuActions(slots, slot, subject)`, and draw them with `ActionMenu`.
+- An item whose `when`, `label`, `confirm`, or `run` throws is the fault of the plugin that added it (`slots.fail`). It leaves its slot, and the menu shows the rest. A promise `run` returns that rejects is the same.
+
 ## Dialogs
 
 One dialog shows at a time. Its state is `Closed`, or `Open` with the dialog's id, its subject, and the opening's `seq` (`DialogState`).

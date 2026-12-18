@@ -59,9 +59,11 @@ export interface MenuAction<Subject, Control = undefined> {
    * Deleting one thing says `CONFIRM_DELETE` (`@lemma/look`), as everywhere one thing is deleted in place.
    */
   readonly confirm?: (subject: Subject) => string | undefined;
+  /** Whether it applies to the subject: a menu lists it through `menuActions`, where a throw leaves it out as its plugin's fault. */
   readonly when?: (subject: Subject) => boolean;
   /** Starts a group: a separator comes before it. */
   readonly section?: boolean;
+  /** What it throws, or what a promise it returns rejects with, is its plugin's fault (`slots.fail`), and the item leaves. */
   readonly run: (subject: Subject, control: Control) => void;
 }
 
@@ -118,7 +120,7 @@ export const holdWhileRead =
     };
   };
 
-export { ActionMenu } from "./menu.ts";
+export { ActionMenu, menuActions } from "./menu.ts";
 export { createDialogs, DialogClosed, dialogMoved, dialogOpen } from "./dialogs.ts";
 export type { DialogMove, DialogOpening, DialogsService, DialogState } from "./dialogs.ts";
 export { FRAME_CONTRACT } from "./version.ts";
