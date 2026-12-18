@@ -1,7 +1,8 @@
-import { latest, local, peek, Portal, ref, view } from "@lemma/web";
+import { latest, local, onUnmount, peek, Portal, ref, view } from "@lemma/web";
 import { listKey, quickKey, wrapStep } from "@lemma/web/keys";
 import { createQuickHold } from "@lemma/web/quick-pick";
 import type { SearchListProps } from "@lemma/look";
+import { holdFocus } from "./focus-return.ts";
 
 /** How many options PgUp and PgDn move. */
 const PAGE = 8;
@@ -36,10 +37,11 @@ const Row = view<{
     .children(row.content(h)),
 );
 
-/** What an instance keeps between draws: its elements, and what its rows were scrolled for. */
+/** What an instance keeps between draws: its elements, what its rows were scrolled for, and the frame that scrolls them. */
 interface Kept {
   list?: HTMLElement | undefined;
   scrolled?: { readonly active: number; readonly rows: SearchListProps["rows"] };
+  frame?: number | undefined;
 }
 
 /**
@@ -52,7 +54,6 @@ export const SearchList = view<SearchListProps>("SearchList", (h, props, model) 
   // Unique per instance: the page could show two lists.
   const listId = local(model, "id", () => `search-list-${++lists}`);
   const id = peek(listId);
-  const previous = local(model, "previous", () => document.activeElement as HTMLElement | null);
   const hold = peek(local(model, "hold", () => createQuickHold()));
   const kept = peek(local<Kept>(model, "kept", () => ({})));
   const now = latest(model, "props", props);
@@ -63,9 +64,17 @@ export const SearchList = view<SearchListProps>("SearchList", (h, props, model) 
   if (kept.scrolled?.active !== props.active || kept.scrolled.rows !== props.rows) {
     kept.scrolled = { active: props.active, rows: props.rows };
     const index = props.active;
-    // In the next frame: the portal draws the rows after this draw.
-    requestAnimationFrame(() => kept.list?.querySelector(`[data-index="${index}"]`)?.scrollIntoView({ block: "nearest" }));
+    // In the next frame: the portal draws the rows after this draw. One frame at a time, and none once the list is gone.
+    if (kept.frame !== undefined) cancelAnimationFrame(kept.frame);
+    kept.frame = requestAnimationFrame(() => {
+      kept.frame = undefined;
+      kept.list?.querySelector(`[data-index="${index}"]`)?.scrollIntoView({ block: "nearest" });
+    });
   }
+  onUnmount(model, "frame", () => {
+    if (kept.frame !== undefined) cancelAnimationFrame(kept.frame);
+    kept.frame = undefined;
+  });
 
   const onKeyDown = (event: KeyboardEvent) => {
     hold.track(event);
@@ -147,8 +156,10 @@ export const SearchList = view<SearchListProps>("SearchList", (h, props, model) 
                 .onMount(
                   ref<HTMLInputElement>((field) => {
                     now().field?.(field);
+                    // What had focus as it attached, which takes it back when it closes.
+                    const giveBack = holdFocus(field.closest('[role="dialog"]') ?? field);
                     field.focus();
-                    return () => peek(previous)?.focus?.();
+                    return giveBack;
                   }),
                 ),
               props.trail,

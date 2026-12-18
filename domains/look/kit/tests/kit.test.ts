@@ -114,6 +114,61 @@ describe("focus", () => {
     await vi.waitFor(() => expect(document.activeElement).toBe(before));
   });
 
+  test("a dialog that replaces another, as the next of two questions does, gives the focus back to what had it before the first", async () => {
+    providePageSlots(pageSlots().service);
+    const before = document.createElement("button");
+    document.body.append(before);
+    before.focus();
+    const queue = state<readonly string[]>(["1", "2"]);
+    const Host = view("Host", (h) => {
+      const id = get(queue)[0];
+      return id === undefined
+        ? h.p("closed")
+        : Dialog(h, { label: `Question ${id}`, children: h.button.attr("aria-label", `Answer ${id}`).children("OK") }, { key: id });
+    });
+    const { element } = mount(Host, {});
+    await vi.waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("Answer 1"));
+    set(queue, ["2"]);
+    await vi.waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("Answer 2"));
+    set(queue, []);
+    await vi.waitFor(() => expect(element.textContent).toBe("closed"));
+    await vi.waitFor(() => expect(document.activeElement).toBe(before));
+  });
+
+  test("a search list that replaces a dialog gives the focus back to what had it before the dialog", async () => {
+    providePageSlots(pageSlots().service);
+    const before = document.createElement("button");
+    document.body.append(before);
+    before.focus();
+    const showing = state<"dialog" | "list" | undefined>("dialog");
+    const Host = view("Host", (h) => {
+      const shown = get(showing);
+      if (shown === "dialog") return Dialog(h, { label: "Ask", children: h.button.attr("aria-label", "Answer").children("OK") });
+      if (shown === "list") {
+        return SearchList(h, {
+          value: "",
+          onInput: () => {},
+          fieldLabel: "Find",
+          rows: [],
+          active: 0,
+          onActive: () => {},
+          onPick: () => {},
+          onSubmit: () => {},
+          onEscape: () => {},
+          onClose: () => {},
+        });
+      }
+      return h.p("closed");
+    });
+    const { element } = mount(Host, {});
+    await vi.waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("Answer"));
+    set(showing, "list");
+    await vi.waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("Find"));
+    set(showing, undefined);
+    await vi.waitFor(() => expect(element.textContent).toBe("closed"));
+    await vi.waitFor(() => expect(document.activeElement).toBe(before));
+  });
+
   test("a popover focuses its menu as it opens, and Escape gives the focus back to its trigger", async () => {
     providePageSlots(pageSlots().service);
     const Host = view("Host", (h) =>
@@ -202,6 +257,39 @@ describe("search list scrolling", () => {
     set(active, 3);
     await vi.waitFor(() => expect(scrolled).toContain("3"));
     spy.mockRestore();
+  });
+
+  test("leaves no frame waiting once it is gone", async () => {
+    providePageSlots(pageSlots().service);
+    // Frames that never come: what is asked for stays waiting unless it is cancelled.
+    const waiting = new Set<number>();
+    let frames = 0;
+    const requested = vi.spyOn(window, "requestAnimationFrame").mockImplementation(() => {
+      waiting.add(++frames);
+      return frames;
+    });
+    const cancelled = vi.spyOn(window, "cancelAnimationFrame").mockImplementation((id) => void waiting.delete(id));
+    const Host = view("Host", (h) =>
+      SearchList(h, {
+        value: "",
+        onInput: () => {},
+        fieldLabel: "Find",
+        rows: [{ type: "option", index: 0, content: () => "row 0" }],
+        active: 0,
+        onActive: () => {},
+        onPick: () => {},
+        onSubmit: () => {},
+        onEscape: () => {},
+        onClose: () => {},
+      }),
+    );
+    const { made } = mount(Host, {});
+    await vi.waitFor(() => expect(document.querySelector("[data-portal] .palette-row")).not.toBeNull());
+    made.dispose();
+    await vi.waitFor(() => expect(document.querySelector("[data-portal]")).toBeNull());
+    requested.mockRestore();
+    cancelled.mockRestore();
+    expect([...waiting]).toEqual([]);
   });
 });
 

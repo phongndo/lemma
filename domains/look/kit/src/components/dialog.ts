@@ -1,20 +1,21 @@
-import { Portal, latest, local, peek, ref, view } from "@lemma/web";
+import { Portal, latest, ref, view } from "@lemma/web";
 import type { DialogProps } from "@lemma/look";
 import { Icon } from "@lemma/look";
+import { holdFocus } from "./focus-return.ts";
 
 const FOCUSABLE = "button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])";
 
 /**
  * Modal shell: backdrop, Esc to close, focus moved in on open and restored on
- * close, Tab kept inside. Without a `title` there is no header: the body leads
- * (a search field) and names the dialog through `label`. It draws at the end of
+ * close, Tab kept inside. Focus goes back to what had it as the dialog
+ * attached, through any dialog it replaced (`holdFocus`). Without a `title`
+ * there is no header: the body leads (a search field) and names the dialog
+ * through `label`. It draws at the end of
  * the page's body (`Portal`); its keys and the backdrop's press are native
  * listeners, which read the latest props.
  */
 export const Dialog = view<DialogProps>("Dialog", (h, props, model) => {
   const now = latest(model, "props", props);
-  // What had focus as it opened, which takes it back when it closes.
-  const previous = local(model, "previous", () => document.activeElement as HTMLElement | null);
   return Portal(h, (h) =>
     h.div
       .class("backdrop")
@@ -34,6 +35,8 @@ export const Dialog = view<DialogProps>("Dialog", (h, props, model) => {
           .attrs({ role: "dialog", "aria-modal": "true", "aria-label": props.label, tabindex: "-1" })
           .onMount(
             ref<HTMLDivElement>((panel) => {
+              // What had focus as it attached, which takes it back when it closes.
+              const giveBack = holdFocus(panel);
               const focusables = () => [...panel.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => !el.hasAttribute("disabled"));
               const keydown = (event: KeyboardEvent) => {
                 const onClose = now().onClose;
@@ -67,7 +70,7 @@ export const Dialog = view<DialogProps>("Dialog", (h, props, model) => {
               });
               return () => {
                 panel.removeEventListener("keydown", keydown);
-                peek(previous)?.focus?.();
+                giveBack();
               };
             }),
           )
