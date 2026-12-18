@@ -57,6 +57,8 @@ const start = () => {
     { id: "test.alpha", title: "Alpha", keys: "mod+k", run: () => {} },
     { id: "test.beta", title: "Beta", keys: "mod+j", run: () => {} },
   ];
+  /** What it reported: each failure's message and what it says failed. */
+  const reports: [string, string | undefined][] = [];
   const services = {
     slots: {
       add: (slot: Slot<any>, item: any) => (added.set(slot.name, [...(added.get(slot.name) ?? []), item]), () => {}),
@@ -72,7 +74,7 @@ const start = () => {
         return call.promise;
       },
     },
-    notify: { toast: () => 0, report: () => {} },
+    notify: { toast: () => 0, report: (error: unknown, context?: string) => void reports.push([(error as Error).message, context]) },
   };
   const context = {
     id: "actions.keys-page",
@@ -87,7 +89,7 @@ const start = () => {
     definition.setup(services, context);
   });
   const section = added.get(SettingsSections.name)!.find((item) => item.id === SectionIds.keyboard);
-  return { section, writes, list };
+  return { section, writes, list, reports };
 };
 
 const remove = (element: HTMLElement, title: string) => element.querySelector<HTMLButtonElement>(`[aria-label^="Remove "][aria-label$=" from ${title}"]`)!;
@@ -95,8 +97,8 @@ const remove = (element: HTMLElement, title: string) => element.querySelector<HT
 const unbound = (element: HTMLElement, title: string) => remove(element, title) === null;
 
 describe("Settings › Keyboard", () => {
-  it("keeps a later change shown when an earlier one fails, and writes them one at a time", async () => {
-    const { section, writes, list } = start();
+  it("writes the changes one at a time, each over what is saved, so one that fails is neither shown nor written again", async () => {
+    const { section, writes, list, reports } = start();
     const element = mount(section.body);
     await vi.waitFor(() => expect(remove(element, "Beta")).not.toBeNull());
     remove(element, "Alpha").click();
@@ -105,14 +107,19 @@ describe("Settings › Keyboard", () => {
     await vi.waitFor(() => expect(unbound(element, "Beta")).toBe(true));
     // The second waits for the first: two writes of the whole list at once could land in either order.
     expect(writes).toHaveLength(1);
+    expect(writes[0]!.values).toEqual({ bindings: ["test.alpha ="] });
     writes[0]!.fail(new Error("refused"));
-    // The first failing leaves the second shown, and writes it.
+    // The first failing shows Alpha's key again, says why, and leaves the second shown.
     await vi.waitFor(() => expect(writes).toHaveLength(2));
+    await vi.waitFor(() => expect(unbound(element, "Alpha")).toBe(false));
     expect(unbound(element, "Beta")).toBe(true);
-    const bindings = ["test.alpha =", "test.beta ="];
+    expect(reports).toEqual([["refused", "Could not save the shortcut"]]);
+    // The second is written over what is saved: without the first.
+    const bindings = ["test.beta ="];
     expect(writes[1]!.values).toEqual({ bindings });
     set(list, [keymap(bindings)]);
     writes[1]!.done({} as ReloadResult);
-    await vi.waitFor(() => expect(unbound(element, "Alpha") && unbound(element, "Beta")).toBe(true));
+    await vi.waitFor(() => expect(unbound(element, "Beta")).toBe(true));
+    expect(unbound(element, "Alpha")).toBe(false);
   });
 });

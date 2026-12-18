@@ -14,6 +14,7 @@ import {
   local,
   memo,
   Notify,
+  ownState,
   ref,
   runWithOwner,
   set,
@@ -24,7 +25,6 @@ import {
 import type { Accessor, LiveH, WebPluginsService, SlotItem, SlotsService } from "@lemma/web";
 import { PlusIcon, Popover, RefreshIcon, SearchField, SearchIcon, XIcon, iconView } from "@lemma/look";
 import { plural } from "@lemma/web/format";
-import { createOps } from "@lemma/web/ops";
 import styles from "./keys-page.css?inline";
 
 const SECTION = SectionIds.keyboard;
@@ -46,11 +46,16 @@ interface Line {
   readonly element: Element;
 }
 
+/** A change to the shortcuts: what it makes of those saved when its write runs. */
+type Change = (saved: KeyOverrides) => KeyOverrides;
+
 interface Deps {
   readonly slots: SlotsService;
   readonly webPlugins: WebPluginsService;
+  /** The shortcuts shown: those saved, with each change not yet written applied in the order asked. */
   readonly overrides: () => KeyOverrides;
-  readonly save: (next: KeyOverrides) => Promise<void>;
+  /** Asks for `change`: written once every change asked before it has been, over what is saved then. */
+  readonly change: (change: Change) => Promise<void>;
   /** Every action's keys now, for finding conflicts. */
   readonly bound: () => readonly { readonly id: string; readonly keys: readonly string[] }[];
   /**
@@ -61,9 +66,13 @@ interface Deps {
   readonly lines: Map<string, Line>;
 }
 
-/** Sets an action's keys, dropping the override when they are its own again. */
-const setKeys = (deps: Deps, action: Item, next: readonly string[] | undefined) =>
-  void deps.save(withOverride(deps.overrides(), action.id, next, defaultKeys(action.keys)));
+/**
+ * Changes an action's keys, dropping the override when they are its own again. `edit` makes its next keys from those it
+ * has when the write runs, so a change asked while another is written never carries that one. Undefined gives it back
+ * its own.
+ */
+const setKeys = (deps: Deps, action: Item, edit: (keys: readonly string[]) => readonly string[] | undefined) =>
+  void deps.change((saved) => withOverride(saved, action.id, edit(keysFor(action.id, action.keys, saved)), defaultKeys(action.keys)));
 
 /**
  * Once the list has drawn again, focuses the first of the action's lines for `keys` that is there, else the page's +.
@@ -167,7 +176,7 @@ const BindingLine = view<BindingLineProps>("BindingLine", (h, props, model) => {
   const record = (binding: string) => {
     set(recording, false);
     const at = now().binding;
-    setKeys(deps, now().action, at === undefined ? [...keys(), binding] : keys().map((key) => (key === at ? binding : key)));
+    setKeys(deps, now().action, (has) => (at === undefined ? [...has, binding] : has.map((key) => (key === at ? binding : key))));
     focusLine(deps, now().action.id, [binding]);
   };
   const key = props.binding;
@@ -216,7 +225,7 @@ const BindingLine = view<BindingLineProps>("BindingLine", (h, props, model) => {
                 "data-tip": defaults.length === 0 ? "Reset to none" : `Reset to ${defaults.map(formatKeys).join(", ")}`,
               })
               .on("click", () => {
-                setKeys(deps, props.action, undefined);
+                setKeys(deps, props.action, () => undefined);
                 focusLine(deps, props.action.id, [props.binding, ...defaults, undefined]);
                 return undefined;
               })
@@ -228,7 +237,7 @@ const BindingLine = view<BindingLineProps>("BindingLine", (h, props, model) => {
               .attrs({ "aria-label": `Remove ${formatKeys(key)} from ${labelOf(props.action)}`, "data-tip": "Remove" })
               .on("click", () => {
                 const rest = keys().filter((other) => other !== key);
-                setKeys(deps, props.action, rest);
+                setKeys(deps, props.action, (has) => has.filter((other) => other !== key));
                 focusLine(deps, props.action.id, [...rest, undefined]);
                 return undefined;
               })
@@ -272,7 +281,7 @@ const NewBinding = view<NewBindingProps>("NewBinding", (h, props) => {
         props: {
           onKeys: (binding) => {
             props.onDone();
-            setKeys(props.deps, props.action, [...keys(), binding]);
+            setKeys(props.deps, props.action, (has) => [...has, binding]);
             focusLine(props.deps, props.action.id, [binding]);
           },
           onCancel: (refocus) => {
@@ -477,30 +486,35 @@ export default defineWebPlugin({
   requires: { slots: Slots, settings: Settings, webPlugins: WebPlugins, notify: Notify },
   setup: ({ slots, settings, webPlugins, notify }, plugin) => {
     // The shortcuts are one list, written whole: each write waits for the one before, which could otherwise land after
-    // it. The latest asked for shows until its write ends, when the plugin list has it, so a line just focused is not
-    // drawn away; an earlier write failing leaves it shown. A failed latest one shows what is there.
-    const writes = createOps<"bindings", KeyOverrides>();
+    // it. Each is made as it runs, from what is saved then and its own change, so a change that fails is written by no
+    // later one. A change shows from when it is asked until its write ends, when the plugin list has it, so a line just
+    // focused is not drawn away. A change that fails stops showing, and the page says why.
+    const pending = ownState<readonly { readonly seq: number; readonly change: Change }[]>([]);
+    let numbered = 0;
+    let tail: Promise<void> = Promise.resolve();
     const saved = () => overridesFrom(webPlugins.list());
-    const overrides = () => {
-      const writing = writes.of("bindings");
-      return writing?._tag === "Running" ? writing.value : saved();
-    };
-    const save = async (next: KeyOverrides) => {
+    const overrides = () => get(pending).reduce((shown, { change }) => change(shown), saved());
+    const write = async (change: Change) => {
       const keymap = webPlugins.list().find((candidate) => candidate.id === KEYMAP_PLUGIN);
-      if (keymap === undefined) {
-        notify.toast({ level: "error", message: "The keymap plugin is not installed" });
-        return;
-      }
-      await writes
-        .run("bindings", next, () => webPlugins.setConfig(keymap, { bindings: Object.keys(next).length === 0 ? null : formatBindings(next) }))
-        .catch((error: unknown) => notify.report(error, "Could not save the shortcut"));
+      if (keymap === undefined) throw new Error("The keymap plugin is not installed");
+      const next = change(saved());
+      await webPlugins.setConfig(keymap, { bindings: Object.keys(next).length === 0 ? null : formatBindings(next) });
+    };
+    const ask = (change: Change): Promise<void> => {
+      const seq = ++numbered;
+      set(pending, (now) => [...now, { seq, change }]);
+      tail = tail
+        .then(() => write(change))
+        .catch((error: unknown) => notify.report(error, "Could not save the shortcut"))
+        .finally(() => set(pending, (now) => now.filter((each) => each.seq !== seq)));
+      return tail;
     };
     const bound = () => slots.list(Actions).map((action) => ({ id: action.id, keys: keysFor(action.id, action.keys, overrides()) }));
     const deps: Deps = {
       slots,
       webPlugins,
       overrides,
-      save,
+      change: ask,
       bound,
       lines: new Map(),
     };
@@ -513,7 +527,7 @@ export default defineWebPlugin({
       if (found === undefined) asked.set(group, (found = runWithOwner(owner, () => memo(() => group.entries()))));
       return found();
     };
-    const resetAll = plugin.action("reset keys", () => save({}));
+    const resetAll = plugin.action("reset keys", () => ask(() => ({})));
 
     slots.add(SettingsSections, {
       id: SECTION,
