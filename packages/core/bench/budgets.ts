@@ -97,8 +97,10 @@ export const budgets = {
   // drawer's whole path (ids of 24,000 characters), and 220-241 ms and 89-99 ms once it did not; about 204 ms and 100 ms
   // drawing every turn. Drawing only the turns near the view, and the prompt rail's 500 ticks styled alike (2026-12-17,
   // same machine): 32 ms in three runs, about two frames, with no long task (the browser reports those of 50 ms or
-  // more, so 0 is under 50). Advisory, as timings are.
-  "Web thread switch ms / later median": 80,
+  // more, so 0 is under 50). Timed to the end of the frame that paints it, as the keystrokes are (the check had run
+  // before the frame's resize observers scroll to the end, a frame late): 197-203 ms drawing every turn, and 18-19 ms
+  // windowed with the logs of the threads left lately kept, one frame. Advisory, as timings are.
+  "Web thread switch ms / later median": 50,
   "Web thread switch longest task ms / later median": 75,
 } as const;
 

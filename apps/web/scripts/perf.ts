@@ -20,8 +20,8 @@ import { startLemma } from "../../../scripts/e2e.ts";
  * `LEMMA_BENCH_MESSAGES` messages (default 1,000: a prompt and an answer a turn), written by the sessions store, and a
  * short one. Every time is taken in the page (`performance.now()`, animation frames, a `longtask` observer):
  *
- * - switching from the short thread to the long one, from the click on its row until its last message is on screen
- *   (the first switch, then the median of the later ones);
+ * - switching from the short thread to the long one, from the click on its row to the end of the first frame that
+ *   paints its last message on screen (the first switch, then the median of the later ones);
  * - a keystroke in the composer on the long thread, from its `keydown` to the end of the next animation frame after
  *   the character is in the field;
  * - a streamed answer in the long thread (a tool call, then a long answer, a word every `PACE_MS`): each redraw, from
@@ -120,8 +120,10 @@ const executablePath = process.env.LEMMA_CHROMIUM;
 const browser = await chromium.launch({ headless: true, ...(executablePath ? { executablePath } : {}) });
 
 /**
- * In the page: clicks the sidebar row titled `row`, and resolves with the time until an element whose own text has
- * `marker` is on screen, checked each animation frame; -1 after 30 seconds.
+ * In the page: clicks the sidebar row titled `row`, and resolves with the time until the end of the first frame that
+ * paints an element whose own text has `marker` on screen; -1 after 30 seconds. Each frame is checked in the task after
+ * it, as the keystrokes and redraws are: what the frame's resize observers place (the scroll to a thread's end) shows
+ * in it.
  */
 const switchTo = (page: Page, row: string, marker: string) =>
   page.evaluate(
@@ -145,13 +147,17 @@ const switchTo = (page: Page, row: string, marker: string) =>
         };
         const start = performance.now();
         link.click();
-        const check = () => {
+        const after = new MessageChannel();
+        after.port1.onmessage = () => {
           const now = performance.now();
-          if (shown()) resolve(now - start);
-          else if (now - start > 30_000) resolve(-1);
-          else requestAnimationFrame(check);
+          const done = shown() ? now - start : now - start > 30_000 ? -1 : undefined;
+          if (done === undefined) return void requestAnimationFrame(painted);
+          after.port1.close();
+          resolve(done);
         };
-        requestAnimationFrame(check);
+        // The frame, then the task after it, once that frame has painted.
+        const painted = () => after.port2.postMessage(undefined);
+        requestAnimationFrame(painted);
       }),
     [row, marker] as const,
   );
