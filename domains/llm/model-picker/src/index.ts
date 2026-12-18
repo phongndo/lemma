@@ -210,7 +210,10 @@ const ModelPicker = view<ModelPickerProps_>("ModelPicker", (h, props, model) => 
   const shown = (): readonly ModelInfo[] => {
     // Searching always covers every model.
     if (get(query).trim() !== "") return filterModels(props.models.models(), get(query)).flatMap((group) => group.models);
-    if (rail() === "favorites") return favoriteModels().flatMap((ref) => props.models.models().filter((model) => model.ref === ref));
+    if (rail() === "favorites") {
+      const byRef = new Map(props.models.models().map((model) => [model.ref, model]));
+      return favoriteModels().flatMap((ref) => byRef.get(ref) ?? []);
+    }
     if (rail() === "all") return props.models.models();
     return props.models.models().filter((model) => model.provider === rail());
   };
@@ -280,9 +283,15 @@ const ModelPicker = view<ModelPickerProps_>("ModelPicker", (h, props, model) => 
   const menu = (h: LiveH, close: () => void): Content => {
     const closing = latest(model, "close", close);
     const list = shown();
-    const favorites = favoriteModels();
+    const favorites = new Set(favoriteModels());
     const typed = get(query);
     const at = rail();
+    // Worked out once a draw, not once a row: a list may hold a thousand models.
+    const listed = new Map(props.models.providers().map((provider) => [provider.id, provider]));
+    const nameOf = (id: string) => listed.get(id)?.name ?? id;
+    const plan = onPlan();
+    const mix = mixed();
+    const selectedRef = selectedModel()?.ref;
     return [
       h.label.class("model-search").children(
         SearchIcon(h),
@@ -316,7 +325,7 @@ const ModelPicker = view<ModelPickerProps_>("ModelPicker", (h, props, model) => 
               .class("model-rail")
               .attr("aria-label", "Providers")
               .children(
-                favorites.length > 0
+                favorites.size > 0
                   ? railButton(h, "favorites", typed === "" && at === "favorites", "Favorites", "favorites", StarIcon(h, { filled: true }))
                   : null,
                 railButton(h, "all", typed !== "" || at === "all", "All models", "all", h.span.class("rail-all").children("All")),
@@ -326,13 +335,9 @@ const ModelPicker = view<ModelPickerProps_>("ModelPicker", (h, props, model) => 
                     h,
                     `provider:${provider}`,
                     typed === "" && at === provider,
-                    providerName(provider),
+                    nameOf(provider),
                     provider,
-                    ProviderLogo(
-                      h,
-                      { id: provider, name: providerName(provider), custom: props.models.providers().find((candidate) => candidate.id === provider)?.logo },
-                      { key: provider },
-                    ),
+                    ProviderLogo(h, { id: provider, name: nameOf(provider), custom: listed.get(provider)?.logo }, { key: provider }),
                   ),
                 ),
               )
@@ -342,14 +347,15 @@ const ModelPicker = view<ModelPickerProps_>("ModelPicker", (h, props, model) => 
           .attr("role", "listbox")
           .children(
             list.map((each) => {
-              const selected = selectedModel()?.ref === each.ref;
-              const favorite = favorites.includes(each.ref);
+              const selected = selectedRef === each.ref;
+              const favorite = favorites.has(each.ref);
+              const provider = nameOf(each.provider);
               const details = [
-                providerName(each.provider),
+                provider,
                 `${contextSize(each.contextWindow)} context`,
                 ...(each.reasoning ? ["Reasoning"] : []),
                 ...(each.input.includes("image") ? ["Image input"] : []),
-                ...(onPlan().has(each.provider) ? ["Included in your plan"] : []),
+                ...(plan.has(each.provider) ? ["Included in your plan"] : []),
               ].join(" · ");
               return h.div
                 .key(each.ref)
@@ -358,7 +364,7 @@ const ModelPicker = view<ModelPickerProps_>("ModelPicker", (h, props, model) => 
                 .on("click", () => (pick(each.ref, close), undefined))
                 .children(
                   h.span.class("model-name tw:truncate").attr("data-tip", details).children(each.name),
-                  mixed() ? h.span.class("model-provider tw:truncate").children(providerName(each.provider)) : null,
+                  mix ? h.span.class("model-provider tw:truncate").children(provider) : null,
                   h.span.class("model-current").children(selected ? CheckIcon(h) : null),
                   // Only the innermost handler hears a click: the star's does not pick the row.
                   h.button
