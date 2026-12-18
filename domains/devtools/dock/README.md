@@ -39,7 +39,8 @@ Trace panel ([its README](../trace/README.md#the-trace-panel)).
   the dock, "/" and Ctrl/Cmd+F focus the panel's filter, its first
   `.dt-filter` input.
 - **Subjects.** `devtools.plugins` takes a plugin's id (see `show`), and
-  `devtools.inspectors` an inspector's id. The other panels take none.
+  `devtools.inspectors` an inspector's id. The other panels take none. Each
+  ask has a `seq` (`asked`), so a panel takes the same subject asked again.
 - **Host events.** A model's and a tool's streamed output are hidden until
   **Deltas** is on. **Pause** holds the rows shown and counts every line
   heard meanwhile, those past the 1000 kept included.

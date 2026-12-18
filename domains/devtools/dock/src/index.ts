@@ -7,6 +7,7 @@ import { Devtools, DEVTOOLS_CONTRACT, DevtoolsActionIds, DevtoolsPanels } from "
 import type { DevtoolsService } from "@lemma/devtools/web";
 import { iconView, XIcon } from "@lemma/look";
 import styles from "./devtools.css?inline";
+import { createAsks } from "./asks.ts";
 import { channelsPanel } from "./channels.ts";
 import { EVENTS_PANEL, hostEventsPanel } from "./events.ts";
 import { kernelPanels } from "./kernel.ts";
@@ -186,7 +187,7 @@ export default defineWebPlugin({
     // Docked: the app shrinks to the space above them, as a browser's own devtools do.
     slots.add(Docks, { id: "devtools", component: view("Devtools", (h) => (open() ? Dock(h, {}) : null)) });
     const toggle = (next?: boolean) => setOpen(next ?? !open());
-    const [subjects, setSubjects] = signal<Readonly<Record<string, string>>>({});
+    const asks = createAsks();
     slots.add(Actions, {
       id: "devtools.toggle",
       order: 9,
@@ -204,11 +205,12 @@ export default defineWebPlugin({
       open,
       toggle,
       show: (id: string, subject?: string) => {
-        if (subject !== undefined) setSubjects({ ...subjects(), [id]: subject });
+        if (subject !== undefined) asks.ask(id, subject);
         setPanel(id);
         setOpen(true);
       },
-      subject: (id: string) => subjects()[id],
+      subject: asks.subject,
+      asked: asks.asked,
       snapshot: () => Object.fromEntries(panels().flatMap((item) => (item.snapshot === undefined ? [] : [[item.id, item.snapshot()]]))),
     };
 

@@ -41,6 +41,20 @@ export const lazyPanel = (deps: Deps, load: () => Promise<typeof import("./panel
   return view("TracePanelLoader", (h) => Panel(h, { props: { deps } }));
 };
 
+/**
+ * Takes each subject the devtools are shown the Trace panel with, as it is asked, before the panel draws: drawn again,
+ * the panel keeps its state. A subject asked again is taken again (`asked`), so the filter it set comes back. Asks
+ * of other panels take nothing. With a provider of `Devtools` that lacks `asked`, a subject is taken when it changes.
+ */
+export const followAsks = (devtools: DevtoolsService, take: (subject: string) => void) => {
+  const asked = memo(() => devtools.asked?.(TRACE_PANEL) ?? devtools.subject(TRACE_PANEL));
+  effect(
+    on(asked, (ask) => {
+      if (ask !== undefined) take(typeof ask === "string" ? ask : ask.subject);
+    }),
+  );
+};
+
 /** The trace a trajectory record's work left: its tool call's, or its step's. */
 const subjectOf = (record: LedgerRecord): string | undefined =>
   record.kind === "tool" ? `tool:${record.run.call.id}` : record.kind === "assistant" ? `step:${record.step.stepId}` : undefined;
@@ -73,9 +87,7 @@ export default defineWebPlugin({
       setMode("spans");
       setQuery(words.filter((word) => !word.startsWith("trace:")).join(" "));
     };
-    // One the devtools are shown with is taken when it changes, before the panel draws: drawn again, it keeps its state.
-    const subject = memo(() => devtools.subject(TRACE_PANEL));
-    effect(on(subject, (asked) => asked !== undefined && take(asked)));
+    followAsks(devtools, take);
     const deps: Deps = { state, client, page, devtools, router, host, web, plugin };
     // After the dock's own panels (the inspectors are at 50).
     slots.add(DevtoolsPanels, { id: TRACE_PANEL, order: 60, title: "Trace", component: lazyPanel(deps) });
@@ -83,7 +95,7 @@ export default defineWebPlugin({
       id: "devtools.trace.show",
       label: "Show in trace",
       when: (record) => subjectOf(record) !== undefined,
-      // Taken here too: the same record asked again, after the filter changed, shows it again.
+      // Taken here too, for a provider of `Devtools` that lacks `asked`: the same record asked again, after the filter changed, shows it again.
       run: (record) => {
         take(subjectOf(record)!);
         devtools.show(TRACE_PANEL, subjectOf(record)!);

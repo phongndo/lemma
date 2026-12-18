@@ -41,7 +41,8 @@ names, statuses, and values. The panel keeps its trace, view, and filter while
 the devtools show another. Other plugins lead here with
 `devtools.show(TRACE_PANEL, filter)` (`trace:page` picks the page's trace): the
 Plugins panel's **Spans**, and a trajectory record's **Show in trace**, which
-this plugin adds to `TrajectoryActions`.
+this plugin adds to `TrajectoryActions`. A filter asked again is taken again,
+the one typed since giving way to it.
 
 ## Rationale
 
