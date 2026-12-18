@@ -2230,6 +2230,9 @@ importers:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      happy-dom:
+        specifier: 21.0.4
+        version: 21.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs5
         version: 7.1.0-beta.tsrs5

@@ -50,9 +50,10 @@ let popovers = 0;
 
 /**
  * A button and its menu as the browser's own popover, which a click outside or Escape closes, placed where the browser
- * places one; its items draw while it is open.
+ * places one; its items draw while it is open. Its controller, handed out once, reads the props of the latest draw.
  */
 export const PopoverFallback = view<PopoverProps>("PopoverFallback", (h, props, model) => {
+  const now = latest(model, "props", props);
   const id = local(model, "id", () => `popover-fallback-${++popovers}`);
   const open = local(model, "open", false);
   const menu = local<HTMLElement | undefined>(model, "menu", undefined);
@@ -72,7 +73,7 @@ export const PopoverFallback = view<PopoverProps>("PopoverFallback", (h, props, 
       .onMount(
         ref<HTMLElement>((element) => {
           set(menu, element);
-          props.controller?.({ open: () => (props.disabled ? undefined : element.showPopover()), close: () => element.hidePopover() });
+          props.controller?.({ open: () => (now().disabled === true ? undefined : element.showPopover()), close: () => element.hidePopover() });
         }),
       )
       .children(get(open) ? props.children(h, () => get(menu)?.hidePopover()) : null),
