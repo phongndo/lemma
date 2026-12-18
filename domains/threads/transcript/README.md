@@ -52,7 +52,9 @@ projections (`createProjector`, `foldTurn`, `foldRunning`, `draftEntries`,
   fold) stays so while the plugin runs, for the 50 threads visited latest,
   through a turn being left out and drawn again.
 - **The prompt rail** has a tick for every prompt, drawn or not. Going to a
-  turn not drawn draws it, then puts it at the top of the view.
+  turn not drawn draws it, then puts it at the top of the view. The ticks are
+  drawn again only when the prompts change. Scrolling and pointing restyle
+  only the few ticks they change, however long the thread.
 - **Steers** show at the end of the running turn, where they will join
   (`queuePlaces`' `joining`), and can be withdrawn until the turn takes them.
   The work after a steer folds on its own, so a steer stays where it showed.

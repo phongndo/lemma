@@ -1,7 +1,7 @@
 import { markKey, promptMarks, promptText, queuePlaces } from "@lemma/threads";
 import type { PromptMark, TurnView } from "@lemma/threads";
 import { createStickToBottom } from "@lemma/web/scroll";
-import { afterDraw, currentOwner, effect, memo, on, owned, ref, root, signalOf, untrack, view } from "@lemma/web";
+import { afterDraw, batch, currentOwner, effect, memo, on, owned, ref, root, signalOf, untrack, view } from "@lemma/web";
 import type { Content, LiveH, Owner } from "@lemma/web";
 import { ChevronDownIcon, Spinner } from "@lemma/look";
 import type { Chat } from "./config.ts";
@@ -121,9 +121,12 @@ function createPromptTracker(
       { top: view.scrollTop, height: view.clientHeight, scrollHeight: view.scrollHeight },
       heading,
     );
-    setCurrent(found.current);
-    setSeen(found.seen);
-    setSteps({ previous: found.previous, next: found.next });
+    // Told at once: the ticks paint where the reader is once, not once for each.
+    batch(() => {
+      setCurrent(found.current);
+      setSeen(found.seen);
+      setSteps({ previous: found.previous, next: found.next });
+    });
   };
   let locating = 0;
   const locateSoon = () => {
@@ -205,16 +208,19 @@ function createPromptTracker(
 
 type Tracker = ReturnType<typeof createPromptTracker>;
 
-/** The prompt rail, drawn from where the tracker locates the reader: what changes as the reader scrolls draws only it. */
+/**
+ * The prompt rail, drawn from where the tracker locates the reader: what changes as the reader scrolls draws only it,
+ * and of it only the steps (the ticks read `current` and `seen` themselves).
+ */
 const TrackedRail = view<{ readonly rail: Tracker }>("ChatPromptRail", (h, { rail }) =>
   rail.shown()
     ? PromptRail(h, {
         props: {
           marks: rail.marks(),
-          current: rail.current(),
+          current: rail.current,
           previous: rail.steps().previous,
           next: rail.steps().next,
-          seen: rail.seen(),
+          seen: rail.seen,
           room: rail.room(),
           onJump: rail.jump,
         },
