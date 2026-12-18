@@ -1,7 +1,7 @@
 import { Actions } from "@lemma/actions";
 import { Layers, holdWhileRead } from "@lemma/frame";
 import { SettingsGroups, SettingsSections, Settings } from "@lemma/settings";
-import { sessionTitle, Threads } from "@lemma/threads";
+import { sessionTitle, Threads, ThreadWaits } from "@lemma/threads";
 import { defineWebPlugin, effect, latest, memo, ref, ownSignal, Slots, untrack, view } from "@lemma/web";
 import type { LiveH, WebPluginContext } from "@lemma/web";
 import { radioGroupKey } from "@lemma/web/keys";
@@ -13,6 +13,7 @@ import {
   CORNERS,
   DEFAULT_PREFS,
   LOADING,
+  SETTLE_MS,
   TOLD,
   badgeCount,
   countedTitle,
@@ -24,7 +25,7 @@ import {
   withChannel,
   withNotice,
 } from "./model.ts";
-import type { Arrival, Channel, Corner, Notice, Prefs, Told, Watch } from "./model.ts";
+import type { Arrival, Channel, Corner, Notice, Prefs, Seen, Told, Watch } from "./model.ts";
 import { chime } from "./sound.ts";
 import styles from "./notifications.css?inline";
 
@@ -382,14 +383,23 @@ export default defineWebPlugin({
       } else if (tellsBy(chosen, arrival.state, "system")) tellSystem(arrival, sounds);
       if (sounds) sound(arrival.state);
     };
-    /** What was so before this page (a reload) arrives with the list's load, and tells nothing (`Watch`). */
+    /** What was so before this page (a reload) arrives as the list and the waits load, and tells nothing (`Watch`). */
     let watch: Watch = LOADING;
+    /** Set when the watch has settled `SETTLE_MS`: nothing else it reads need change then. */
+    const [overdue, setOverdue] = ownSignal(false);
+    let stopSettling = () => {};
     effect(() => {
-      const now = threads.attention();
-      const loaded = threads.loaded();
+      const seen: Seen = {
+        attention: threads.attention(),
+        listed: threads.loaded(),
+        heard: slots.list(ThreadWaits).every((wait) => wait.loaded === undefined || wait.loaded()),
+        overdue: overdue(),
+      };
       untrack(() => {
         const shown = attending() ? threads.activeId() : undefined;
-        const next = watched(watch, now, loaded, (id, state) => id === shown || (state !== "waiting" && isAgent(id)));
+        const next = watched(watch, seen, (id, state) => id === shown || (state !== "waiting" && isAgent(id)));
+        if (watch._tag !== "Settling" && next.watch._tag === "Settling") stopSettling = plugin.after(SETTLE_MS, () => setOverdue(true));
+        if (watch._tag === "Settling" && next.watch._tag !== "Settling") stopSettling();
         watch = next.watch;
         for (const arrival of next.arrived) tell(arrival);
       });

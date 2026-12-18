@@ -1,4 +1,4 @@
-import { get, peek, set, state } from "@lemma/web/reactive";
+import { batch, get, peek, set, state } from "@lemma/web/reactive";
 import type { Host } from "@lemma/client";
 import { errorMessage, isHostError } from "@lemma/contracts";
 import type { InteractionAnswer, InteractionRequest } from "@lemma/contracts";
@@ -23,6 +23,8 @@ export function createInteractions(
   const claims = state<readonly ((request: InteractionRequest) => boolean)[]>([]);
   const setClaims = (next: (all: readonly ((request: InteractionRequest) => boolean)[]) => readonly ((request: InteractionRequest) => boolean)[]) =>
     set(claims, next);
+  /** A listing has applied: what was asked before the page loaded is among the questions. */
+  const loaded = state(false);
   /** Reading the questions on a connection: not an atom, as no view reads it. */
   let sync: Sync = idle;
   let tickets = 0;
@@ -52,7 +54,11 @@ export function createInteractions(
           const since = replyFor(sync, ticket);
           if (since === undefined) return;
           sync = idle;
-          update((all) => listed(all, requests, since));
+          // With the questions, so a reader never sees it loaded without those asked before the page.
+          batch(() => {
+            update((all) => listed(all, requests, since));
+            set(loaded, true);
+          });
         },
         (error) => notify.report(error, "Sync failed"),
       );
@@ -85,6 +91,7 @@ export function createInteractions(
   return {
     interactions: {
       open,
+      loaded: () => get(loaded),
       state: (id: string) => stateOf(get(questions).find((question) => question.request.id === id)),
       answer: (id: string, answer: InteractionAnswer) => send(id, { _tag: "Answer", answer }, () => host.interaction.answer(id, answer)),
       dismiss: (id: string) => send(id, { _tag: "Dismiss" }, () => host.interaction.dismiss(id)),

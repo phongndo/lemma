@@ -37,6 +37,7 @@ const questions = (initial: readonly InteractionRequest[], options: { readonly h
   };
   const service: InteractionsService = {
     open: () => get(open),
+    loaded: () => true,
     state: (id) => get(states).get(id) ?? { _tag: "Open" },
     answer: (id, answer) => {
       answers.push({ id, answer });

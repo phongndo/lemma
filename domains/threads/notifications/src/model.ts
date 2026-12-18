@@ -88,25 +88,49 @@ export const arrivals = (
 };
 
 /**
- * Following the threads' attention to tell what arrives: until their list has loaded, what shows was so before this
- * page (a reload), and tells nothing; the first value once it has is the baseline what arrives is told against.
+ * Following the threads' attention to tell what arrives. What shows as the page loads was so before it (a reload),
+ * and tells nothing: the threads waiting then, and the turns' ends not yet looked at. The watch is `Loading` until the
+ * threads' list has loaded. It is `Settling` after, until every source of waits has heard what waits
+ * (`ThreadWait.loaded`), since a source may hear after the list. The first value once all have heard is the baseline
+ * what arrives is told against. A source that has not heard `SETTLE_MS` after the list is not waited for, so one that
+ * never hears keeps the rest from telling only that long.
  */
-export type Watch = { readonly _tag: "Loading" } | { readonly _tag: "Watching"; readonly last: ReadonlyMap<string, ThreadAttention> };
+export type Watch =
+  | { readonly _tag: "Loading" }
+  | { readonly _tag: "Settling" }
+  | { readonly _tag: "Watching"; readonly last: ReadonlyMap<string, ThreadAttention> };
 
 export const LOADING: Watch = { _tag: "Loading" };
+const SETTLING: Watch = { _tag: "Settling" };
 
-/** The watch after the attention `now` is seen, the list `loaded` or not, and what arrived with it (`arrivals`). */
+/** How long the watch settles at most, once the list has loaded, for the sources of waits to hear. */
+export const SETTLE_MS = 10_000;
+
+/** What the watch sees each time it looks. */
+export interface Seen {
+  /** The threads' attention now. */
+  readonly attention: ReadonlyMap<string, ThreadAttention>;
+  /** The threads' list has loaded. */
+  readonly listed: boolean;
+  /** Every source of waits has heard what waits (`ThreadWait.loaded`). */
+  readonly heard: boolean;
+  /** `SETTLE_MS` have passed since the watch began settling. */
+  readonly overdue: boolean;
+}
+
+/** The watch after it sees `seen`, and what arrived with it (`arrivals`). */
 export const watched = (
   watch: Watch,
-  now: ReadonlyMap<string, ThreadAttention>,
-  loaded: boolean,
+  seen: Seen,
   quiet: (sessionId: string, state: Told) => boolean,
 ): { readonly watch: Watch; readonly arrived: readonly Arrival[] } => {
   switch (watch._tag) {
     case "Loading":
-      return { watch: loaded ? { _tag: "Watching", last: now } : watch, arrived: [] };
+      return seen.listed ? watched(SETTLING, seen, quiet) : { watch, arrived: [] };
+    case "Settling":
+      return { watch: seen.heard || seen.overdue ? { _tag: "Watching", last: seen.attention } : watch, arrived: [] };
     case "Watching":
-      return { watch: { _tag: "Watching", last: now }, arrived: arrivals(watch.last, now, quiet) };
+      return { watch: { _tag: "Watching", last: seen.attention }, arrived: arrivals(watch.last, seen.attention, quiet) };
   }
 };
 

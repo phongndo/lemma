@@ -218,6 +218,8 @@ export interface InteractionsService {
    * host takes its answer or dismissal, or closes it.
    */
   readonly open: Accessor<readonly InteractionRequest[]>;
+  /** The host has listed its questions on this page: until then, `open` may lack questions asked before it loaded. */
+  readonly loaded: Accessor<boolean>;
   /** Where answering the question `id` stands; `Open` for one this page does not know. */
   readonly state: (id: string) => QuestionState;
   /** Sends an answer, unless a reply to the question is on its way: it is `Answering` until the host takes it. */

@@ -96,18 +96,46 @@ describe("countedTitle", () => {
 
 describe("watched", () => {
   const never = () => false;
+  const none = new Map<string, ThreadAttention>();
   const waitingA = new Map([["a", at("waiting", "Needs approval", 1)]]);
+  const both = new Map([...waitingA, ["b", at("failed", "Failed", 2)]]);
+  const seen = (attention: ReadonlyMap<string, ThreadAttention>, loaded: { listed?: boolean; heard?: boolean; overdue?: boolean } = {}) => ({
+    attention,
+    listed: loaded.listed ?? true,
+    heard: loaded.heard ?? true,
+    overdue: loaded.overdue ?? false,
+  });
 
   it("tells nothing until the list has loaded, and takes its first loaded value as what was so before", () => {
-    const loading = watched(LOADING, waitingA, false, never);
+    const loading = watched(LOADING, seen(waitingA, { listed: false }), never);
     expect(loading).toEqual({ watch: LOADING, arrived: [] });
-    const loaded = watched(loading.watch, waitingA, true, never);
+    const loaded = watched(loading.watch, seen(waitingA), never);
     expect(loaded).toEqual({ watch: { _tag: "Watching", last: waitingA }, arrived: [] });
-    const both = new Map([...waitingA, ["b", at("failed", "Failed", 2)]]);
-    expect(watched(loaded.watch, both, true, never)).toEqual({
+    expect(watched(loaded.watch, seen(both), never)).toEqual({
       watch: { _tag: "Watching", last: both },
       arrived: [{ sessionId: "b", state: "failed", label: "Failed", since: 2 }],
     });
+  });
+
+  it("takes what a source of waits hears after the list as what was so before, and tells what arrives once all have heard", () => {
+    // The list is in, but a source of waits has not heard: the thread waiting since before this page does not show yet.
+    const settling = watched(LOADING, seen(none, { heard: false }), never);
+    expect(settling).toEqual({ watch: { _tag: "Settling" }, arrived: [] });
+    // It hears: the wait was so before this page.
+    const heard = watched(settling.watch, seen(waitingA), never);
+    expect(heard).toEqual({ watch: { _tag: "Watching", last: waitingA }, arrived: [] });
+    expect(watched(heard.watch, seen(both), never).arrived).toEqual([{ sessionId: "b", state: "failed", label: "Failed", since: 2 }]);
+  });
+
+  it("waits for a source of waits that never hears only until the settling is overdue", () => {
+    const settling = watched(LOADING, seen(waitingA, { heard: false }), never);
+    expect(watched(settling.watch, seen(both, { heard: false }), never)).toEqual({ watch: { _tag: "Settling" }, arrived: [] });
+    const overdue = watched(settling.watch, seen(both, { heard: false, overdue: true }), never);
+    expect(overdue).toEqual({ watch: { _tag: "Watching", last: both }, arrived: [] });
+    const later = new Map([...both, ["c", at("waiting", "Needs input", 3)]]);
+    expect(watched(overdue.watch, seen(later, { heard: false, overdue: true }), never).arrived).toEqual([
+      { sessionId: "c", state: "waiting", label: "Needs input", since: 3 },
+    ]);
   });
 });
 

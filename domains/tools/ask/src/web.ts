@@ -1,7 +1,7 @@
 import { Actions } from "@lemma/actions";
 import { ComposerTakeovers, Threads, ThreadsActionIds, ThreadWaits, ToolViews } from "@lemma/threads";
 import { ChatIcon, ChevronDownIcon, XIcon } from "@lemma/look";
-import { Client, Notify, Slots, currentOwner, defineWebPlugin, memo, root, runWithOwner, ownSignal, untrack, view } from "@lemma/web";
+import { Client, Notify, Slots, batch, currentOwner, defineWebPlugin, memo, root, runWithOwner, ownSignal, untrack, view } from "@lemma/web";
 import { dropped, forgotten, makeAsking } from "./asking.ts";
 import type { Asking } from "./asking.ts";
 import { QuestionCard } from "./card.ts";
@@ -62,6 +62,8 @@ export default defineWebPlugin({
     };
 
     const [open, setOpen] = ownSignal<readonly OpenQuestions[]>([]);
+    /** A list has come: the questions asked before the page loaded are in `open`. */
+    const [heard, setHeard] = ownSignal(false);
     /** When each call was last in a list, kept while it is listed or its answers are (`forgotten`). */
     const seen = new Map<string, number>();
     /** The next list is the first since the stream opened again (`dropped`). */
@@ -76,7 +78,11 @@ export default defineWebPlugin({
       }
       for (const key of forgotten(seen.keys(), keys, askings)) seen.delete(key);
       fresh = false;
-      setOpen(list);
+      // Together, so a reader never sees it heard without the questions asked before the page.
+      batch(() => {
+        setOpen(list);
+        setHeard(true);
+      });
     };
     plugin.onCleanup(
       client.follow(AskChannels.open, undefined, listed, () => {
@@ -86,7 +92,7 @@ export default defineWebPlugin({
 
     // Every thread with a question open waits on the person: the sidebar says so.
     const asked = memo(() => new Set(open().map((entry) => entry.sessionId)));
-    slots.add(ThreadWaits, { id: "tools.ask", waiting: (sessionId) => (asked().has(sessionId) ? "Needs input" : undefined) });
+    slots.add(ThreadWaits, { id: "tools.ask", waiting: (sessionId) => (asked().has(sessionId) ? "Needs input" : undefined), loaded: heard });
 
     // The open thread's call, kept while it stays open: a list sent anew (another thread's question came or went) keeps it.
     const currentKey = memo(() => {

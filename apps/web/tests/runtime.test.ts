@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { ConnectionStatus, Host } from "@lemma/client";
 import { HostError } from "@lemma/contracts";
 import type { ChannelDeclaration, HostInfo, InteractionRequest, PluginStatus, RuntimeEvent } from "@lemma/contracts";
+import { effect, root } from "@lemma/web";
 import { createClient } from "../src/runtime/client.ts";
 import { createHostPlugins } from "../src/runtime/host-plugins.ts";
 import { createInteractions } from "../src/runtime/interactions.ts";
@@ -250,6 +251,25 @@ describe("createInteractions", () => {
     expect(interactions.claimed(interactions.open()[0]!)).toBe(true);
     release();
     expect(interactions.claimed(interactions.open()[0]!)).toBe(false);
+    dispose();
+  });
+
+  it("has loaded once the host's list applies, and never before the questions it lists show", async () => {
+    const fake = fakeHost();
+    const { client } = createClient(fake.host);
+    const { notify } = createNotify(client);
+    const { interactions, dispose } = createInteractions(fake.host, client, notify);
+    const seen: string[] = [];
+    const stop = root((end) => {
+      effect(() => void seen.push(`${interactions.loaded()} ${interactions.open().map((request) => request.id)}`));
+      return end;
+    });
+    // One heard as it is asked is not the list: questions asked before the page loaded may be missing yet.
+    fake.emit({ type: "interaction", request: confirm("a") });
+    fake.lists[0]!([confirm("waiting"), confirm("a")]);
+    await vi.waitFor(() => expect(interactions.loaded()).toBe(true));
+    expect(seen).toEqual(["false ", "false a", "true waiting,a"]);
+    stop();
     dispose();
   });
 

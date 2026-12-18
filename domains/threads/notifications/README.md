@@ -22,8 +22,10 @@ and `notifications.open` (Settings: Notifications) to `Actions`. No config.
 - **Quiet where you are.** The thread you are looking at tells nothing. An
   agent's finished or failed turn tells nothing, since its thread goes on with
   what it did; an agent waiting on you does tell. Only what changes while the
-  page runs tells: what shows once the threads' list has loaded was so before
-  the page (a reload), and tells nothing.
+  page runs tells. What shows once the threads' list has loaded, and every
+  source of waits has heard what waits (`ThreadWait.loaded`), was so before
+  the page (a reload), and tells nothing. A source that has not heard 10 s
+  after the list is not waited for.
 - **Try it** (Settings › Notifications › System) shows a sample on every
   channel. The sample notice is no thread's: picked, it opens nothing, and it
   goes after 8 s, whatever the threads do.

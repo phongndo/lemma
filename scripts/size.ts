@@ -56,8 +56,10 @@ const BUDGET: Readonly<Record<string, number>> = {
   // plugin ended, stops on the host rather than running on for an answer nobody reads. Raised from 22,100 for the
   // guard on what a plugin's setup makes: a state it makes lasts as long as the page, so each restart left one behind,
   // in plugins of every domain. A setup's state is reported once per plugin (`whileSettingUp`), and `ownSignal` is the
-  // signal a setup owns, as `ownState` is the state.
-  "packages/web": 22_276,
+  // signal a setup owns, as `ownState` is the state. Raised from 22,276 for `Interactions.loaded`: whether the host's
+  // questions have been listed, which only the runtime knows, so a plugin tells a question asked before the page loaded
+  // from one asked after it.
+  "packages/web": 22_284,
   "packages/client": 5_500,
 };
 
