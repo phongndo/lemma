@@ -265,6 +265,28 @@ describe("the composer", () => {
     expect(field.value).toBe("typed");
   });
 
+  test("fits the box to a key typed once, not again as the text it typed comes back", async () => {
+    const { element, setActiveId } = start();
+    await vi.waitFor(() => expect(box(element)).not.toBeNull());
+    const field = box(element)!;
+    field.focus();
+    await new Promise<void>((resolve) => afterDraw(resolve));
+    // Each fit sets the box's height twice (to `auto`, to measure, then to its text's): a forced layout each time.
+    let fits = 0;
+    const heights = new MutationObserver((records) => (fits += records.filter((record) => record.oldValue?.includes("auto") === false).length));
+    heights.observe(field, { attributes: true, attributeFilter: ["style"], attributeOldValue: true });
+    type(field, "a");
+    await new Promise<void>((resolve) => afterDraw(resolve));
+    expect(fits).toBe(1);
+    // Text the box did not type is fitted to: another thread's draft.
+    fits = 0;
+    setActiveId("t2");
+    await new Promise<void>((resolve) => afterDraw(resolve));
+    expect(field.value).toBe("");
+    expect(fits).toBe(1);
+    heights.disconnect();
+  });
+
   test("picks a suggestion with Enter, its cursor after it, and sends with the next Enter", async () => {
     const { element, sent } = start();
     await vi.waitFor(() => expect(box(element)).not.toBeNull());

@@ -276,11 +276,15 @@ function makeComposer(deps: Deps) {
     );
   });
 
+  /** The text the box was last fitted to: what it types is fitted at once, and need not be when it comes back. */
+  let fitted: string | undefined;
+  /** The box is as tall as its text, up to 40% of the window. Measuring it is a layout of the page. */
   const resize = () => {
     if (input === undefined) return;
     input.style.height = "auto";
     input.style.height = `${Math.min(input.scrollHeight, Math.round(window.innerHeight * 0.4))}px`;
     setScrolls(input.scrollHeight > input.clientHeight + 1);
+    fitted = input.value;
   };
   /**
    * The text box shows what it should now (`boxText`). The composer writes the box's value itself, never the page: a
@@ -292,13 +296,16 @@ function makeComposer(deps: Deps) {
     const shown = boxText();
     if (input !== undefined && input.value !== shown) input.value = shown;
   };
-  /** The box fits what it shows. */
-  const fit = () =>
+  /** The box fits what it shows; with `again`, even the text it was fitted to (it looks otherwise: a takeover's). */
+  const fit = (again = true) =>
     queueMicrotask(() => {
       show();
-      resize();
+      if (again || input?.value !== fitted) resize();
     });
-  /** Once the text just set is in place: the cursor goes to `at`, the box fits the text, and with `focus` takes the focus. */
+  /**
+   * Once the text just set is in place: the cursor goes to `at`, the box fits the text (unless `fit` already did), and
+   * with `focus` takes the focus.
+   */
   const settle = (at: number, focus: boolean) =>
     queueMicrotask(() => {
       if (input === undefined) return;
@@ -306,7 +313,7 @@ function makeComposer(deps: Deps) {
       if (focus) input.focus();
       input.setSelectionRange(at, at);
       syncCursor();
-      resize();
+      if (input.value !== fitted) resize();
     });
   /** Shows `prompt` in the box, the cursor at `at` (its end unless given). */
   const load = (prompt: Prompt, at = prompt.text.length, focus = false) => {
@@ -345,8 +352,15 @@ function makeComposer(deps: Deps) {
       { defer: true },
     ),
   );
-  // Taken or let go, or the takeover's text changed (another of its questions): the box fits what it now shows.
-  effect(on(() => [taken(), boxText()] as const, fit, { defer: true }));
+  // Taken or let go, or the takeover's text changed (another of its questions): the box fits what it now shows. Text
+  // the box typed it was fitted to as it typed it.
+  effect(
+    on(
+      () => [taken(), boxText()] as const,
+      ([item], before) => fit(item !== before?.[0]),
+      { defer: true },
+    ),
+  );
   /** The person changed the prompt: sending it is a new submission, not a retry of the last one, and no prompt brought back. */
   const edited = () => {
     setRecalled(undefined);
