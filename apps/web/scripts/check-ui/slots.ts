@@ -87,9 +87,11 @@ export const slots = async (): Promise<string> => {
   // Completions: the bundled `@` finds the project's files, and Enter writes the pick in place of the word.
   await page.click("textarea");
   await page.keyboard.type("see @compo");
+  // While a word's answers are on their way the list shows the last word's (busy), and Enter picks the row marked then:
+  // the file is picked once this word's answers are in and mark it.
   await page
-    .waitForSelector(".completions .completion >> text=Composer.tsx", { timeout: 5_000 })
-    .catch(() => assert.fail("typing @ does not offer the project's files"));
+    .waitForSelector('.completions [role=listbox][aria-busy="false"] .completion[aria-selected="true"] >> text=Composer.tsx', { timeout: 5_000 })
+    .catch(() => assert.fail("typing @ does not offer the project's files, first"));
   // Its rows draw the `file-icon` part, which the `file-icons` plugin fills by type.
   assert.equal(
     await page.locator('.completion:has-text("Composer.tsx") .file-type[data-type="react"]').count(),
