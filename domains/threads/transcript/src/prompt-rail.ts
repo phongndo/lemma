@@ -15,7 +15,8 @@ export const pendingMark = (requestId: string) => `steer:${requestId}`;
 const STEP_SLACK = 24;
 /** A tick's length by how far it is from the one pointed at, then the length of the rest. */
 const TICK_SCALES = [1, 0.667, 0.417];
-const TICK_SCALE_REST = 0.333;
+/** The length of a tick far from the one pointed at, or of every tick when none is: chat.css's `--scale` default. */
+export const TICK_SCALE_REST = 0.333;
 
 export interface Scrolled {
   /** The scroll position, and the view's and the content's heights. */

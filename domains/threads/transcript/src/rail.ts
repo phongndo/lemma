@@ -1,4 +1,4 @@
-import { cardTop, tickAt, tickNear, tickScale } from "./prompt-rail.ts";
+import { TICK_SCALE_REST, cardTop, tickAt, tickNear, tickScale } from "./prompt-rail.ts";
 import type { PromptMark } from "@lemma/threads";
 import { get, latest, local, ref, set, view } from "@lemma/web";
 import { ChevronIcon, markdownText } from "@lemma/look";
@@ -44,7 +44,10 @@ export const PromptRail = view<PromptRailProps>("PromptRail", (h, props, model) 
   const active = index !== undefined && index < count ? index : undefined;
   const mark = active === undefined ? undefined : props.marks[active]!;
   const shown = mark === undefined ? undefined : { prompt: mark.prompt, reply: markdownText(mark.reply.slice(0, PREVIEW_SOURCE)) };
-  const at = (index: number) => tickAt(index, count);
+  const scaled = (index: number) => {
+    const scale = tickScale(index, active);
+    return scale === TICK_SCALE_REST ? undefined : String(scale);
+  };
   /** The tick nearest the pointer's height on the strip. */
   const fromPointer = (strip: HTMLElement, event: MouseEvent) => {
     const box = strip.getBoundingClientRect();
@@ -94,9 +97,11 @@ export const PromptRail = view<PromptRailProps>("PromptRail", (h, props, model) 
         h.div
           .class("prompt-ticks")
           .onMount(
+            // The ticks' keys, focus, and clicks, heard here for all of them: a long thread has hundreds.
             ref<HTMLElement>((ticks) => {
+              const tickOf = (event: Event) => [...ticks.children].indexOf(event.target as Element);
               const keydown = (event: KeyboardEvent) => {
-                const index = [...ticks.children].indexOf(event.target as Element);
+                const index = tickOf(event);
                 // With a modifier it is an app shortcut, not a move along the rail.
                 if (index < 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
                 const total = now().marks.length;
@@ -106,8 +111,27 @@ export const PromptRail = view<PromptRailProps>("PromptRail", (h, props, model) 
                 event.preventDefault();
                 (ticks.children[Math.max(0, Math.min(total - 1, to))] as HTMLElement | undefined)?.focus();
               };
+              const focusIn = (event: FocusEvent) => {
+                const index = tickOf(event);
+                if (index >= 0) set(focused, index);
+              };
+              const focusOut = (event: FocusEvent) => {
+                if (tickOf(event) >= 0) set(focused, undefined);
+              };
+              const click = (event: MouseEvent) => {
+                const index = tickOf(event);
+                if (index >= 0) jump(index);
+              };
               ticks.addEventListener("keydown", keydown);
-              return () => ticks.removeEventListener("keydown", keydown);
+              ticks.addEventListener("focusin", focusIn);
+              ticks.addEventListener("focusout", focusOut);
+              ticks.addEventListener("click", click);
+              return () => {
+                ticks.removeEventListener("keydown", keydown);
+                ticks.removeEventListener("focusin", focusIn);
+                ticks.removeEventListener("focusout", focusOut);
+                ticks.removeEventListener("click", click);
+              };
             }),
           )
           .children(
@@ -118,15 +142,14 @@ export const PromptRail = view<PromptRailProps>("PromptRail", (h, props, model) 
                   active === index && "pointed",
                   props.seen !== undefined && index >= props.seen.first && index <= props.seen.last && "seen",
                 )
-                .style({ top: `${at(index)}%`, "--scale": String(tickScale(index, active)) })
+                // Placed by the strip (chat.css), and as long as the rest unless near the one pointed at: a tick
+                // with no style of its own is styled as the others are, not anew.
+                .style({ "--scale": scaled(index) })
                 .attrs({
                   tabindex: stop === index ? "0" : "-1",
                   "aria-label": `Prompt ${index + 1} of ${count}: ${mark.prompt}`,
                   "aria-current": index === props.current ? "location" : undefined,
-                })
-                .on("focus", () => (set(focused, index), undefined))
-                .on("blur", () => (set(focused, undefined), undefined))
-                .on("click", () => (jump(index), undefined)),
+                }),
             ),
           ),
         h.button
