@@ -412,13 +412,19 @@ const ModelPicker = view<ModelPickerProps_>("ModelPicker", (h, props, model) => 
   });
 });
 
-/** Each provider's logo as a component, for the palette's rows, which draw an item's icon with no props. */
-const logos = new Map<string, SlotComponent>();
-const logoView = (id: string, name: string, custom: string | undefined): SlotComponent => {
-  const key = `${id}\u0000${name}\u0000${custom ?? ""}`;
-  let found = logos.get(key);
-  if (found === undefined) logos.set(key, (found = view(`ProviderLogo:${id}`, (h) => ProviderLogo(h, { id, name, custom }))));
-  return found;
+/**
+ * Each provider's logo as a component, for the palette's rows, which draw an item's icon with no props. Made in the
+ * plugin's setup, they go with it. One per provider: a new name or logo replaces its component.
+ */
+const makeLogos = () => {
+  const logos = new Map<string, { readonly name: string; readonly custom: string | undefined; readonly component: SlotComponent }>();
+  return (id: string, name: string, custom: string | undefined): SlotComponent => {
+    const found = logos.get(id);
+    if (found !== undefined && found.name === name && found.custom === custom) return found.component;
+    const component = view(`ProviderLogo:${id}`, (h) => ProviderLogo(h, { id, name, custom }));
+    logos.set(id, { name, custom, component });
+    return component;
+  };
 };
 
 /**
@@ -431,6 +437,7 @@ export default defineWebPlugin({
   styles,
   requires: { models: Models, slots: Slots },
   setup: ({ models, slots }, plugin) => {
+    const logoView = makeLogos();
     // The composer's pickers, opened by their actions while they are drawn (the reasoning one, while the model reasons).
     const [open, setOpen] = signal<() => void>();
     const [openThinking, setOpenThinking] = signal<() => void>();

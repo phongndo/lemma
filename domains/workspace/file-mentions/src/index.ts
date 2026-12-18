@@ -45,20 +45,30 @@ const pause = (ms: number, signal: AbortSignal) =>
     );
   });
 
+/** How many icons `makeIcons` keeps: two menus' worth, so the rows shown keep theirs as typing asks again. */
+const ICONS_KEPT = 2 * FILE_SEARCH_LIMIT;
+
 /**
- * A suggestion's icon, a component drawn with no props: one for each file name and kind (all the `file-icon` part
- * reads), made once, so a row keeps its icon as typing asks again.
+ * Suggestions' icons, components drawn with no props: one for each file name and kind (all the `file-icon` part
+ * reads), so a row keeps its icon as typing asks again. Made in the plugin's setup, they go with it. The names used
+ * least lately go past `ICONS_KEPT`, so browsing a large project does not keep one for every name it has.
  */
-const icons = new Map<string, SlotComponent>();
-const iconOf = (path: string, kind: FileEntry["kind"]): SlotComponent => {
-  const name = path.slice(path.lastIndexOf("/") + 1);
-  const key = `${kind}:${name}`;
-  let found = icons.get(key);
-  if (found === undefined) icons.set(key, (found = view("FileMentionIcon", (h) => FileTypeIcon(h, { path: name, kind }))));
-  return found;
+const makeIcons = () => {
+  const icons = new Map<string, SlotComponent>();
+  return (path: string, kind: FileEntry["kind"]): SlotComponent => {
+    const name = path.slice(path.lastIndexOf("/") + 1);
+    const key = `${kind}:${name}`;
+    let found = icons.get(key);
+    if (found === undefined) found = view("FileMentionIcon", (h) => FileTypeIcon(h, { path: name, kind }));
+    // Last in the map is the latest used; the first goes once the map is full.
+    icons.delete(key);
+    icons.set(key, found);
+    if (icons.size > ICONS_KEPT) icons.delete(icons.keys().next().value!);
+    return found;
+  };
 };
 
-const suggestion = (entry: FileEntry, query: string, trigger: string): ComposerSuggestion => {
+const suggestion = (entry: FileEntry, query: string, trigger: string, iconOf: ReturnType<typeof makeIcons>): ComposerSuggestion => {
   const view = fileView(entry, query);
   const folder = entry.kind === "directory";
   // A folder stays open, quoted or not (`@src/`, `@"my notes/`), to go on typing inside it.
@@ -89,6 +99,7 @@ export default defineWebPlugin({
   requires: { client: Client, workspace: Workspace, slots: Slots },
   setup: ({ client, workspace, slots }, plugin) => {
     const { trigger, limit, folders } = plugin.config;
+    const iconOf = makeIcons();
     slots.add(ComposerCompletions, {
       id: "file-mentions",
       order: 100,
@@ -116,7 +127,7 @@ export default defineWebPlugin({
             : undefined;
         const result = inFolder ?? (await client.channel.call(FileChannels.search, { cwd, query, ...options }));
         return {
-          suggestions: result.entries.map((entry) => suggestion(entry, query, trigger)),
+          suggestions: result.entries.map((entry) => suggestion(entry, query, trigger, iconOf)),
           note: result.indexing === true ? "Still reading the project: some files may be missing" : undefined,
         };
       },
