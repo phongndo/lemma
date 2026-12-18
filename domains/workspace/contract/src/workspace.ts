@@ -1,6 +1,6 @@
 import { Context, Data, Schema } from "effect";
 import type { Effect } from "effect";
-import { defineChannel, serveChannel } from "@lemma/contracts";
+import { defineChannel, errorCheck, serveChannel } from "@lemma/contracts";
 import type { Channel } from "@lemma/contracts";
 
 /** A directory's version-control state. `branch` is null on a detached HEAD. */
@@ -106,6 +106,9 @@ export class WorkspaceError extends Data.TaggedError("WorkspaceError")<{
   readonly message: string;
   readonly cause?: unknown;
 }> {}
+
+/** Whether `error` is a `WorkspaceError`, with `reason` when one is given: thrown in the host, or received by a client. */
+export const isWorkspaceError = errorCheck<WorkspaceError>("WorkspaceError");
 
 /**
  * The directories sessions run in. Paths may start with `~`. Reads never

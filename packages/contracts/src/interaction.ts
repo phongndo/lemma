@@ -2,6 +2,7 @@ import { Context, Data, Schema } from "effect";
 import type { Effect } from "effect";
 import { Hook, schemaCheck } from "@lemma/core";
 import { ConfigField } from "./config.ts";
+import { errorCheck } from "./status.ts";
 
 /**
  * Who is asking, so a client answers only the questions it caused: `session:<id>`
@@ -69,6 +70,9 @@ export class InteractionError extends Data.TaggedError("InteractionError")<{
   readonly reason: "Unavailable" | "Dismissed";
   readonly message: string;
 }> {}
+
+/** Whether `error` is an `InteractionError`, with `reason` when one is given: thrown in the host, or received by a client. */
+export const isInteractionError = errorCheck<InteractionError>("InteractionError");
 
 /**
  * How a question reaches the human: UI and transport plugins answer by

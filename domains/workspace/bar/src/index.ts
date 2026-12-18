@@ -353,7 +353,7 @@ const BranchPicker = view<BranchPickerProps>("BranchPicker", (h, props, model) =
     const path = workingDir();
     if (path === undefined) return;
     try {
-      await props.deps.branches.load(path, () => client.channel.call(WorkspaceChannels.branches, { path }));
+      await props.deps.branches.load(path, (signal) => client.channel.call(WorkspaceChannels.branches, { path }, { signal }));
     } catch (error) {
       notify.report(error, "Could not list branches");
     }
@@ -526,7 +526,7 @@ const RemoveWorktreeDialog = view<{ deps: Deps; path: string; close: () => void 
   const removingState = local(model, "removing", false);
   // Asked as the dialog opens, and again when asked to after a failure. A failure shows in the dialog.
   const ask = owned(model, "ask", () => {
-    const run = () => void checks.load(props.path, () => client.channel.call(WorkspaceChannels.status, { path: props.path })).catch(() => {});
+    const run = () => void checks.load(props.path, (signal) => client.channel.call(WorkspaceChannels.status, { path: props.path }, { signal })).catch(() => {});
     run();
     return run;
   });

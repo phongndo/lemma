@@ -93,16 +93,28 @@ it is made in (a plugin's setup, or an instance's `owned`):
   now. `of(target)` is `Running{ seq, value }`, `Failed{ seq, value, error }`,
   or nothing. A run's end clears only its own `seq`, and `run` settles as
   `work` does. To refuse work while a target runs, check `of(target)` or
-  `busy()` first.
+  `busy()` first. `work(signal)` gets a signal that aborts when the owner
+  ends. A run still waiting then never starts. A later run aborts nothing,
+  since each run is something the person asked for.
 - `createLoads<K, V>()` is a read per key. `of(key)` is `Loading{ seq, last }`,
   `Loaded{ seq, value }`, or `Failed{ seq, error }`. While the key is read
   again, `last` keeps how the read before ended, value or failure, so
   `settled(of(key))` shows it without flicking to a spinner; `value(key)` is
   the value it shows. An answer applies only if no later read of that key has
   started, so a late answer for one directory never shows for another.
+  `fetch(signal)` gets a signal that aborts when a later read of the key
+  starts or the owner ends. Pass it on (`client.channel.call(…, { signal })`)
+  so a replaced read stops on the host too. `load` settles as the key's
+  latest read does, so its caller never sees an abort it did not cause.
 
 Their moves (`opStarted`, `opEnded`, `loadStarted`, `loadEnded`) are pure
 functions, for a test or a Model of a component's own.
+
+Other work an owner starts ends with it through `abortSignal()` (`@lemma/web`).
+That signal aborts when the plugin stops, the view unmounts, or its `effect`
+runs again. A web plugin's reads (`access: "read"`) get its own signal
+already, so they stop on the host when it stops. Its writes run to the end.
+`notify.report` shows no abort.
 
 A dialog's state carries its subject (`Closed | DeleteThreads{ ids }`). When
 the subject goes, the dialog closes.

@@ -1,4 +1,4 @@
-import { HostError } from "@lemma/contracts";
+import { isHostError } from "@lemma/contracts";
 import type { ChannelDeclaration } from "@lemma/contracts";
 import { safely } from "./host.ts";
 import type { Host, StreamEnd } from "./host.ts";
@@ -97,7 +97,7 @@ export function follow(
         if (onEnd !== undefined) safely(onEnd, error, what);
         // Its plugin left: whatever answers for it now, at once. Listed while this open was on its way (an exclusive
         // replacement listed as nothing served the open): at once too. Else `channels-changed` says when one does.
-        if ((error instanceof HostError && error.code === "Withdrawn") || listed) open();
+        if (isHostError(error, "Withdrawn") || listed) open();
       },
     );
     // Stopped before `open` returned, which had no stream to close then (or ended then, when closing it does nothing).

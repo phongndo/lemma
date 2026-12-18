@@ -1,6 +1,6 @@
 import { get, peek, set, state } from "@lemma/web/reactive";
 import type { Host } from "@lemma/client";
-import { errorMessage, HostError } from "@lemma/contracts";
+import { errorMessage, isHostError } from "@lemma/contracts";
 import type { InteractionAnswer, InteractionRequest } from "@lemma/contracts";
 import type { ClientService, InteractionsService, NotifyService } from "@lemma/web";
 import { accepted, asked, closed, closedWhile, holds, idle, listed, listing, refused, replyFor, sending, stateOf } from "./questions.ts";
@@ -77,7 +77,7 @@ export function createInteractions(
       () => update((all) => accepted(all, id, seq)),
       (error: unknown) => {
         notify.report(error);
-        const gone = error instanceof HostError && error.code === "NotFound";
+        const gone = isHostError(error, "NotFound");
         update((all) => refused(all, id, seq, errorMessage(error), gone));
       },
     );

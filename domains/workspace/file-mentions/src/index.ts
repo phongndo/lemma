@@ -1,7 +1,6 @@
 import { Effect, Schema } from "effect";
 import type { FileEntry } from "@lemma/workspace";
-import { HostError } from "@lemma/contracts";
-import { FILE_SEARCH_LIMIT, FileChannels } from "@lemma/workspace";
+import { FILE_SEARCH_LIMIT, FileChannels, isFileSearchError } from "@lemma/workspace";
 import { fileView, mentionPath } from "./mentions.ts";
 import { ComposerCompletions } from "@lemma/threads";
 import { Client, Slots, defineWebPlugin, view } from "@lemma/web";
@@ -121,7 +120,7 @@ export default defineWebPlugin({
             ? await client.channel
                 .call(FileChannels.search, { cwd, query: query.slice(slash + 1), ...options, within: query.slice(0, slash) })
                 .catch((error: unknown) => {
-                  if (error instanceof HostError && error.code === "NotFound") return undefined;
+                  if (isFileSearchError(error, "NotFound")) return undefined;
                   throw error;
                 })
             : undefined;

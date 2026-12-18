@@ -1,4 +1,4 @@
-import { currentOwner, get, set, state, stateOf } from "./reactive.ts";
+import { abortSignal, currentOwner, get, set, state, stateOf } from "./reactive.ts";
 import type { State } from "./reactive.ts";
 
 /*
@@ -45,9 +45,10 @@ export interface Ops<K, V> {
   readonly busy: () => boolean;
   /**
    * Runs `work` on `target` once the runs already there have ended, showing `value` from now. Settles as `work` does;
-   * a failure stays as the target's `Failed` until its next run.
+   * a failure stays as the target's `Failed` until its next run. `work`'s signal aborts when the owner ends, and a run
+   * still waiting then never starts. A later run does not abort it: each is something the person asked for.
    */
-  readonly run: <A>(target: K, value: V, work: () => Promise<A>) => Promise<A>;
+  readonly run: <A>(target: K, value: V, work: (signal: AbortSignal) => Promise<A>) => Promise<A>;
 }
 
 /** The atom a helper keeps its map in: the current owner's, or the page's outside one. */
@@ -60,6 +61,7 @@ const mapState = <K, T>(): State<ReadonlyMap<K, T>> => {
 /** Per-target work, kept for as long as the current owner lasts. */
 export const createOps = <K, V = undefined>(): Ops<K, V> => {
   const ops = mapState<K, Op<V>>();
+  const ending = abortSignal();
   const tails = new Map<K, Promise<unknown>>();
   let seq = 0;
   return {
@@ -68,13 +70,15 @@ export const createOps = <K, V = undefined>(): Ops<K, V> => {
     run: (target, value, work) => {
       const mine = ++seq;
       set(ops, (now) => opStarted(now, target, mine, value));
-      const ran = (tails.get(target) ?? Promise.resolve()).then(work).then(
-        (result) => (set(ops, (now) => opEnded(now, target, mine)), result),
-        (error: unknown) => {
-          set(ops, (now) => opEnded(now, target, mine, { error }));
-          throw error;
-        },
-      );
+      const ran = (tails.get(target) ?? Promise.resolve())
+        .then(() => (ending.throwIfAborted(), work(ending)))
+        .then(
+          (result) => (set(ops, (now) => opEnded(now, target, mine)), result),
+          (error: unknown) => {
+            set(ops, (now) => opEnded(now, target, mine, { error }));
+            throw error;
+          },
+        );
       const tail = ran.catch(() => undefined);
       tails.set(target, tail);
       void tail.then(() => tails.get(target) === tail && tails.delete(target));
@@ -122,22 +126,42 @@ export interface Loads<K, V> {
   readonly of: (key: K) => Load<V> | undefined;
   /** What `key` shows (`loaded`), read as an accessor. */
   readonly value: (key: K) => V | undefined;
-  /** Reads `key` with `fetch`; its answer applies unless a later read of `key` started. Settles as `fetch` does. */
-  readonly load: (key: K, fetch: () => Promise<V>) => Promise<V>;
+  /**
+   * Reads `key` with `fetch`; its answer applies unless a later read of `key` started. `fetch`'s signal aborts when a
+   * later read of `key` starts, so the work it replaced stops, or when the owner ends. Settles as the latest read of
+   * `key` does, so no caller sees the abort of a read a later one replaced; once the owner has ended, with that abort.
+   */
+  readonly load: (key: K, fetch: (signal: AbortSignal) => Promise<V>) => Promise<V>;
 }
 
 /** Keyed reads, kept for as long as the current owner lasts. */
 export const createLoads = <K, V>(): Loads<K, V> => {
   const loads = mapState<K, Load<V>>();
+  const ending = abortSignal();
+  // Each key's latest read: the one whose end answers the callers of the reads it replaced.
+  const reads = new Map<K, { readonly stop: AbortController; readonly done: Promise<V> }>();
   let seq = 0;
+  const answer = (key: K, read: { readonly done: Promise<V> }): Promise<V> => {
+    const own = <A>(end: () => A) => {
+      const latest = reads.get(key);
+      return latest === undefined || latest === read || ending.aborted ? end() : answer(key, latest);
+    };
+    return read.done.then(
+      (value) => own(() => value),
+      (error: unknown) => own(() => Promise.reject(error)),
+    );
+  };
   return {
     of: (key) => get(loads).get(key),
     value: (key) => loaded(get(loads).get(key)),
     load: (key, fetch) => {
       const mine = ++seq;
+      reads.get(key)?.stop.abort();
+      const stop = new AbortController();
+      const signal = AbortSignal.any([ending, stop.signal]);
       set(loads, (now) => loadStarted(now, key, mine));
-      return Promise.resolve()
-        .then(fetch)
+      const done = Promise.resolve()
+        .then(() => fetch(signal))
         .then(
           (value) => (set(loads, (now) => loadEnded(now, key, mine, { value })), value),
           (error: unknown) => {
@@ -145,6 +169,9 @@ export const createLoads = <K, V>(): Loads<K, V> => {
             throw error;
           },
         );
+      const read = { stop, done };
+      reads.set(key, read);
+      return answer(key, read);
     },
   };
 };

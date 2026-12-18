@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { Cause, Data, Deferred, Duration, Effect, Exit, Fiber, Layer, Queue, Schema, SchemaTransformation, Stream } from "effect";
-import { Channels, eventFeed, serveChannel } from "@lemma/contracts";
+import { Channels, errorCheck, eventFeed, isHostError, serveChannel } from "@lemma/contracts";
 import type { Channel, ChannelInfo } from "@lemma/contracts";
 import { Admitted, definePlugin, PluginContext, Registries } from "@lemma/core";
 import { settled } from "../../../../scripts/e2e.ts";
@@ -266,6 +266,33 @@ describe("channels", () => {
     );
   }, 30_000);
 
+  test("a call its client stops waiting for aborts its handler's signal on the host, as an abort, not a withdrawal", async () => {
+    const started = Deferred.makeUnsafe<void>();
+    const aborted = Deferred.makeUnsafe<unknown>();
+    const waits = serving(
+      "probe",
+      serveChannel({ kind: "call", id: "probe.waits", access: "read", payload: Schema.Void, success: Schema.Void }, (_, { signal }) => {
+        signal.addEventListener("abort", () => Deferred.doneUnsafe(aborted, Exit.succeed(signal.reason)));
+        Deferred.doneUnsafe(started, Exit.void);
+        return new Promise<void>(() => {});
+      }),
+    );
+    await withHost(
+      (host) =>
+        Effect.gen(function* () {
+          const client = yield* host.connect("websocket");
+          const call = yield* Effect.forkChild(client["Channel.Call"]({ id: "probe.waits" }));
+          yield* Deferred.await(started);
+          yield* Fiber.interrupt(call);
+          const reason = yield* Deferred.await(aborted).pipe(Effect.timeout(Duration.seconds(5)));
+          expect(reason).toMatchObject({ name: "AbortError" });
+        }),
+      {},
+      undefined,
+      [waits],
+    );
+  });
+
   test("serves host plugins' channels with their own schemas; a failing one is an error naming it, not a crash", () => {
     class ProbeError extends Data.TaggedError("ProbeError")<{ readonly reason: "Busy"; readonly message: string }> {}
     class ProbeMissing extends Data.TaggedError("ProbeMissing")<{ readonly reason: "NotFound"; readonly path: string; readonly message: string }> {}
@@ -327,9 +354,17 @@ describe("channels", () => {
           const invalid = hostError(yield* call("probe.repeat", { text: "ab", times: "twice" }));
           expect(invalid).toMatchObject({ code: "InvalidPayload", subject: "probe.repeat" });
           expect(invalid.message).toContain("times");
-          expect(hostError(yield* call("probe.busy"))).toMatchObject({ code: "Busy", subject: "probe.busy", message: "Busy right now" });
+          expect(hostError(yield* call("probe.busy"))).toMatchObject({ code: "Busy", tag: "ProbeError", subject: "probe.busy", message: "Busy right now" });
           // An error that names what it concerns keeps that as its subject.
-          expect(hostError(yield* call("probe.missing"))).toMatchObject({ code: "NotFound", subject: "/nowhere", message: "No file /nowhere" });
+          const missing = hostError(yield* call("probe.missing"));
+          expect(missing).toMatchObject({ code: "NotFound", tag: "ProbeMissing", subject: "/nowhere", message: "No file /nowhere" });
+          // Its domain's check reads it as it reads the error thrown in the host; the runtime's own NotFound is another.
+          const isProbeMissing = errorCheck<ProbeMissing>("ProbeMissing");
+          expect([isProbeMissing(missing, "NotFound"), isProbeMissing(new ProbeMissing({ reason: "NotFound", path: "/", message: "" }), "NotFound")]).toEqual([
+            true,
+            true,
+          ]);
+          expect([isHostError(missing, "NotFound"), isProbeMissing(hostError(yield* call("nothing")))]).toEqual([false, false]);
           expect(hostError(yield* call("probe.dies"))).toMatchObject({ code: "Failed", subject: "probe.dies", message: "no state here" });
           expect(hostError(yield* call("probe.throws"))).toMatchObject({ code: "Failed", subject: "probe.throws", message: "thrown" });
           const elements: unknown[] = [];

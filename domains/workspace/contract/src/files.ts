@@ -2,7 +2,7 @@ import { Data, Effect, Schema } from "effect";
 import type { Context } from "effect";
 import { awaitable, Registry } from "@lemma/core";
 import type { Awaitable, Registries } from "@lemma/core";
-import { defineChannel, serveChannel } from "@lemma/contracts";
+import { defineChannel, errorCheck, serveChannel } from "@lemma/contracts";
 import type { Channel } from "@lemma/contracts";
 
 /** The most entries one search returns: providers answer on the host's thread, so a page stays small. */
@@ -55,6 +55,9 @@ export class FileSearchError extends Data.TaggedError("FileSearchError")<{
   readonly message: string;
   readonly cause?: unknown;
 }> {}
+
+/** Whether `error` is a `FileSearchError`, with `reason` when one is given: thrown in the host, or received by a client. */
+export const isFileSearchError = errorCheck<FileSearchError>("FileSearchError");
 
 /**
  * Finds files in a directory by a typed query, for mentions in a prompt and

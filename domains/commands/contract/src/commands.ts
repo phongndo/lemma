@@ -1,7 +1,7 @@
 import { Context, Data, Effect, Schema, Stream } from "effect";
 import { Event, Registry } from "@lemma/core";
 import type { Awaitable, Events } from "@lemma/core";
-import { defineChannel, eventFeed, serveChannel, withdrawnFrom } from "@lemma/contracts";
+import { defineChannel, errorCheck, eventFeed, serveChannel, withdrawnFrom } from "@lemma/contracts";
 import type { Channel } from "@lemma/contracts";
 import { InteractionOrigin } from "@lemma/contracts";
 
@@ -47,6 +47,9 @@ export class CommandError extends Data.TaggedError("CommandError")<{
   readonly message: string;
   readonly cause?: unknown;
 }> {}
+
+/** Whether `error` is a `CommandError`, with `reason` when one is given: thrown in the host, or received by a client. */
+export const isCommandError = errorCheck<CommandError>("CommandError");
 
 /**
  * An action a person can run from any client: the web app's palette, `lemma commands run`.

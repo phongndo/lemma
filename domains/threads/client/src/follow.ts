@@ -1,6 +1,6 @@
 import { batch, effect, memo, on, signal, untrack } from "@lemma/web";
 import type { Accessor, ClientService } from "@lemma/web";
-import { HostError } from "@lemma/contracts";
+import { isHostError } from "@lemma/contracts";
 import { AgentChannels } from "@lemma/agent";
 import type { AgentActivity, QueuedPrompt } from "@lemma/agent";
 import { branchOf, SessionChannels } from "@lemma/sessions";
@@ -310,7 +310,7 @@ export const followOpen = (
           // A reload opens it again at once, a dropped connection once it is back, and the channel not served
           // (`sessions` being replaced) once it is listed, each from the last event this page has; what else ends it
           // is said (`logFailure`).
-          if (error instanceof HostError && error.code === "Withdrawn") return;
+          if (isHostError(error, "Withdrawn")) return;
           const failure = logFailure(error);
           if (failure !== undefined) setLog({ loaded: true, error: failure });
           first();

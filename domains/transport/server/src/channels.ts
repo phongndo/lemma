@@ -77,8 +77,8 @@ const encode = (channel: Channel, value: unknown) =>
 const failed = (id: string, cause: Cause.Cause<unknown>): HostError => {
   const failure = Cause.findErrorOption(cause);
   if (Option.isSome(failure) && isTagged(failure.value)) {
-    const { code, message, subject } = toHostError(failure.value);
-    return new HostError({ code, message, subject: subject ?? id });
+    const { code, message, subject, tag } = toHostError(failure.value);
+    return new HostError({ code, message, subject: subject ?? id, ...(tag === undefined ? {} : { tag }) });
   }
   return new HostError({ code: "Failed", subject: id, message: causeMessage(cause) });
 };

@@ -163,7 +163,16 @@ const ownedClient = (client: ClientService, pluginId: string, signal: AbortSigna
     follow: subscription((...args: unknown[]) => (client.follow as Fn)(...args)) as ClientService["follow"],
     channel: {
       list: call("channel.list", () => client.channel.list()),
-      call: call("channel.call", (...args: unknown[]) => (client.channel.call as Fn)(...args)) as ClientService["channel"]["call"],
+      // A read the plugin stops waiting for stops on the host too; a write runs to its end, as it would have.
+      call: call("channel.call", (target: unknown, payload?: unknown, options?: { readonly signal?: AbortSignal }) =>
+        (client.channel.call as Fn)(
+          target,
+          payload,
+          (target as { readonly access?: unknown } | undefined)?.access === "read"
+            ? { ...options, signal: options?.signal === undefined ? signal : AbortSignal.any([options.signal, signal]) }
+            : options,
+        ),
+      ) as ClientService["channel"]["call"],
       open: subscription((...args: unknown[]) => (client.channel.open as Fn)(...args)) as ClientService["channel"]["open"],
     },
     plugins: call("plugins", () => client.plugins()),

@@ -6,7 +6,7 @@ import { Dialog, filled, iconView, identicon, MenuItem, PlusIcon, Popover } from
 import { copyAndTell } from "@lemma/web/clipboard";
 import { Client, currentOwner, defineWebPlugin, get, latest, local, memo, Notify, owned, ref, Router, set, Slots, stateOf, untrack, view } from "@lemma/web";
 import type { Content, LiveH } from "@lemma/web";
-import { errorMessage, HostError } from "@lemma/contracts";
+import { errorMessage, isHostError } from "@lemma/contracts";
 import { beginOp, DELETE_DIALOG, endOp, listingAnswered, listingAsked, listingFailed, NEW_DIALOG, opOf, unlisted } from "./ops.ts";
 import type { Listing, ProfileOp, ProfileOps } from "./ops.ts";
 import styles from "./web.css?inline";
@@ -85,12 +85,10 @@ const shrink = async (file: File): Promise<string> => {
 };
 
 /**
- * Whether `error` says the host serves no channel `id`, as when its plugin is off there. The transport says so with
- * `NotFound` naming the channel. A domain's own `NotFound` names the channel too when it names nothing else, so the
- * message tells them apart, as the CLI's `refined` does.
+ * Whether `error` says the host serves no call `id`, as when its plugin is off there: the transport's own `NotFound`
+ * naming the channel, never a domain's, which carries its tag (`isHostError`).
  */
-const notServed = (error: unknown, id: string): boolean =>
-  error instanceof HostError && error.code === "NotFound" && error.subject === id && error.message === `No channel "${id}"`;
+const notServed = (error: unknown, id: string): boolean => isHostError(error, "NotFound", id);
 
 /**
  * Switches between the profiles on the host's machine, each a separate Lemma, and manages them. With one profile there

@@ -23,7 +23,8 @@ const formatDiagnostic = (diagnostic: Diagnostic): string =>
   (diagnostic.suggestion === undefined ? "" : ` (${diagnostic.suggestion})`);
 
 /**
- * Domain errors cross the wire as `HostError`. `code` is the error's `reason`
+ * Domain errors cross the wire as `HostError`. `tag` is the error's `_tag`,
+ * which its domain's check reads (`isSessionError`); `code` is its `reason`
  * when it has one (`Busy`, `NotFound`), else its tag (`ReloadError`,
  * `CoreClosed`); `subject` is the session, provider, plugin, tool, workspace
  * path, or command concerned.
@@ -44,5 +45,5 @@ export const toHostError = (error: unknown): HostError => {
     text(error.command) ??
     (named.size === 1 ? text([...named][0]) : undefined);
   const message = error.diagnostics?.length ? error.diagnostics.map(formatDiagnostic).join("\n") : (text(error.message) ?? code);
-  return new HostError({ code, message, ...(subject === undefined ? {} : { subject }) });
+  return new HostError({ code, message, tag: error._tag, ...(subject === undefined ? {} : { subject }) });
 };

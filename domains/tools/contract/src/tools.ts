@@ -5,6 +5,7 @@ import type { Awaitable } from "@lemma/core";
 import { ImageContent, TextContent, ToolSpec } from "@lemma/llm";
 import type { JsonSchema } from "@lemma/llm";
 import type { ResultCredit } from "@lemma/contracts";
+import { errorCheck } from "@lemma/contracts";
 
 export class ToolResult extends Schema.Class<ToolResult>("lemma/ToolResult")({
   content: Schema.Array(Schema.Union([TextContent, ImageContent])),
@@ -64,6 +65,9 @@ export class ToolError extends Data.TaggedError("ToolError")<{
   readonly message: string;
   readonly cause?: unknown;
 }> {}
+
+/** Whether `error` is a `ToolError`, with `reason` when one is given: thrown in the host, or received by a client. */
+export const isToolError = errorCheck<ToolError>("ToolError");
 
 /**
  * A tool a plugin adds to `Tools`. `execute` returns its result, a promise of

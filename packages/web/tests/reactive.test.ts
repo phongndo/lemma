@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 import {
+  abortSignal,
   batch,
   computed,
   currentOwner,
@@ -176,5 +177,26 @@ describe("accessors", () => {
       setCount((n) => n + 1);
     });
     expect(seen).toEqual([2, 4, 6]);
+  });
+});
+
+describe("abortSignal", () => {
+  test("aborts when its owner ends, or before its effect runs again; outside any owner, never", () => {
+    const signals: AbortSignal[] = [];
+    const [count, setCount] = signal(0);
+    const dispose = root((end) => {
+      signals.push(abortSignal());
+      effect(() => {
+        count();
+        signals.push(abortSignal());
+      });
+      return end;
+    });
+    expect(signals.map((one) => one.aborted)).toEqual([false, false]);
+    setCount(1);
+    expect(signals.map((one) => one.aborted)).toEqual([false, true, false]);
+    dispose();
+    expect(signals.map((one) => one.aborted)).toEqual([true, true, true]);
+    expect(abortSignal().aborted).toBe(false);
   });
 });

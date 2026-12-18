@@ -4,8 +4,8 @@
  * plugins import, does not bring a client's connection with it.
  */
 
-import { HostError } from "@lemma/contracts";
-import { AgentChannels } from "./index.ts";
+import { HostError, isHostError } from "@lemma/contracts";
+import { AgentChannels, isAgentError } from "./index.ts";
 import type { ChannelDeclaration } from "@lemma/contracts";
 import type { PromptContent, PromptOutcome, TurnOptions, WhenBusy } from "./index.ts";
 import type { Host } from "@lemma/client";
@@ -65,10 +65,10 @@ export class PromptRefused extends Error {
   }
 }
 
-const isWithdrawn = (error: unknown): boolean => error instanceof HostError && error.code === "Withdrawn";
+const isWithdrawn = (error: unknown): boolean => isHostError(error, "Withdrawn");
 
 /** Whether `error` is `agent.activity`'s own `NotFound`: nothing serves it (yet), where the agent's would name what it refused. */
-const unserved = (error: unknown): boolean => error instanceof HostError && error.code === "NotFound" && error.subject === AgentChannels.activity.id;
+const unserved = (error: unknown): boolean => isHostError(error, "NotFound", AgentChannels.activity.id);
 
 /** What a prompt waiting for an agent that stopped, and that nothing replaced, is refused with. */
 const noAgent = () =>
@@ -170,7 +170,7 @@ export function startPrompt(
       await subscribed;
       return await connection.channel.call(AgentChannels.prompt, payload);
     } catch (error) {
-      if (!(error instanceof HostError && error.code === "Retracted")) throw error;
+      if (!isAgentError(error, "Retracted")) throw error;
       return { kind: "placed" };
     } finally {
       stopListening();

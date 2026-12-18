@@ -8,7 +8,7 @@ import type { Discovery } from "@lemma/contracts/discovery";
 import { errorCode, holdFileLock, readJsonFile, writeFileAtomic } from "@lemma/contracts/fs";
 import { DEFAULT_PROFILE, isDefaultProfile, profileFilePath, profileHome, profileNameProblem, profilesDir, readProfileFile } from "@lemma/contracts/profiles";
 import type { ProfileFile } from "@lemma/contracts/profiles";
-import { errorMessage } from "@lemma/contracts";
+import { errorCheck, errorMessage } from "@lemma/contracts";
 import { MAX_PICTURE_BYTES, titleProblem } from "./profiles.ts";
 import type { AvatarChange, ProfileAvatar } from "./profiles.ts";
 
@@ -106,6 +106,9 @@ export class ProfileError extends Data.TaggedError("ProfileError")<{
   readonly reason: "Name" | "Title" | "Exists" | "Running" | "Picture" | "Write";
   readonly message: string;
 }> {}
+
+/** Whether `error` is a `ProfileError`, with `reason` when one is given: thrown in the host, or received by a client. */
+export const isProfileError = errorCheck<ProfileError>("ProfileError");
 
 const failedWrite = (what: string, cause: unknown) => new ProfileError({ reason: "Write", message: `${what}: ${errorMessage(cause)}` });
 

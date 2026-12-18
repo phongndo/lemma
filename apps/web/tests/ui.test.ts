@@ -490,8 +490,9 @@ describe("defineWebPlugin", () => {
     });
   });
 
-  it("gives it its own view of the connection: its subscriptions end and its calls are refused when it stops", async () => {
+  it("gives it its own view of the connection: its subscriptions end, its calls are refused, and its reads stop on the host when it stops", async () => {
     const open = new Set<string>();
+    const signals = new Map<string, AbortSignal | undefined>();
     const subscribe = (name: string) => () => {
       open.add(name);
       return () => void open.delete(name);
@@ -500,7 +501,14 @@ describe("defineWebPlugin", () => {
       onEvent: subscribe("events"),
       onConnect: subscribe("connect"),
       follow: subscribe("follow"),
-      channel: { list: async () => [], call: () => new Promise(() => {}), open: subscribe("open") },
+      channel: {
+        list: async () => [],
+        call: (target: string | { readonly id: string }, _payload: unknown, options?: { readonly signal?: AbortSignal }) => {
+          signals.set(typeof target === "string" ? target : target.id, options?.signal);
+          return new Promise(() => {});
+        },
+        open: subscribe("open"),
+      },
       plugins: async () => [],
       web: { composition: async () => ({}) },
     } as unknown as ClientService;
@@ -516,6 +524,10 @@ describe("defineWebPlugin", () => {
         const end = client.onConnect(() => {});
         end();
         pending = client.channel.call("slow", {});
+        // A read the plugin stops waiting for is cancelled; a write is left to finish, as it would have.
+        const declared = (id: string, access: "read" | "operate") => ({ kind: "call", id, access, payload: Schema.Unknown, success: Schema.Unknown }) as const;
+        void client.channel.call(declared("probe.read", "read"), {}).catch(() => {});
+        void client.channel.call(declared("probe.write", "operate"), {}).catch(() => {});
       },
     });
     await run(
@@ -526,6 +538,7 @@ describe("defineWebPlugin", () => {
         expect(open.size).toBe(0);
         // The answer it waited for never lands in it, and what it calls afterwards is refused.
         await expect(pending).rejects.toBeInstanceOf(PluginStopped);
+        expect([signals.get("probe.read")?.aborted, signals.get("probe.write"), signals.get("slow")]).toEqual([true, undefined, undefined]);
         await expect(mine!.plugins()).rejects.toMatchObject({ pluginId: "caller", operation: "plugins" });
         expect(mine!.onEvent(() => {})).toBeTypeOf("function");
         expect(open.size).toBe(0);

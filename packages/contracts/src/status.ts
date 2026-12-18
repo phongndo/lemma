@@ -10,15 +10,58 @@ import type { HostControl, Paths, PluginInfo } from "./host.ts";
  */
 
 /**
- * An error as clients receive it. Domain errors map to `HostError` at the
- * boundary; `code` keeps the original tag or reason so clients can branch on it.
+ * An error as clients receive it. A domain error maps to `HostError` at the
+ * boundary, keeping its `_tag` as `tag` and its `reason` (or, with none, its
+ * tag) as `code`. Check one with its domain's check (`isSessionError(error,
+ * "NotFound")`), which reads the error the same in the host and in a client,
+ * and the runtime's own with `isHostError`.
  */
 export class HostError extends Schema.TaggedError<HostError>()("HostError", {
   code: Schema.String,
   message: Schema.String,
   /** Plugin, session, or provider the error concerns, when known. */
   subject: Schema.optional(Schema.String),
+  /** The domain error's `_tag` (`SessionError`); absent from the runtime's own failures. */
+  tag: Schema.optional(Schema.String),
 }) {}
+
+/**
+ * The codes of the runtime's own failures, which carry no `tag`. `NotFound`
+ * with a channel's id as `subject`: no plugin serves it. `Withdrawn`: its
+ * plugin left while the call waited. `Unavailable`: the host is starting.
+ * `InvalidPayload`, `Mismatch`: what the client sent does not fit. `Failed`,
+ * `Unknown`: a failure that is not a domain error, such as a defect.
+ */
+export type HostErrorCode = "NotFound" | "Withdrawn" | "Unavailable" | "InvalidPayload" | "Mismatch" | "Failed" | "Unknown";
+
+/** Whether `error` is the runtime's own failure `code`, about `subject` when one is given: never a domain error. */
+export const isHostError = <C extends HostErrorCode>(error: unknown, code: C, subject?: string): error is HostError & { readonly code: C } =>
+  error instanceof HostError && error.tag === undefined && error.code === code && (subject === undefined || error.subject === subject);
+
+/** The reasons a domain error carries; for one with none, its tag. */
+type ReasonOf<E extends { readonly _tag: string }> = E extends { readonly reason: infer R extends string } ? R : E["_tag"];
+
+/**
+ * What a domain's check finds: its error with that reason, thrown in the host, or the `HostError` a client receives for
+ * it. Narrow, so a check that fails leaves the error's type as it was.
+ */
+export type ErrorFound<E extends { readonly _tag: string }, R extends string> =
+  | (E & (E extends { readonly reason: string } ? { readonly reason: R } : unknown))
+  | (HostError & { readonly tag: E["_tag"]; readonly code: R });
+
+/**
+ * A domain's check for its error, `tag`: whether `error` is that error, with
+ * `reason` when one is given, thrown in the host or received by a client.
+ * Its contract exports it beside the error: `export const isSessionError =
+ * errorCheck<SessionError>("SessionError")`.
+ */
+export const errorCheck =
+  <E extends { readonly _tag: string }>(tag: E["_tag"]) =>
+  <R extends ReasonOf<E> = ReasonOf<E>>(error: unknown, reason?: R): error is ErrorFound<E, R> => {
+    if (error instanceof HostError) return error.tag === tag && (reason === undefined || error.code === reason);
+    if (typeof error !== "object" || error === null || (error as E)._tag !== tag) return false;
+    return reason === undefined || ((error as { readonly reason?: unknown }).reason ?? tag) === reason;
+  };
 
 /**
  * One plugin the host knows, as clients see it. `enabled` is the config files'
@@ -168,11 +211,13 @@ export const runtimeInfo = (
   }));
 
 /**
- * The version of what the host serves on the wire (`RuntimeRpcs`, and its encoding, which Effect's RPC owns): 6 since
+ * The version of what the host serves on the wire (`RuntimeRpcs`, and its encoding, which Effect's RPC owns): 7 since
+ * a `HostError` keeps its domain error's `tag`, which a domain's check reads (a client of 6 would read none, and find no
+ * domain error), 6 since
  * it says who started it (`Host.Info`'s `pid`, `startedAt`, `startedBy`) and who is attached (`Host.Clients`), 5 since
  * the web app's calls and events are named for it (`Web.Composition`, `web-changed`, `/api/web`), 4 since a plugin's
  * one row decides its host and web halves alike (`Host.Configure` writes every row), 3 since it serves the runtime's calls and events only, each domain reached through its channels, 2 since Lemma moved to
  * Effect 4, 1 before (a host whose `/api/health` names none). A client and a host speaking different versions cannot
  * talk, so a client whose calls fail asks `/api/health` to say why.
  */
-export const HOST_PROTOCOL = 6;
+export const HOST_PROTOCOL = 7;

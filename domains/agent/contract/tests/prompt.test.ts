@@ -163,7 +163,7 @@ describe("startPrompt", () => {
     const retracted = startPrompt(fake.connection, "s1", [{ type: "text", text: "later" }]);
     fake.send({ type: "subscribed", running: ["s1"] });
     await tick();
-    fake.calls[1]!.reject(new HostError({ code: "Retracted", subject: "s1", message: "The prompt was withdrawn from the queue" }));
+    fake.calls[1]!.reject(new HostError({ code: "Retracted", tag: "AgentError", subject: "s1", message: "The prompt was withdrawn from the queue" }));
     expect([await state(retracted.accepted), await state(retracted.done)]).toEqual(["resolved", "resolved"]);
   });
 

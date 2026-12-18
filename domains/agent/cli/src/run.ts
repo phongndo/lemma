@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { Deferred, Duration, Effect, Fiber, Semaphore, Stream } from "effect";
 import type { Context } from "effect";
 import type { Events, Registries } from "@lemma/core";
-import { HostError, Notice } from "@lemma/contracts";
+import { isHostError, Notice } from "@lemma/contracts";
 import type { ChannelDeclaration, NoticePayload } from "@lemma/contracts";
 import { AgentChannels, WhenBusy } from "@lemma/agent";
 import type { AgentActivity, AgentView, PromptContent, PromptOutcome } from "@lemma/agent";
@@ -111,7 +111,7 @@ const place = (registries: Reader, payload: Prompt) =>
         : Effect.succeed(outcome),
     ),
     Effect.mapError((error) =>
-      error instanceof HostError && error.code === "Withdrawn" && error.subject === AgentChannels.prompt.id
+      isHostError(error, "Withdrawn", AgentChannels.prompt.id)
         ? new CliCommandError({
             reason: "Withdrawn",
             message: `The agent stopped while it had the prompt, and nothing answers for "${AgentChannels.prompt.id}" now; it may take the prompt still, once it is back`,
