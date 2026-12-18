@@ -198,3 +198,12 @@ export const dropped = (
   fresh: boolean,
   now: number,
 ): readonly string[] => [...kept].filter((key) => !listed.has(key) && !(fresh && now - (seen.get(key) ?? now) < KEEP_MS));
+
+/**
+ * Which calls to stop remembering when they were last listed (`seen`) once a list arrives: those neither in it
+ * (`listed`) nor with answers in progress kept (`kept`). `dropped` reads `seen` only for kept calls, and a call listed
+ * now is seen now. So `seen` holds no more than the open calls and the kept ones, however many other threads' questions
+ * came and went.
+ */
+export const forgotten = (seen: Iterable<string>, listed: ReadonlySet<string>, kept: { readonly has: (key: string) => boolean }): readonly string[] =>
+  [...seen].filter((key) => !listed.has(key) && !kept.has(key));

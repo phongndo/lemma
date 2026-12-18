@@ -3,7 +3,7 @@ import { registry, root } from "@lemma/web";
 import { answerOf, answersOf, describeAnswer, emptyDraft, pick } from "../src/draft.ts";
 import { answerProblem, displayLabel, inputProblem } from "../src/questions.ts";
 import { askView } from "../src/view.ts";
-import { KEEP_MS, dropped, makeAsking } from "../src/asking.ts";
+import { KEEP_MS, dropped, forgotten, makeAsking } from "../src/asking.ts";
 
 const one = { header: "Storage", question: "Where?", options: [{ label: "SQLite (Recommended)" }, { label: "JSON files" }] };
 const many = { header: "Tests", question: "Which tests?", options: [{ label: "Unit" }, { label: "E2E" }, { label: "Fuzz" }], multiSelect: true };
@@ -207,5 +207,12 @@ describe("a call's answers, once asked", () => {
     expect(dropped(["gone", "open"], new Set(["open"]), seen, false, 1)).toEqual(["gone"]);
     expect(dropped(["gone", "open"], new Set(["open"]), seen, true, 1)).toEqual([]);
     expect(dropped(["gone"], new Set(), seen, true, KEEP_MS + 1)).toEqual(["gone"]);
+  });
+
+  it("are seen only while their call is listed, or answers to it are kept", () => {
+    // Another thread's question, never opened here, and one opened here missing from a fresh list.
+    const seen = ["elsewhere", "kept", "open"];
+    expect(forgotten(seen, new Set(["open"]), new Set(["kept"]))).toEqual(["elsewhere"]);
+    expect(forgotten(seen, new Set(), new Set())).toEqual(seen);
   });
 });

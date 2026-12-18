@@ -2,7 +2,7 @@ import { Actions } from "@lemma/actions";
 import { ComposerTakeovers, Threads, ThreadsActionIds, ThreadWaits, ToolViews } from "@lemma/threads";
 import { ChatIcon, ChevronDownIcon, XIcon } from "@lemma/look";
 import { Client, Notify, Slots, currentOwner, defineWebPlugin, memo, root, runWithOwner, signal, untrack, view } from "@lemma/web";
-import { dropped, makeAsking } from "./asking.ts";
+import { dropped, forgotten, makeAsking } from "./asking.ts";
 import type { Asking } from "./asking.ts";
 import { QuestionCard } from "./card.ts";
 import { AskChannels } from "./channels.ts";
@@ -62,7 +62,7 @@ export default defineWebPlugin({
     };
 
     const [open, setOpen] = signal<readonly OpenQuestions[]>([]);
-    /** When each call was last in a list. */
+    /** When each call was last in a list, kept while it is listed or its answers are (`forgotten`). */
     const seen = new Map<string, number>();
     /** The next list is the first since the stream opened again (`dropped`). */
     let fresh = true;
@@ -73,8 +73,8 @@ export default defineWebPlugin({
       for (const key of dropped(askings.keys(), keys, seen, fresh, now)) {
         askings.get(key)?.dispose();
         askings.delete(key);
-        seen.delete(key);
       }
+      for (const key of forgotten(seen.keys(), keys, askings)) seen.delete(key);
       fresh = false;
       setOpen(list);
     };
