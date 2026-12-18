@@ -224,13 +224,16 @@ export function createTurnWindow(deps: TurnWindowDeps, sizes: Sizes = createSize
     if (relayout || grown) applySoon();
   };
 
-  /** Waits, a frame at a time, for turn `key` to be drawn, then hands over its element. */
-  const whenDrawn = (key: string, then: (element: HTMLElement) => void, frames = DRAW_FRAMES) =>
+  /**
+   * Waits, a frame at a time, for turn `key` to be drawn, then hands over its element. Given up on, it stops aiming at
+   * the place it waited for (`aimed`, the goal when it was called), not at one aimed at since.
+   */
+  const whenDrawn = (key: string, then: (element: HTMLElement) => void, frames = DRAW_FRAMES, aimed = peek(goal)) =>
     afterDraw(() => {
       const element = turnElement(key);
       if (element !== undefined) then(element);
-      else if (frames > 1) whenDrawn(key, then, frames - 1);
-      else set(goal, undefined);
+      else if (frames > 1) whenDrawn(key, then, frames - 1, aimed);
+      else if (peek(goal) === aimed) set(goal, undefined);
     });
 
   const turnWindow = {

@@ -87,4 +87,16 @@ describe("the turn window", () => {
     window.frame();
     expect(vi.mocked(offsetsOf).mock.calls.length).toBe(laidOut + 1);
   });
+
+  test("gives up on a turn that is not drawn without dropping a place aimed at since", async () => {
+    const { window } = start(40, 30);
+    window.aim({ key: "t2", offset: 0 });
+    let drawn = false;
+    window.whenDrawn("t2", () => (drawn = true));
+    // A place saved with the history entry, aimed at while the wait goes on.
+    window.aim({ scrollTop: 500 });
+    for (let count = 0; count < 12; count++) await frame();
+    expect(drawn).toBe(false);
+    expect(window.aiming()).toBe(true);
+  });
 });
