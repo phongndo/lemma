@@ -1,5 +1,6 @@
-import { effect, get, local, memo, on, onCleanup, owned, set, signal, view, watch } from "@lemma/web";
+import { effect, get, local, memo, on, onCleanup, owned, set, view, watch } from "@lemma/web";
 import type { Accessor, Content, LiveH } from "@lemma/web";
+import { createLoads, settled } from "@lemma/web/ops";
 import { errorMessage, KERNEL_LABEL, kernelOf, pluginWiring, RUNTIME_LABEL, tablesOf } from "@lemma/contracts";
 import type { InspectorInfo, KernelKind as Kind, PluginStatus, Table } from "@lemma/contracts";
 import { Chips, DevtoolsPanels, FilterField, PLUGIN_PANEL, SelectableTable, TRACE_PANEL } from "@lemma/devtools/web";
@@ -650,39 +651,29 @@ export const RegistriesPanel = view<{ readonly deps: Deps }>("RegistriesPanel", 
 /** How often an open inspector is read again (ms): what it shows changes as the host runs. */
 const INSPECT_EVERY = 2000;
 
-type Read = { readonly value: unknown } | { readonly error: string };
-
 /** What host plugins let you look into: each inspector's snapshot, as tables when it has their shape. */
 export const InspectorsPanel = view<{ readonly deps: Deps; readonly inspectors: Accessor<readonly InspectorInfo[]> }>("InspectorsPanel", (h, props, model) => {
   const { deps } = props;
   const selected = local<string | undefined>(model, "selected", undefined);
   followSubject(model, deps, INSPECTORS_PANEL, (subject) => set(selected, subject));
   const currentOf = () => props.inspectors().find((inspector) => inspector.id === get(selected)) ?? props.inspectors()[0];
-  // The shown inspector's snapshot: read when it changes and every few seconds, the last read kept while the next is on its way.
+  // The shown inspector's snapshot: read when it changes and every few seconds. Each is filed under its inspector, so
+  // one never shows under another's title, and how an inspector's last read ended shows while the next is on its way.
   const reading = owned(model, "snapshot", () => {
-    const [snapshot, setSnapshot] = signal<Read | undefined>(undefined);
+    const snapshots = createLoads<string, unknown>();
     const id = memo(() => currentOf()?.id);
-    let reads = 0;
     const read = async () => {
       const asked = id();
-      if (asked === undefined) return;
-      const ticket = ++reads;
-      let result: Read;
-      try {
-        result = { value: await deps.client.inspect(asked) };
-      } catch (error) {
-        result = { error: errorMessage(error) };
-      }
-      if (ticket === reads) setSnapshot(result);
+      if (asked !== undefined) await snapshots.load(asked, () => deps.client.inspect(asked)).catch(() => {});
     };
     effect(on(id, () => void read()));
     onCleanup(deps.plugin.every(INSPECT_EVERY, () => read(), { name: "refresh inspectors" }));
-    return { snapshot, refresh: deps.plugin.action("refresh inspectors", () => read()) };
+    return { snapshots, refresh: deps.plugin.action("refresh inspectors", () => read()) };
   });
   const inspectors = props.inspectors();
   const current = currentOf();
-  const read = reading.snapshot();
-  const tables = read === undefined || "error" in read ? undefined : tablesOf(read.value);
+  const read = current === undefined ? undefined : settled(reading.snapshots.of(current.id));
+  const tables = read?._tag === "Loaded" ? tablesOf(read.value) : undefined;
   return h.div.class("dt-scope").children(
     h.div
       .class("dt-toolbar")
@@ -731,8 +722,8 @@ export const InspectorsPanel = view<{ readonly deps: Deps; readonly inspectors: 
                 .children(
                   read === undefined
                     ? h.p.class("dt-muted").children("Reading…")
-                    : "error" in read
-                      ? h.p.class("dt-err").children(`It failed: ${read.error}`)
+                    : read._tag === "Failed"
+                      ? h.p.class("dt-err").children(`It failed: ${errorMessage(read.error)}`)
                       : tables === undefined
                         ? h.pre.class("dt-pre").children(JSON.stringify(read.value, undefined, 2))
                         : Tables(h, tables),
