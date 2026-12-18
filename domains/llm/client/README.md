@@ -11,8 +11,10 @@ No config.
 ## Behavior
 
 - **Kept current.** It lists again on each `llm.changes`, a login in another
-  client included. An answer to an earlier listing that arrives after a later
-  one is dropped. A listing that fails is reported.
+  client included. The newest listing answered shows. An answer to an earlier
+  listing that arrives after a later one shows is dropped. A listing that fails
+  is reported, and what showed stays. A `refresh` that fails while a later
+  listing runs resolves as that one does.
 - **Choices are this browser's.** `localStorage` keeps the model
   (`lemma.model`), the levels (`lemma.thinkingByModel`), and the favorites
   (`lemma.favoriteModels`), so another browser keeps its own. A model with no
@@ -31,7 +33,8 @@ No config.
 - **Custom providers settle.** `addCustom`, `removeCustom`, and `setLogo` wait
   up to five seconds for `llm.providers` to list the change, since the llm
   plugin's reload can finish after the call returns. `addCustom` rejects if the
-  provider is not listed by then. The other two resolve regardless.
+  provider is not listed by then. The other two resolve regardless. The wait
+  runs on the plugin's own timer (`after`), and ends when the plugin stops.
 
 ## Rationale
 

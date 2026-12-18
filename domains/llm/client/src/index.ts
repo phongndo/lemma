@@ -4,8 +4,11 @@ import type { AuthType, CustomProviderSpec, ModelInfo, ProviderInfo, SignIn } fr
 import { load, loadJson, loadStrings, recordOf, save } from "@lemma/web/storage";
 import { browserPlace } from "@lemma/credentials/web";
 import { clampThinking, DEFAULT_THINKING, LLM_CONTRACT, Models, resolveModel, signInReturn } from "@lemma/llm/web";
-import { Client, Notify, batch, defineWebPlugin, memo, signal } from "@lemma/web";
+import { Client, Notify, currentOwner, defineWebPlugin, get, memo, set, signal, stateOf, untrack } from "@lemma/web";
+import { listingAnswered, unlisted } from "./listing.ts";
+import type { Listing } from "./listing.ts";
 
+const NONE: readonly never[] = [];
 const MODEL_KEY = "lemma.model";
 const THINKING_KEY = "lemma.thinkingByModel";
 const FAVORITES_KEY = "lemma.favoriteModels";
@@ -22,9 +25,18 @@ export default defineWebPlugin({
   requires: { client: Client, notify: Notify },
   provides: { models: Models },
   setup: ({ client, notify }, plugin) => {
-    const [providers, setProviders] = signal<readonly ProviderInfo[]>([]);
-    const [models, setModels] = signal<readonly ModelInfo[]>([]);
-    const [loadedAt, setLoadedAt] = signal(false);
+    // The plugin's own: they end when it stops.
+    const owner = currentOwner()!;
+    const listing = stateOf<Listing>(owner, unlisted);
+    const providers = memo((): readonly ProviderInfo[] => {
+      const now = get(listing);
+      return now._tag === "Listed" ? now.providers : NONE;
+    });
+    const models = memo((): readonly ModelInfo[] => {
+      const now = get(listing);
+      return now._tag === "Listed" ? now.models : NONE;
+    });
+    const loadedAt = memo(() => get(listing)._tag === "Listed");
     const [preferred, setPreferred] = signal(load(MODEL_KEY));
     const [thinkingByModel, setThinkingByModel] = signal<Readonly<Record<string, ThinkingLevel>>>(
       loadJson(
@@ -48,25 +60,28 @@ export default defineWebPlugin({
 
     /** Each listing applied calls these, so `settle` hears it. */
     const listings = new Set<() => void>();
-    /** The latest listing asked for: an older one answering after it must not undo it. */
+    /** Numbers the listings asked for: the newest one answered shows, and an older one answering after it is dropped. */
     let asked = 0;
-    /** That listing, until it applies: one it superseded ends when it does, so whoever awaits a listing sees one. */
+    /** The listing asked for last: one that fails before it answers waits for it, so whoever awaits a listing sees one. */
     let latest: Promise<void> = Promise.resolve();
     const refresh = (): Promise<void> => {
-      const listing = ++asked;
+      const seq = ++asked;
       const listed = (async () => {
-        const [nextProviders, nextModels] = await Promise.all([
-          client.channel.call(LlmChannels.providers, undefined),
-          client.channel.call(LlmChannels.models, { available: true }),
-        ]);
-        // Asked again meanwhile (`llm.changes` reporting the login this listing follows, say): the later one shows.
-        if (listing !== asked) return latest;
-        batch(() => {
-          setProviders(nextProviders);
-          setModels(nextModels);
-          setLoadedAt(true);
-        });
-        for (const heard of listings) heard();
+        try {
+          const [nextProviders, nextModels] = await Promise.all([
+            client.channel.call(LlmChannels.providers, undefined),
+            client.channel.call(LlmChannels.models, { available: true }),
+          ]);
+          const before = untrack(() => get(listing));
+          const after = listingAnswered(before, seq, nextProviders, nextModels);
+          if (after === before) return;
+          set(listing, after);
+          for (const heard of listings) heard();
+        } catch (error) {
+          // Asked again meanwhile (`llm.changes` reporting the login this listing follows, say): the later one answers.
+          if (seq !== asked) return latest;
+          throw error;
+        }
       })();
       latest = listed;
       return listed;
@@ -81,22 +96,34 @@ export default defineWebPlugin({
      * Waits until the host lists a provider as `listed` wants, after a change
      * saved to the llm plugin's config: its reload may finish after the reply,
      * and `llm.changes` says when, starting afresh on the reloaded plugin.
-     * Undefined if it is not listed so within `SETTLE_MS`.
+     * Undefined if it is not listed so within `SETTLE_MS`, or the plugin stops first: the wait is the plugin's, on its
+     * own timer.
      */
+    const waits = new Set<() => void>();
+    let stopped = false;
+    plugin.onCleanup(() => {
+      stopped = true;
+      // Each removes itself, which a Set's iteration allows.
+      for (const end of waits) end();
+    });
     const settle = (id: string, listed: (provider: ProviderInfo | undefined) => boolean) =>
       new Promise<ProviderInfo | undefined>((resolve) => {
-        const check = () => {
-          const found = providers().find((provider) => provider.id === id);
-          if (!listed(found)) return;
+        let cancel = () => {};
+        const finish = (found: ProviderInfo | undefined) => {
+          if (!waits.delete(end)) return;
           listings.delete(check);
-          clearTimeout(timer);
+          cancel();
           resolve(found);
         };
-        const timer = setTimeout(() => {
-          listings.delete(check);
-          resolve(undefined);
-        }, SETTLE_MS);
+        const end = () => finish(undefined);
+        const check = () => {
+          const found = providers().find((provider) => provider.id === id);
+          if (listed(found)) finish(found);
+        };
+        if (stopped) return resolve(undefined);
+        waits.add(end);
         listings.add(check);
+        cancel = plugin.after(SETTLE_MS, end);
         check();
       });
     return {
