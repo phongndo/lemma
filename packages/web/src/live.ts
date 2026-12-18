@@ -38,10 +38,15 @@ interface Tracked {
   readonly owner: Owner | undefined;
   /** What the view read on its last draw, with each one's unsubscribe. */
   readonly reads: Map<Readable<unknown>, () => void>;
-  /** Sends `ChangedLive` while the Subscription runs. */
-  notify: (() => void) | undefined;
+  /**
+   * Sends `ChangedLive` while the Subscription runs, or, `again` (one is on its way), only draws the ancestors waiting
+   * to draw, as a message would first.
+   */
+  notify: ((again: boolean) => void) | undefined;
   /** A change heard before the Subscription started. */
   pending: boolean;
+  /** A change was sent, and the draw it asked for has not started: later changes need no message of their own. */
+  sent: boolean;
   /** The instance's own atoms (`local`), and what ends them. */
   readonly locals: Map<string, State<unknown>>;
   /** The values its last draw kept for later (`latest`). */
@@ -69,16 +74,29 @@ const tracked = (id: string): Tracked => {
         owner = currentOwner();
       }, onErrorOf.get(id)),
     );
-    const made: Tracked = { owner, reads: new Map(), notify: undefined, pending: false, locals: new Map(), kept: new Map(), owned: new Map(), dispose: end };
+    const made: Tracked = {
+      owner,
+      reads: new Map(),
+      notify: undefined,
+      pending: false,
+      sent: false,
+      locals: new Map(),
+      kept: new Map(),
+      owned: new Map(),
+      dispose: end,
+    };
     instances.set(id, made);
     found = made;
   }
   return found;
 };
 
+/** Sends `ChangedLive` for the first change since the instance last drew: the draw it asks for reads every later one. */
 const changed = (instance: Tracked) => () => {
+  const again = instance.sent;
+  instance.sent = true;
   if (instance.notify === undefined) instance.pending = true;
-  else instance.notify();
+  else instance.notify(again);
 };
 
 /**
@@ -87,6 +105,8 @@ const changed = (instance: Tracked) => () => {
  */
 const drawTracked = <A>(id: string, name: string, draw: () => A): A => {
   const instance = tracked(id);
+  // This draw reads what changed: a change from here on asks for another.
+  instance.sent = false;
   const read = new Set<Readable<unknown>>();
   let result: A;
   try {
@@ -149,7 +169,8 @@ export const live = {
   init: (): LiveModel => ({ live: `live-${next++}` }),
   /*
    * Its `update` map handles `ChangedLive` with `($) => ({ ...$.model })`: a Model of a new identity, so the view draws
-   * again. Written in the map, not spread from here, so the component's types stay its own.
+   * again. It must: the instance sends no other `ChangedLive` until it draws. Written in the map, not spread from here,
+   * so the component's types stay its own.
    */
   /**
    * Its `subscriptions` (or among them): the one Subscription that follows what the view read, for as long as the
@@ -157,14 +178,17 @@ export const live = {
    */
   subscriptions: ({ model }: { readonly model: LiveModel }) => [
     // Direct: a change is sent to the instance as it happens, and Effect UI draws it in its next flush, a microtask
-    // later. Through a Stream it waited for a fiber's turn, a task or more, so a view drew after the event that caused it.
+    // later, after drawing at once an ancestor waiting to draw. Through a Stream it waited for a fiber's turn, a task or
+    // more, so a view drew after the event that caused it.
     Subscription.direct<undefined, { readonly _tag: "ChangedLive" }>("live", model.live, undefined, (_context, controls) => {
       const id = model.live;
       const instance = tracked(id);
-      instance.notify = () => controls.emit(LiveMessage.ChangedLive());
+      // A later change before the draw sends nothing: the draw reads it. Ancestors waiting to draw still draw at once,
+      // as code that changes the DOM itself after a change (a drag library) may count on.
+      instance.notify = (again) => (again ? controls.enter(() => {}) : controls.emit(LiveMessage.ChangedLive()));
       if (instance.pending) {
         instance.pending = false;
-        instance.notify();
+        instance.notify(false);
       }
       return () => release(id);
     }),

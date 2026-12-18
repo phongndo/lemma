@@ -5,7 +5,7 @@ import { Effect, Fiber, Layer, Schema } from "effect";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { island, latest, lazyViews, live, local, onUnmount, owned, Portal, ref, view } from "../src/live.ts";
 import type { Island } from "../src/live.ts";
-import { computed, currentOwner, effect, get, onCleanup, ownState, pageState, registry, root, set, state, watch } from "../src/reactive.ts";
+import { batch, computed, currentOwner, effect, get, onCleanup, ownState, pageState, peek, registry, root, set, state, watch } from "../src/reactive.ts";
 import { createNow } from "../src/now.ts";
 import { Isolated } from "../src/draw.ts";
 
@@ -69,6 +69,66 @@ describe("live views", () => {
       for (let turn = 0; turn < 5; turn++) await Promise.resolve();
       expect(element.textContent).toBe(next);
     }
+  });
+
+  test("send one message for the changes before a draw, however many there are", async () => {
+    const a = state(0);
+    const b = state(0);
+    let messages = 0;
+    const Message = UiSchema.TaggedEnum({ ...live.message });
+    const Pair = Html.component({ name: "Pair", model: Schema.Struct({ ...live.fields }), message: Message }).make({
+      init: live.init,
+      update: { ChangedLive: ($) => (messages++, { ...$.model }) },
+      subscriptions: live.subscriptions,
+      view: live.track((h) => h.p(`${get(a)},${get(b)}`)),
+    });
+    const element = mount(Pair);
+    await until(() => expect(element.textContent).toBe("0,0"));
+    for (let n = 1; n <= 5; n++) set(a, n);
+    set(b, 1);
+    await until(() => expect(element.textContent).toBe("5,1"));
+    expect(messages).toBe(1);
+    set(b, 2);
+    await until(() => expect(element.textContent).toBe("5,2"));
+    expect(messages).toBe(2);
+  });
+
+  test("draw a view above one that hears a change at once if it waits to draw, though that one's message is on its way", async () => {
+    const [a, b] = [state(0), state(0)];
+    let outerDraws = 0;
+    const Inner = view("WaitingInner", (h) => h.i(String(get(b))));
+    const Outer = view("WaitingOuter", (h) => {
+      outerDraws++;
+      return h.div(String(get(a)), Inner(h, {}));
+    });
+    const element = mount(Outer);
+    await until(() => expect(element.textContent).toBe("00"));
+    const before = outerDraws;
+    set(b, 1);
+    set(a, 1);
+    set(b, 2);
+    expect(outerDraws).toBe(before + 1);
+    await until(() => expect(element.textContent).toBe("12"));
+  });
+
+  test("draw what a batch sets once all of it is set, a view above another included", async () => {
+    const [a, b, c] = [state(0), state(0), state(0)];
+    const seen: string[] = [];
+    const Inner = view("BatchInner", (h) => h.i(String(get(b))));
+    const Outer = view("BatchOuter", (h) => {
+      seen.push(`${get(a)}${peek(c)}`);
+      return h.div(Inner(h, {}));
+    });
+    const element = mount(Outer);
+    await until(() => expect(element.textContent).toBe("0"));
+    seen.length = 0;
+    batch(() => {
+      set(a, 1);
+      set(b, 1);
+      set(c, 1);
+    });
+    await until(() => expect(element.textContent).toBe("1"));
+    expect(seen).toEqual(["11"]);
   });
 
   test("take props of any shape, and a caller's content in a slot", async () => {

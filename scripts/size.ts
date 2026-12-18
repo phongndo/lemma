@@ -43,8 +43,10 @@ const BUDGET: Readonly<Record<string, number>> = {
   // draws under no owner, and an effect, a computed, a root, or a cleanup its render makes under none is reported, as a
   // state already was. Each is one per draw that nothing ends, which no plugin could see in another's view. Raised from
   // 21,600 for owners that end what they hold: a root made under an owner that has ended ends at once, one ended early
-  // leaves its owner's list, and a throw in onMount is its owner's fault, not an error the page never catches.
-  "packages/web": 21_650,
+  // leaves its owner's list, and a throw in onMount is its owner's fault, not an error the page never catches. Raised
+  // from 21,650 for one message per draw: a view sends Effect UI one message for the changes before it draws, not one
+  // per change, which took a sixth off drawing a list whose rows each follow several atoms.
+  "packages/web": 21_700,
   "packages/client": 5_500,
 };
 

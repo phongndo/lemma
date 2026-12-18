@@ -155,10 +155,14 @@ the event itself (to call `preventDefault` on some keys, or to read
 A listener on the document or the window goes through the plugin's
 `plugin.listen`.
 
-A view draws the change it follows in a microtask, before the next event or
-paint: Effect UI flushes its draws there, and a view hears an atom it read as
-the atom changes. Code that moves focus or scrolls in what a change draws, and
-needs it laid out, waits with `afterDraw(() => …)`.
+A view draws the change it follows before the next event or paint. It hears
+an atom it read as the atom changes, and Effect UI draws it in its flush, a
+microtask later. A view above one that hears a change, and is waiting to draw,
+draws at once, inside the code that set the atom. So a view may draw partway
+through a handler, before the states it sets later. Set the states of one
+change in a `batch` (`batch(() => { set(a, 1); set(b, 2); })`), so every view
+hears them together, once all are set. Code that moves focus or scrolls in
+what a change draws, and needs it laid out, waits with `afterDraw(() => …)`.
 
 A field's controlled `value` is held against the DOM: Effect UI writes it back
 in the animation frame after an `input`. So a handler sets the state the field
