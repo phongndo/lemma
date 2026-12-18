@@ -198,7 +198,6 @@ const runSync = <A, E>(effect: Effect.Effect<A, E>): A => outside(() => Effect.r
  */
 const BELONGS_TO_PLUGIN: RunOptions = { context: "plugin" };
 
-/** A hook's `next` for promise-based code: awaited, it runs the rest of the chain; returned as it is, the chain runs in place. */
 /** The stream each iterable `next` handed out stands for, so a handler that returns it unchanged passes the stream on. */
 const streams = new WeakMap<object, Stream.Stream<unknown, unknown, unknown>>();
 
@@ -229,6 +228,7 @@ const outputOf = (value: unknown): unknown => {
   );
 };
 
+/** A hook's `next` for promise-based code: awaited, it runs the rest of the chain; returned as it is, the chain runs in place. */
 class PlainNext<O> implements PromiseLike<O> {
   readonly [EffectOf]: Effect.Effect<O, unknown>;
   private readonly bridge: Bridge;

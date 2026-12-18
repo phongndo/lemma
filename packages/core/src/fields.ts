@@ -39,6 +39,8 @@ const make = <S extends Schema.Top, O extends FieldOptions<S["Type"]> | undefine
   if (options?.optional === true) return Schema.optional(schema).annotate(about) as unknown as Field<S, O>;
   if (options?.default !== undefined) {
     const value: unknown = options.default;
+    // A default is not decoded, so one outside its field's own rules would reach the plugin unchecked: refuse it here.
+    if (!Schema.is(schema)(value)) throw new TypeError(`A field's default, ${JSON.stringify(value)}, is not a value the field allows`);
     // A copy each time, so a plugin that changes its config cannot change the default.
     const defaulted = schema.pipe(Schema.withDecodingDefaultType(Effect.sync(() => structuredClone(value) as S["Type"])));
     return defaulted.annotate(about) as unknown as Field<S, O>;

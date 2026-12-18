@@ -44,6 +44,14 @@ describe("field", () => {
     expect(() => decode(schema, { count: Number.NaN, mode: "ask" })).toThrow();
   });
 
+  test("refuses a default its own field does not allow, when the plugin loads rather than when it reads its config", () => {
+    expect(() => field.number({ default: 0, min: 1 })).toThrow(/default, 0, is not a value the field allows/);
+    expect(() => field.number({ default: 1.5, integer: true })).toThrow(TypeError);
+    expect(() => field.choice(["ask", "allow"], { default: "deny" as "ask" })).toThrow(TypeError);
+    expect(() => field.list(field.number(), { default: [Number.POSITIVE_INFINITY] })).toThrow(TypeError);
+    expect(decode(field.number({ default: 1, min: 1 }), undefined)).toBe(1);
+  });
+
   test("says its title, description, and secrecy where the settings form and the model read them", () => {
     const token = field.text({ optional: true, secret: true, title: "Token", description: "The gateway's token" });
     const annotations = { ...token.ast.annotations, ...token.ast.context?.annotations } as Record<PropertyKey, unknown>;
