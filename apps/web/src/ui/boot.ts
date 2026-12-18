@@ -318,10 +318,16 @@ export async function boot(options: BootOptions): Promise<void> {
    * Has the host write rows with `write`, applies them, and answers with what that did. Another apply may land them
    * first: the host's `web-changed`, or a host half that stopped. Then that apply's report answers. It rejects with why
    * when the page refuses the rows: the host has written them, and the page runs the plan it had.
+   *
+   * Unless the host deferred the change, it has started or stopped the plugin's host half by the time it answers, and
+   * its `plugins-changed` may come later. The host's plugins are listed again first, so the plan has the host half as
+   * it is, and a web half that waits on it starts in this apply, not in a later one this change does not answer with.
+   * A listing that fails leaves the list as the host's events keep it.
    */
-  const applyWritten = async (write: () => Promise<unknown>): Promise<ReloadResult> => {
+  const applyWritten = async (write: () => Promise<ReloadResult>): Promise<ReloadResult> => {
     const before = landed.count;
-    await write();
+    const written = await write();
+    if (written.deferred !== true) await runtime.hostPlugins.refresh().catch(() => {});
     const done = await apply();
     if (done.refused !== undefined) throw new Error(`The web app did not apply it: ${done.refused.join("; ")}`);
     return toResult(done.report ?? (landed.count > before ? landed.report : undefined));
