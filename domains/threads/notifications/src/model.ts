@@ -88,6 +88,57 @@ export const arrivals = (
 };
 
 /**
+ * Following the threads' attention to tell what arrives: until their list has loaded, what shows was so before this
+ * page (a reload), and tells nothing; the first value once it has is the baseline what arrives is told against.
+ */
+export type Watch = { readonly _tag: "Loading" } | { readonly _tag: "Watching"; readonly last: ReadonlyMap<string, ThreadAttention> };
+
+export const LOADING: Watch = { _tag: "Loading" };
+
+/** The watch after the attention `now` is seen, the list `loaded` or not, and what arrived with it (`arrivals`). */
+export const watched = (
+  watch: Watch,
+  now: ReadonlyMap<string, ThreadAttention>,
+  loaded: boolean,
+  quiet: (sessionId: string, state: Told) => boolean,
+): { readonly watch: Watch; readonly arrived: readonly Arrival[] } => {
+  switch (watch._tag) {
+    case "Loading":
+      return { watch: loaded ? { _tag: "Watching", last: now } : watch, arrived: [] };
+    case "Watching":
+      return { watch: { _tag: "Watching", last: now }, arrived: arrivals(watch.last, now, quiet) };
+  }
+};
+
+/**
+ * A notice in the app: a thread telling the person what arrived, until it is answered, seen, or its time is up; or
+ * Settings' sample of one (Try it), in words of its own, which no thread's change touches and which opens no thread.
+ */
+export type Notice =
+  | { readonly _tag: "Thread"; readonly id: number; readonly arrival: Arrival }
+  | { readonly _tag: "Sample"; readonly id: number; readonly state: Told; readonly label: string; readonly title: string; readonly project: string };
+
+/** `notices` with `notice` last, a thread's in place of the one its thread showed, at most `atMost`: the newest. */
+export const withNotice = (notices: readonly Notice[], notice: Notice, atMost: number): readonly Notice[] =>
+  [...notices.filter((item) => notice._tag !== "Thread" || item._tag !== "Thread" || item.arrival.sessionId !== notice.arrival.sessionId), notice].slice(
+    -atMost,
+  );
+
+/**
+ * The notices still to show once the attention is `now`: a thread's goes once what it says is over (the thread
+ * answered, or in another state), or its thread is `shown` to the person looking. A sample stays until its own time.
+ */
+export const stillTold = (notices: readonly Notice[], now: ReadonlyMap<string, ThreadAttention>, shown: string | undefined): readonly Notice[] =>
+  notices.filter((item) => {
+    if (item._tag === "Sample") return true;
+    const current = now.get(item.arrival.sessionId);
+    return item.arrival.sessionId !== shown && current !== undefined && current.state === item.arrival.state && current.label === item.arrival.label;
+  });
+
+/** A notice stays until it is over, with no time of its own: a thread waiting on the person. */
+export const staysUntilOver = (notice: Notice): boolean => notice._tag === "Thread" && notice.arrival.state === "waiting";
+
+/**
  * How many threads the app's icon counts: those in a state whose badge is on, but an agent's finished or failed turn
  * (its thread counts what needs the person).
  */

@@ -2,14 +2,29 @@ import { Actions } from "@lemma/actions";
 import { Layers, holdWhileRead } from "@lemma/frame";
 import { SettingsGroups, SettingsSections, Settings } from "@lemma/settings";
 import { sessionTitle, Threads } from "@lemma/threads";
-import { defineWebPlugin, effect, latest, memo, on, ref, signal, Slots, untrack, view } from "@lemma/web";
+import { defineWebPlugin, effect, latest, memo, ref, signal, Slots, untrack, view } from "@lemma/web";
 import type { LiveH, WebPluginContext } from "@lemma/web";
 import { radioGroupKey } from "@lemma/web/keys";
 import { loadJson, save } from "@lemma/web/storage";
 import { Workspace } from "@lemma/workspace/web";
 import { AlertIcon, CheckIcon, iconView, QuestionIcon, SettingRow, Toggle, XIcon } from "@lemma/look";
-import { CHANNELS, CORNERS, DEFAULT_PREFS, TOLD, arrivals, badgeCount, countedTitle, readPrefs, tellsBy, withChannel } from "./model.ts";
-import type { Arrival, Channel, Corner, Prefs, Told } from "./model.ts";
+import {
+  CHANNELS,
+  CORNERS,
+  DEFAULT_PREFS,
+  LOADING,
+  TOLD,
+  badgeCount,
+  countedTitle,
+  readPrefs,
+  staysUntilOver,
+  stillTold,
+  tellsBy,
+  watched,
+  withChannel,
+  withNotice,
+} from "./model.ts";
+import type { Arrival, Channel, Corner, Notice, Prefs, Told, Watch } from "./model.ts";
 import { chime } from "./sound.ts";
 import styles from "./notifications.css?inline";
 
@@ -50,14 +65,6 @@ const CORNER_TITLES: Readonly<Record<Corner, string>> = {
   "bottom-right": "Bottom right",
 };
 
-/** A notice in the app: a thread that tells the person something, until it is answered, seen, or its time is up. */
-interface Notice extends Arrival {
-  readonly id: number;
-  /** A sample's own words; a thread's notice shows its thread's as they change (a new thread is named as its first turn ends). */
-  readonly title?: string;
-  readonly project?: string;
-}
-
 type Permission = NotificationPermission | "unsupported";
 const permissionNow = (): Permission => (typeof Notification === "undefined" ? "unsupported" : Notification.permission);
 
@@ -65,7 +72,10 @@ const permissionNow = (): Permission => (typeof Notification === "undefined" ? "
 type Handle = Pick<WebPluginContext<unknown>, "after">;
 
 interface NoticeCardProps {
-  readonly notice: Notice;
+  readonly state: Told;
+  readonly label: string;
+  /** It stays until what it says is over (a thread waiting), rather than going after a while. */
+  readonly staysUntilOver: boolean;
   readonly title: string;
   readonly project: string;
   readonly open: () => void;
@@ -78,15 +88,15 @@ const makeNoticeCard = (plugin: Handle) =>
     const now = latest(model, "props", props);
     return h.div
       .class("thread-notice")
-      .attrs({ "data-state": props.notice.state, role: props.notice.state === "done" ? "status" : "alert" })
+      .attrs({ "data-state": props.state, role: props.state === "done" ? "status" : "alert" })
       .onMount(
         ref((element) => {
           let stop: (() => void) | undefined;
-          /** A turn's end goes after a while, held while it is read (`holdWhileRead`); a thread waiting stays until it is answered. */
+          /** A turn's end, or a sample, goes after a while, held while it is read (`holdWhileRead`); a thread waiting stays until it is answered. */
           const wait = (held: boolean) => {
             stop?.();
             stop = undefined;
-            if (now().notice.state !== "waiting" && !held) stop = plugin.after(NOTICE_MS, () => now().dismiss(), { name: "dismiss notice" });
+            if (!now().staysUntilOver && !held) stop = plugin.after(NOTICE_MS, () => now().dismiss(), { name: "dismiss notice" });
           };
           const release = holdWhileRead(wait)(element);
           wait(false);
@@ -102,14 +112,14 @@ const makeNoticeCard = (plugin: Handle) =>
           .attr("type", "button")
           .on("click", () => (props.open(), undefined))
           .children(
-            h.span.class("thread-notice-icon").children(STATE_ICONS[props.notice.state](h)),
+            h.span.class("thread-notice-icon").children(STATE_ICONS[props.state](h)),
             h.span
               .class("thread-notice-text")
               .children(
                 h.span.class("thread-notice-title", "tw:truncate").children(props.title),
                 h.span
                   .class("thread-notice-detail", "tw:truncate")
-                  .children(h.span.class("thread-notice-state").children(props.notice.label), props.project === "" ? null : [" · ", props.project]),
+                  .children(h.span.class("thread-notice-state").children(props.label), props.project === "" ? null : [" · ", props.project]),
               ),
           ),
         h.button
@@ -300,16 +310,10 @@ export default defineWebPlugin({
     const [notices, setNotices] = signal<readonly Notice[]>([]);
     let noticeId = 0;
     const dismiss = (id: number) => setNotices(untrack(notices).filter((notice) => notice.id !== id));
-    const notice = (arrival: Arrival) =>
-      setNotices([...untrack(notices).filter((item) => item.sessionId !== arrival.sessionId), { ...arrival, id: ++noticeId }].slice(-AT_MOST));
-    // A notice goes once what it says is over: the thread answered, seen, or shown to the person looking.
+    const notice = (arrival: Arrival) => setNotices(withNotice(untrack(notices), { _tag: "Thread", id: ++noticeId, arrival }, AT_MOST));
+    // A thread's notice goes once what it says is over: the thread answered, seen, or shown to the person looking.
     effect(() => {
-      const now = threads.attention();
-      const shown = attending() ? threads.activeId() : undefined;
-      const kept = untrack(notices).filter((item) => {
-        const current = now.get(item.sessionId);
-        return item.sessionId !== shown && current !== undefined && current.state === item.state && current.label === item.label;
-      });
+      const kept = stillTold(untrack(notices), threads.attention(), attending() ? threads.activeId() : undefined);
       if (kept.length !== untrack(notices).length) setNotices(kept);
     });
 
@@ -378,14 +382,18 @@ export default defineWebPlugin({
       } else if (tellsBy(chosen, arrival.state, "system")) tellSystem(arrival, sounds);
       if (sounds) sound(arrival.state);
     };
-    effect(
-      on(threads.attention, (now, before) => {
-        // The first look is what was so before this page: nothing arrives.
-        if (before === undefined) return;
-        const shown = untrack(attending) ? untrack(threads.activeId) : undefined;
-        for (const arrival of arrivals(before, now, (id, state) => id === shown || (state !== "waiting" && isAgent(id)))) tell(arrival);
-      }),
-    );
+    /** What was so before this page (a reload) arrives with the list's load, and tells nothing (`Watch`). */
+    let watch: Watch = LOADING;
+    effect(() => {
+      const now = threads.attention();
+      const loaded = threads.loaded();
+      untrack(() => {
+        const shown = attending() ? threads.activeId() : undefined;
+        const next = watched(watch, now, loaded, (id, state) => id === shown || (state !== "waiting" && isAgent(id)));
+        watch = next.watch;
+        for (const arrival of next.arrived) tell(arrival);
+      });
+    });
 
     // ---------------------------------------------------------------- badge
 
@@ -419,16 +427,22 @@ export default defineWebPlugin({
             (prefs().corner.startsWith("bottom") ? notices() : [...notices()].reverse()).map((item) =>
               NoticeCard(h, {
                 key: String(item.id),
-                props: {
-                  notice: item,
-                  title: item.title ?? titleOf(item.sessionId),
-                  project: item.project ?? projectOf(item.sessionId),
-                  open: () => {
-                    dismiss(item.id);
-                    open(item.sessionId);
-                  },
-                  dismiss: () => dismiss(item.id),
-                },
+                props:
+                  item._tag === "Sample"
+                    ? { ...item, staysUntilOver: false, open: () => dismiss(item.id), dismiss: () => dismiss(item.id) }
+                    : {
+                        state: item.arrival.state,
+                        label: item.arrival.label,
+                        staysUntilOver: staysUntilOver(item),
+                        // A thread's words as they change: a new thread is named as its first turn ends.
+                        title: titleOf(item.arrival.sessionId),
+                        project: projectOf(item.arrival.sessionId),
+                        open: () => {
+                          dismiss(item.id);
+                          open(item.arrival.sessionId);
+                        },
+                        dismiss: () => dismiss(item.id),
+                      },
               }),
             ),
           ),
@@ -439,10 +453,18 @@ export default defineWebPlugin({
       if (typeof Notification === "undefined") return;
       setPermission(await Notification.requestPermission());
     });
-    /** Each channel at once, as a thread waiting on the person would tell them, but for the page they are on. */
+    /**
+     * Each channel at once, as a thread waiting on the person would tell them: a sample, which is no thread's, so it
+     * opens none, and goes after a while.
+     */
     const test = () => {
-      const sample: Arrival = { sessionId: threads.activeId() ?? "", state: "waiting", label: "Needs approval", since: Date.now() };
-      setNotices([...untrack(notices), { ...sample, id: ++noticeId, title: "A thread waiting on you", project: "Lemma" }].slice(-AT_MOST));
+      setNotices(
+        withNotice(
+          untrack(notices),
+          { _tag: "Sample", id: ++noticeId, state: "waiting", label: "Needs approval", title: "A thread waiting on you", project: "Lemma" },
+          AT_MOST,
+        ),
+      );
       if (permissionNow() === "granted")
         try {
           new Notification("A thread waiting on you", { body: "Needs approval · Lemma", tag: "lemma-thread-test", silent: true });

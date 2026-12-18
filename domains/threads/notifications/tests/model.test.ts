@@ -1,6 +1,20 @@
 import { describe, expect, it } from "vitest";
 import type { ThreadAttention } from "@lemma/threads";
-import { DEFAULT_PREFS, arrivals, badgeCount, countedTitle, readPrefs, tellsBy, withChannel } from "../src/model.ts";
+import {
+  DEFAULT_PREFS,
+  LOADING,
+  arrivals,
+  badgeCount,
+  countedTitle,
+  readPrefs,
+  staysUntilOver,
+  stillTold,
+  tellsBy,
+  watched,
+  withChannel,
+  withNotice,
+} from "../src/model.ts";
+import type { Notice } from "../src/model.ts";
 
 const at = (state: ThreadAttention["state"], label: string, since: number): ThreadAttention => ({ state, label, since });
 
@@ -77,5 +91,49 @@ describe("countedTitle", () => {
   it("puts the count in front of the title, as a browser tab shows it", () => {
     expect(countedTitle("lemma", 2)).toBe("(2) lemma");
     expect(countedTitle("lemma", 0)).toBe("lemma");
+  });
+});
+
+describe("watched", () => {
+  const never = () => false;
+  const waitingA = new Map([["a", at("waiting", "Needs approval", 1)]]);
+
+  it("tells nothing until the list has loaded, and takes its first loaded value as what was so before", () => {
+    const loading = watched(LOADING, waitingA, false, never);
+    expect(loading).toEqual({ watch: LOADING, arrived: [] });
+    const loaded = watched(loading.watch, waitingA, true, never);
+    expect(loaded).toEqual({ watch: { _tag: "Watching", last: waitingA }, arrived: [] });
+    const both = new Map([...waitingA, ["b", at("failed", "Failed", 2)]]);
+    expect(watched(loaded.watch, both, true, never)).toEqual({
+      watch: { _tag: "Watching", last: both },
+      arrived: [{ sessionId: "b", state: "failed", label: "Failed", since: 2 }],
+    });
+  });
+});
+
+describe("notices", () => {
+  const thread = (id: number, sessionId: string, state: ThreadAttention["state"] = "waiting"): Notice => ({
+    _tag: "Thread",
+    id,
+    arrival: { sessionId, state: state as "waiting", label: "Needs approval", since: 1 },
+  });
+  const sample: Notice = { _tag: "Sample", id: 9, state: "waiting", label: "Needs approval", title: "A thread waiting on you", project: "Lemma" };
+
+  it("keep one per thread, the newest at most, and a sample beside them", () => {
+    expect(withNotice([thread(1, "a"), sample], thread(2, "a"), 3)).toEqual([sample, thread(2, "a")]);
+    expect(withNotice([thread(1, "a"), thread(2, "b")], sample, 2)).toEqual([thread(2, "b"), sample]);
+  });
+
+  it("let a thread's go once what it says is over, or its thread shows, and keep a sample whatever the threads do", () => {
+    const now = new Map([["a", at("waiting", "Needs approval", 1)]]);
+    expect(stillTold([thread(1, "a"), thread(2, "b"), sample], now, undefined)).toEqual([thread(1, "a"), sample]);
+    expect(stillTold([thread(1, "a"), sample], now, "a")).toEqual([sample]);
+    expect(stillTold([sample], new Map(), "")).toEqual([sample]);
+  });
+
+  it("stay until over for a thread waiting only", () => {
+    expect(staysUntilOver(thread(1, "a"))).toBe(true);
+    expect(staysUntilOver(thread(1, "a", "done"))).toBe(false);
+    expect(staysUntilOver(sample)).toBe(false);
   });
 });
