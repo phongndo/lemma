@@ -130,12 +130,17 @@ export function anchorAt(offsets: Float64Array, keys: readonly string[], y: numb
 /**
  * The sizes of the turns of the threads visited lately (`SIZED_THREADS`), as last measured, by thread and turn key:
  * a turn's key is its thread's own. A turn not measured is estimated: its thread's average, else every thread's, else
- * `TURN_ESTIMATE`.
+ * `TURN_ESTIMATE`. The average leaves out a turn still running, whose size moves with every frame it streams: with it,
+ * the space of every turn not measured would move too.
  */
 export function createSizes(threads = SIZED_THREADS) {
   interface Thread {
     readonly sizes: Map<string, number>;
+    /** The turns measured that the average leaves out. */
+    readonly running: Set<string>;
+    /** The sum and count of the sizes the average takes. */
     sum: number;
+    count: number;
   }
   const byThread = new Map<string, Thread>();
   let sum = 0;
@@ -148,33 +153,44 @@ export function createSizes(threads = SIZED_THREADS) {
       byThread.set(thread, found);
       return found;
     }
-    found = { sizes: new Map(), sum: 0 };
+    found = { sizes: new Map(), running: new Set(), sum: 0, count: 0 };
     byThread.set(thread, found);
     if (byThread.size > threads) {
       const [oldest, forgotten] = byThread.entries().next().value!;
       byThread.delete(oldest);
       sum -= forgotten.sum;
-      count -= forgotten.sizes.size;
+      count -= forgotten.count;
     }
     return found;
   };
+  const take = (found: Thread, size: number, by: 1 | -1) => {
+    found.sum += by * size;
+    found.count += by;
+    sum += by * size;
+    count += by;
+  };
   return {
     get: (thread: string, key: string): number | undefined => byThread.get(thread)?.sizes.get(key),
-    /** Records a turn's size; whether it changed (by half a px or more). */
-    set: (thread: string, key: string, size: number): boolean => {
+    /**
+     * Records a turn's size; whether it changed (by half a px or more), or whether the average takes it now and did
+     * not before, or the other way. `averaged`: whether the average takes it, false for a turn still running.
+     */
+    set: (thread: string, key: string, size: number, averaged = true): boolean => {
       const found = threadOf(thread);
       const before = found.sizes.get(key);
-      if (before !== undefined && Math.abs(before - size) < 0.5) return false;
+      const was = before !== undefined && !found.running.has(key);
+      if (before !== undefined && Math.abs(before - size) < 0.5 && was === averaged) return false;
       found.sizes.set(key, size);
-      const added = size - (before ?? 0);
-      found.sum += added;
-      sum += added;
-      if (before === undefined) count++;
+      if (was) take(found, before, -1);
+      if (averaged) {
+        take(found, size, 1);
+        found.running.delete(key);
+      } else found.running.add(key);
       return true;
     },
     estimate: (thread: string | undefined): number => {
       const found = thread === undefined ? undefined : byThread.get(thread);
-      if (found !== undefined && found.sizes.size > 0) return found.sum / found.sizes.size;
+      if (found !== undefined && found.count > 0) return found.sum / found.count;
       return count > 0 ? sum / count : TURN_ESTIMATE;
     },
   };

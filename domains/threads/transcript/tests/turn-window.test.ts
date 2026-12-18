@@ -156,4 +156,23 @@ describe("createSizes", () => {
     expect(sizes.get("a", "t1")).toBe(100);
     expect(sizes.estimate(undefined)).toBe(800 / 3);
   });
+
+  it("leaves a running turn out of the estimate, so the space of the turns not drawn stays as it streams", () => {
+    const sizes = createSizes();
+    const keys = Array.from({ length: 1000 }, (_, index) => `t${index}`);
+    // Opened at the bottom: the last ten turns drawn and measured, the last still running.
+    for (const key of keys.slice(-10, -1)) sizes.set("s", key, 600);
+    sizes.set("s", "t999", 600, false);
+    const spaceAbove = () => {
+      const offsets = offsetsOf(keys, (key) => sizes.get("s", key), sizes.estimate("s"));
+      return frameOf(offsets, { top: offsets[1000]! - 800, height: 800 }, 400).runs[0]!.before;
+    };
+    const before = spaceAbove();
+    // A frame of streaming: the running turn grows by 30px, and is measured again.
+    expect(sizes.set("s", "t999", 630, false)).toBe(true);
+    expect(spaceAbove()).toBe(before);
+    // Ended, it counts, and says so though its size is the same.
+    expect(sizes.set("s", "t999", 630)).toBe(true);
+    expect(sizes.estimate("s")).toBe((9 * 600 + 630) / 10);
+  });
 });

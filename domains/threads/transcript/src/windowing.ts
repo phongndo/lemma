@@ -58,8 +58,10 @@ export function createTurnWindow(deps: TurnWindowDeps, sizes: Sizes = createSize
       equals: (a, b) => a.place?.key === b.place?.key && Math.abs((a.place?.offset ?? 0) - (b.place?.offset ?? 0)) < 1 && Math.abs(a.height - b.height) < 1,
     },
   );
-  /** Bumped when a measured size changes, a frame after it was measured (`bumpSoon`). */
+  /** Bumped when a measured size changes, a frame after it was measured (`applySoon`): the layout is worked out again. */
   const version = stateOf(owner, 0);
+  /** Bumped when only the running last turn's size changed: the layout's end is moved in place (`extend`). */
+  const grew = stateOf(owner, 0);
   const goal = stateOf<Goal | undefined>(owner, undefined);
   /** The turn holding the focus, which stays drawn wherever the view goes. */
   const focused = stateOf<string | undefined>(owner, undefined);
@@ -102,8 +104,25 @@ export function createTurnWindow(deps: TurnWindowDeps, sizes: Sizes = createSize
     return ends.length === 0 ? [] : [{ start: Math.min(...ends), end: Math.max(...ends) + 1 }];
   };
 
+  /**
+   * Moves where the laid out thread ends to where its last turn, running, ends now: what working the layout out again
+   * would give, as only that turn's size changed and the estimate leaves it out. False when the layout is not the
+   * current one, which is then worked out again.
+   */
+  const extend = (): boolean => {
+    const turns = untrack(deps.turns);
+    const thread = untrack(deps.thread);
+    const last = turns.at(-1);
+    if (laid === undefined || laid.turns !== turns || laid.thread !== thread || laid.version !== peek(version)) return false;
+    const size = last === undefined || thread === undefined ? undefined : sizes.get(thread, last.key);
+    if (size === undefined) return false;
+    laid.offsets[turns.length] = laid.offsets[turns.length - 1]! + size;
+    return true;
+  };
+
   const frame = computed(
     (): TurnFrame => {
+      get(grew);
       const { turns, offsets } = layout();
       const index = indicesOf(turns);
       const now = get(view);
@@ -168,12 +187,18 @@ export function createTurnWindow(deps: TurnWindowDeps, sizes: Sizes = createSize
   };
 
   let bumping = 0;
+  /** What the sizes heard since the last frame change: the whole layout, or only where it ends (the running last turn). */
+  let relayout = false;
+  let grown = false;
   /** What was measured is drawn from the next frame: changing the layout while sizes are heard would loop. */
-  const bumpSoon = () => {
+  const applySoon = () => {
     if (bumping !== 0) return;
     bumping = requestAnimationFrame(() => {
       bumping = 0;
-      set(version, (at) => at + 1);
+      const whole = relayout || !extend();
+      relayout = grown = false;
+      // The end moved in place, the frame is worked out again: the same unless the turn grew past the view's reach.
+      set(whole ? version : grew, (at) => at + 1);
     });
   };
   let observer: ResizeObserver | undefined;
@@ -181,15 +206,22 @@ export function createTurnWindow(deps: TurnWindowDeps, sizes: Sizes = createSize
     // The thread whose turns are drawn now: a turn's element may stay as another thread's turn of the same key.
     const thread = transcript()?.dataset.thread;
     if (thread === undefined) return;
-    let changed = false;
+    const turns = untrack(deps.turns);
+    // Its turns, if they are the thread's whose turns are drawn: a running turn is told by its view.
+    const index = thread === untrack(deps.thread) ? indicesOf(turns) : undefined;
     for (const entry of entries) {
       const element = entry.target as HTMLElement;
       const key = element.dataset.turn;
       const size = entry.borderBoxSize?.[0]?.blockSize ?? element.offsetHeight;
       // A turn not shown (the view hidden) measures nothing.
-      if (key !== undefined && element.isConnected && size > 0 && sizes.set(thread, key, size)) changed = true;
+      if (key === undefined || !element.isConnected || size <= 0) continue;
+      const at = index?.get(key);
+      const running = at !== undefined && turns[at]!.end === undefined;
+      if (!sizes.set(thread, key, size, !running)) continue;
+      if (running && at === turns.length - 1) grown = true;
+      else relayout = true;
     }
-    if (changed) bumpSoon();
+    if (relayout || grown) applySoon();
   };
 
   /** Waits, a frame at a time, for turn `key` to be drawn, then hands over its element. */

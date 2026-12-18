@@ -35,8 +35,9 @@ projections (`createProjector`, `foldTurn`, `foldRunning`, `draftEntries`,
   and the turns a selection spans. The rest stand in as space of their size
   (`.transcript-space`), so the scrollbar spans the whole thread. A turn's size
   is measured when it is drawn and kept for the 16 threads visited latest;
-  until then it is estimated from the thread's other turns. The browser's
-  scroll anchoring keeps what shows in place as turns above it are drawn or
+  until then it is estimated from the thread's other finished turns. The
+  running turn is left out of the estimate, so the space of the turns not drawn
+  stays put while it streams. The browser's scroll anchoring keeps what shows in place as turns above it are drawn or
   measured; the spaces opt out of it (`overflow-anchor: none`). The window's
   math is `turn-window.ts`; the chat view's half is `windowing.ts`.
 - **Places.** Leaving a thread keeps its place in the history entry as a turn
