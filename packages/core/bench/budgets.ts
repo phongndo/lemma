@@ -92,6 +92,11 @@ export const budgets = {
   sessionSearchMissMs: 50,
   sessionListUnindexedMs: 30,
   sessionTrajectoryMs: 30,
+  // The web app in Chromium (apps/web/scripts/perf.ts, 2026-12-17, Apple M4 Max): switching to a 1,000-message thread
+  // took 178 ms with SolidJS, its longest task 89 ms. Effect UI took 446 ms and 307 ms while a slot item's key held its
+  // drawer's whole path (ids of 24,000 characters), and 220-241 ms and 89-99 ms once it did not. Advisory, as timings are.
+  "Web thread switch ms / later median": 300,
+  "Web thread switch longest task ms / later median": 150,
 } as const;
 
 const measurements: Record<string, Measurement> = {};

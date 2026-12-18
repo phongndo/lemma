@@ -47,16 +47,35 @@ const keyOf = (target: object): number => {
  * The same thing drawn twice in one view (two icons) needs two keys. `h` is new on every draw of every instance, so
  * counting what one `h` has drawn numbers each occurrence the same way each time the view draws in the same order.
  */
-const drawn = new WeakMap<object, Map<string, number>>();
+const drawn = new WeakMap<object, { readonly by: string; readonly counts: Map<string, number> }>();
+/**
+ * A short, fixed-length name for a drawing instance's path. A child's path holds its key, so a key that held its
+ * drawer's whole path would grow with every level, escaped again at each: 24,000 characters deep in a thread.
+ */
+const shortName = (path: string): string => {
+  // cyrb53: 53 bits, so two drawers placing content in one parent never share one.
+  let a = 0xdeadbeef;
+  let b = 0x41c6ce57;
+  for (let i = 0; i < path.length; i++) {
+    const c = path.charCodeAt(i);
+    a = Math.imul(a ^ c, 2654435761);
+    b = Math.imul(b ^ c, 1597334677);
+  }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+  return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
+};
 const occurrence = (h: object, key: string): string => {
-  let counts = drawn.get(h);
-  if (counts === undefined) drawn.set(h, (counts = new Map()));
-  const n = counts.get(key) ?? 0;
-  counts.set(key, n + 1);
-  // Content one instance hands another (a popover's trigger) is placed among the other's own children: the drawing
-  // instance's id keeps their keys apart.
-  const by = typeof (h as { id?: unknown }).id === "function" ? (h as { id: (name: string) => string }).id("drawn") : "";
-  return `${by}/${n === 0 ? key : `${key}#${n}`}`;
+  let seen = drawn.get(h);
+  if (seen === undefined) {
+    // Content one instance hands another (a popover's trigger) is placed among the other's own children: the drawing
+    // instance's name keeps their keys apart.
+    const by = typeof (h as { id?: unknown }).id === "function" ? shortName((h as { id: (name: string) => string }).id("drawn")) : "";
+    drawn.set(h, (seen = { by, counts: new Map() }));
+  }
+  const n = seen.counts.get(key) ?? 0;
+  seen.counts.set(key, n + 1);
+  return `${seen.by}/${n === 0 ? key : `${key}#${n}`}`;
 };
 const childKey = (item: object, component: object) => `${keyOf(item)}.${keyOf(component)}`;
 

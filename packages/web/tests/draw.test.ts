@@ -154,6 +154,28 @@ describe("drawing one item twice", () => {
     const element = mount(Bar);
     await until(() => expect(element.textContent).toBe("ab"));
   });
+
+  test("a part drawn inside a part, eight deep, keeps a short id: its key does not hold its drawer's path", async () => {
+    const slots = fakeSlots();
+    providePageSlots(slots.service);
+    const Nest = definePart<{ readonly depth: number }>("test.nest");
+    const DrawNest = partView(Nest);
+    const ids: string[] = [];
+    slots.put(Nest, [
+      {
+        id: "nest",
+        component: view<{ readonly depth: number }>("Nest", (h, props) => {
+          ids.push(h.id("probe"));
+          return props.depth === 0 ? h.b("end") : h.div(DrawNest(h, { depth: props.depth - 1 }));
+        }),
+      },
+    ]);
+    const Top = view("Top", (h) => DrawNest(h, { depth: 8 }));
+    const element = mount(Top);
+    await until(() => expect(element.textContent).toBe("end"));
+    // Each level adds its component and a fixed-length key, not the levels above escaped again.
+    expect(Math.max(...ids.map((id) => id.length))).toBeLessThan(1_000);
+  });
 });
 
 describe("what is no component", () => {

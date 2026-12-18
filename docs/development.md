@@ -153,7 +153,8 @@ baselines that work on each target starts from.
 `pnpm perf:web` runs in the `browser` shell, apart from `perf:check`. It times
 the built web app in Chromium on a thread of 1,000 messages: switching to it,
 a keystroke in the composer, and a streamed answer. Its doc comment
-(`apps/web/scripts/perf.ts`) says what each time spans.
+(`apps/web/scripts/perf.ts`) says what each time spans. Its thread switch has
+an advisory budget, which `LEMMA_PERF_ENFORCE=1` makes fail.
 
 ## Repository checks
 
