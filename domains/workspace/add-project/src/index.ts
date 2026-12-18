@@ -2,7 +2,7 @@ import { WorkspaceChannels } from "@lemma/workspace";
 import { tildePath } from "@lemma/web/format";
 import { Actions } from "@lemma/actions";
 import { Dialogs, Layers } from "@lemma/frame";
-import { Client, Notify, Slots, defineWebPlugin, Highlighted, memo, onCleanup, owned, ref, signal, view } from "@lemma/web";
+import { Client, Notify, Slots, currentOwner, defineWebPlugin, get, Highlighted, memo, onCleanup, owned, ref, set, stateOf, view } from "@lemma/web";
 import { Workspace, WorkspaceActionIds } from "@lemma/workspace/web";
 import type { DialogsService } from "@lemma/frame";
 import type { Accessor, ClientService, LiveH, NotifyService, WebPluginContext } from "@lemma/web";
@@ -26,6 +26,12 @@ interface Deps {
 const withSlash = (path: string) => (path.endsWith("/") ? path : `${path}/`);
 
 let opened = 0;
+
+/** A value of the current owner's (the dialog's instance), read and set as a signal is, and let go when it ends. */
+const own = <T>(initial: T): [Accessor<T>, (next: T | ((was: T) => T)) => void] => {
+  const made = stateOf(currentOwner()!, initial);
+  return [() => get(made), (next) => set(made, next)];
+};
 
 /** One dialog's picking: what is typed, the folders it lists, and what is under way, until it closes. */
 interface Picking {
@@ -57,12 +63,14 @@ const startPicking = (deps: Deps): Picking => {
   // Unique per instance: the page could show two lists.
   const headingId = `add-project-heading-${++opened}`;
   const { client, workspace, notify, dialogs, plugin } = deps;
-  const [value, setValue] = signal("");
-  const [listing, setListing] = signal<Listing>();
-  const [active, setActive] = signal(0);
-  const [loading, setLoading] = signal(false);
-  const [busy, setBusy] = signal(false);
-  const [home, setHome] = signal<string>();
+  const [value, setValue] = own("");
+  const [listing, setListing] = own<Listing | undefined>(undefined);
+  const [active, setActive] = own(0);
+  const [loading, setLoading] = own(false);
+  const [busy, setBusy] = own(false);
+  const [home, setHome] = own<string | undefined>(undefined);
+  /** The dialog closed: what it started and ends later closes nothing, since another may show by then. */
+  let ended = false;
   let input: HTMLInputElement | undefined;
   let list: HTMLElement | undefined;
   let request = 0;
@@ -77,7 +85,9 @@ const startPicking = (deps: Deps): Picking => {
 
   const rows = memo(() => listRows(value(), listing(), home()));
 
-  const close = () => dialogs.open(undefined);
+  const close = () => {
+    if (!ended && dialogs.current() === DIALOG) dialogs.open(undefined);
+  };
   /** List `typed`, highlighting the folder named `select` when it is there. */
   const refresh = async (typed: string, select?: string) => {
     const id = ++request;
@@ -136,9 +146,13 @@ const startPicking = (deps: Deps): Picking => {
 
   const open = async (path: string) => {
     setBusy(true);
-    const opened = await workspace.open(path);
-    setBusy(false);
-    if (opened) close();
+    try {
+      if (await workspace.open(path)) close();
+    } catch (error) {
+      notify.report(error, "Could not open the folder");
+    } finally {
+      setBusy(false);
+    }
   };
   const create = async (path: string) => {
     setBusy(true);
@@ -213,6 +227,7 @@ const startPicking = (deps: Deps): Picking => {
     },
   );
   onCleanup(() => {
+    ended = true;
     debounce?.();
     // Closed, nothing waiting may open a project.
     waiting = undefined;
