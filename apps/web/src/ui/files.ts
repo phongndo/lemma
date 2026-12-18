@@ -29,8 +29,9 @@ const isPlugin = (value: unknown): value is Plugin =>
  * bundled plugins) and returns one; it runs with the page's permissions
  * and token. It must be the plugin its file is named for (`WebFile.plugin`):
  * the host knows a web half's id by that, without running it. A stylesheet
- * is linked after the app's own, so it can override any `--` token. File URLs
- * change when a file does, so an edited file is imported again.
+ * is linked after the app's own, so it can override any `--` token; a
+ * plugin's is linked only while that plugin runs. File URLs change when a
+ * file does, so an edited file is imported again.
  *
  * A script's Tailwind classes work as the app's own do: while any script is
  * loaded, the page compiles the app's classes and the scripts' into one sheet
@@ -101,8 +102,12 @@ export function createFileLoader(token: string | undefined, api: () => Promise<u
     }
   };
 
-  const syncStyles = (files: readonly WebFile[]) => {
-    const wanted = new Set(files.filter((file) => file.kind === "style").map((file) => file.url));
+  /**
+   * Links the stylesheets of `files` that apply, and unlinks the rest: one of a plugin (a package's `lemma.styles`,
+   * `WebFile.plugin`) while `runs` says that plugin runs, and one of no plugin (`theme.css`) always.
+   */
+  const syncStyles = (files: readonly WebFile[], runs: (pluginId: string) => boolean) => {
+    const wanted = new Set(files.filter((file) => file.kind === "style" && (file.plugin === undefined || runs(file.plugin))).map((file) => file.url));
     for (const [url, link] of links) {
       if (wanted.has(url)) continue;
       link.remove();
@@ -169,8 +174,8 @@ export function createFileLoader(token: string | undefined, api: () => Promise<u
   };
 
   return {
+    /** Imports the scripts of `files`, and compiles their utilities: what a plan is made from, before it runs. */
     load: async (files: readonly WebFile[]): Promise<LoadedFiles> => {
-      syncStyles(files);
       const compiled = syncUtilities(files);
       const loaded = await Promise.all(files.filter((file) => file.kind === "script").map(scriptOf));
       const utilitiesDone = await compiled;
@@ -180,5 +185,7 @@ export function createFileLoader(token: string | undefined, api: () => Promise<u
         retry: utilitiesDone.retry || loaded.some((entry) => entry.retry),
       };
     },
+    /** Links the stylesheets that apply (`syncStyles`), once the plan they go with runs: a plan refused restyles nothing. */
+    styles: syncStyles,
   };
 }

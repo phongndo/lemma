@@ -28,7 +28,9 @@ has the settings for both.
    project, `<project>/.lemma/plugins/` (laid out as
    [Configuration](../../docs/configuration.md#your-plugins) says): a web half
    (`notes.web.js`, a folder plugin's `lemma.web`) loads as a plugin, and a
-   stylesheet applies over the app's styles. Every color, radius, width, and
+   stylesheet applies over the app's styles. A folder plugin's stylesheet
+   (`lemma.styles`) applies while its plugin runs. A stylesheet is linked once
+   the plan it goes with lands, so a plan refused restyles nothing. Every color, radius, width, and
    stacking level is a `--` token in [`styles.css`](src/styles.css), and a
    stylesheet's rules win over the app's own.
 3. The rows of `config.jsonc`, the host's too: one row decides both halves of

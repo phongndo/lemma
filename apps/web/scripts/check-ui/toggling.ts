@@ -5,10 +5,17 @@ import { startHost } from "./hosts.ts";
 import { boot, expose, settled, switchTo } from "./shared.ts";
 import type { Api, Contracts } from "./shared.ts";
 
+/** A user's folder plugin with a stylesheet (`lemma.styles`), which applies while the plugin runs. */
+const tinted: Record<string, string> = {
+  "tint/package.json": JSON.stringify({ name: "tint", type: "module", lemma: { web: "./web.js", styles: ["./tint.css"] } }),
+  "tint/web.js": 'export default ({ defineWebPlugin }) => defineWebPlugin({ id: "tint", api: 6, setup: () => {} });\n',
+  "tint/tint.css": ":root { --tint: 1; }\n",
+};
+
 // 1–3: booting, the parts, and every plugin off and on.
 export const toggling = async (): Promise<string> => {
   // 1. The app boots without errors.
-  const host = await startHost();
+  const host = await startHost({ files: tinted });
   const { page, warnings, expectNoErrors } = await boot(host);
 
   // 2. Every declared part has a provider.
@@ -55,9 +62,22 @@ export const toggling = async (): Promise<string> => {
   );
   const toggled: string[] = [];
   const locked: string[] = [];
+  assert.ok(
+    plugins.some((plugin) => plugin.id === "tint"),
+    "the user's folder plugin is not listed",
+  );
   for (const { id, locked: isLocked } of plugins) {
-    const stylesheets = () => page.evaluate((plugin) => document.head.querySelectorAll(`style[data-plugin="${plugin}"]`).length, id);
+    // What it styles with: what it draws (`styles`), and the files a folder plugin names (`lemma.styles`), linked.
+    const stylesheets = () =>
+      page.evaluate(
+        (plugin) =>
+          document.head.querySelectorAll(`style[data-plugin="${plugin}"]`).length +
+          [...document.head.querySelectorAll<HTMLLinkElement>("link[data-lemma-ui]")].filter((link) => new URL(link.href).pathname.includes(`/${plugin}/`))
+            .length,
+        id,
+      );
     const styled = await stylesheets();
+    if (id === "tint") assert.equal(styled, 1, "the folder plugin's stylesheet is not linked");
     const stateOff = await switchTo(page, id, false);
     await settled(page);
     expectNoErrors(`turning ${id} off`);

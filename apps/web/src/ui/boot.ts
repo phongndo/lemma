@@ -237,6 +237,20 @@ export async function boot(options: BootOptions): Promise<void> {
     plan = next;
     setRoutes(next.known.flatMap(({ plugin }) => routesOf(plugin).map((route) => ({ route, pluginId: plugin.id }))));
   };
+  /**
+   * Whether plugin `id` runs, for its stylesheets (a package's `lemma.styles`), which apply while it does: one with a web
+   * half while the running plan runs it; one with none here while its row leaves it on.
+   */
+  const runs = (id: string): boolean => {
+    if (!plan.known.some((entry) => entry.plugin.id === id)) return composition.plugins[id]?.enabled !== false;
+    const entry = plan.resolved.composition.plugins[id];
+    return entry !== undefined && entry.enabled !== false;
+  };
+  /**
+   * Links the stylesheets that go with the running plan and its files. It runs after the plan lands, so a plan refused
+   * restyles nothing. Safe mode links none, as it loads no file.
+   */
+  const restyle = () => fileLoader.styles(safe ? [] : composition.files, runs);
   const source: PluginSource = {
     resolve: (id) => {
       const found = (applying ?? plan).known.find((entry) => entry.plugin.id === id);
@@ -282,6 +296,7 @@ export async function boot(options: BootOptions): Promise<void> {
       if (Exit.isSuccess(exit)) {
         adopt(made.plan);
         composition = next;
+        restyle();
         // With a file to try again, the same rows are not yet applied: the next connection or change loads it again.
         planned = made.retry ? undefined : key;
         setFiles(next.files);
@@ -340,6 +355,7 @@ export async function boot(options: BootOptions): Promise<void> {
     if (Exit.isFailure(made)) throw new Error(`The web app cannot start: ${describeFailure(made.cause).join("; ")}`);
   }
   loader = made.value;
+  restyle();
   slots = await runPromise(loader.core.run(Slots));
   // The look the last load remembered stays only if a plugin painted it again.
   settlePaint();

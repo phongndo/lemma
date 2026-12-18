@@ -79,4 +79,33 @@ describe("loading web halves", () => {
     expect(second.retry).toBe(false);
     expect(second.problems).toEqual([]);
   });
+
+  test("links a plugin's stylesheet only while it runs, and none as a plan is made", async () => {
+    const linked = new Set<string>();
+    vi.stubGlobal("document", {
+      createElement: () => {
+        const link = { dataset: {}, href: "", remove: () => void linked.delete(link.href) };
+        return link;
+      },
+      head: { append: (link: { href: string }) => void linked.add(link.href) },
+    });
+    const loader = createFileLoader(undefined, async () => ({}));
+    const style = (name: string, plugin?: string): WebFile => ({
+      name,
+      ...(plugin === undefined ? {} : { plugin }),
+      source: "user",
+      kind: "style",
+      path: join(dir, name),
+      url: `/api/web/user@1/${name}`,
+    });
+    const files = [style("theme.css"), style("ticker/ticker.css", "ticker")];
+    // Loading files for a plan, which may yet be refused, restyles nothing.
+    await loader.load(files);
+    expect([...linked]).toEqual([]);
+    loader.styles(files, () => true);
+    expect([...linked].sort()).toEqual(["/api/web/user@1/theme.css", "/api/web/user@1/ticker/ticker.css"]);
+    // Its plugin turned off: its stylesheet goes, and one of no plugin stays.
+    loader.styles(files, (id) => id !== "ticker");
+    expect([...linked]).toEqual(["/api/web/user@1/theme.css"]);
+  });
 });
