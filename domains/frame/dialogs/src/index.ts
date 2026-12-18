@@ -1,12 +1,12 @@
-import { Dialogs } from "@lemma/frame";
-import { defineWebPlugin, signal } from "@lemma/web";
+import { createDialogs, Dialogs } from "@lemma/frame";
+import { defineWebPlugin } from "@lemma/web";
 
-/** Which dialog is open, by id; each dialog plugin shows itself when it is its turn. */
+/**
+ * Which dialog shows, and what it is about; each dialog plugin shows itself when it is its turn. A dialog whose subject
+ * goes closes (`DialogOpening.holds`).
+ */
 export default defineWebPlugin({
   id: "frame.dialogs",
   provides: { dialogs: Dialogs },
-  setup: () => {
-    const [current, setCurrent] = signal<string>();
-    return { dialogs: { current, open: (id: string | undefined) => void setCurrent(id) } };
-  },
+  setup: () => ({ dialogs: createDialogs() }),
 });

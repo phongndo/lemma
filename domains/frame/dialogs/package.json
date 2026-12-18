@@ -2,13 +2,14 @@
   "name": "@lemma/frame-dialogs",
   "version": "0.1.0",
   "private": true,
-  "description": "Which dialog is open, by id; each dialog plugin shows itself when it is its turn",
+  "description": "Which dialog is open, and what it is about; each dialog plugin shows itself when it is its turn",
   "type": "module",
   "exports": {
     ".": "./src/index.ts"
   },
   "scripts": {
-    "check": "tsrs --noEmit"
+    "check": "tsrs --noEmit",
+    "test": "vitest run"
   },
   "dependencies": {
     "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830",

@@ -1,13 +1,12 @@
 import { defineSlot } from "@lemma/web";
 import type { Accessor, Region, SlotComponent } from "@lemma/web";
 import { Context } from "effect";
+import type { DialogsService } from "./dialogs.ts";
 
-export interface DialogsService {
-  /** The open dialog's id; one at a time. Dialog plugins show themselves when theirs is current. */
-  readonly current: Accessor<string | undefined>;
-  readonly open: (id: string | undefined) => void;
-}
-
+/**
+ * Which dialog shows, one at a time, and what it is about (`DialogState`). A dialog plugin opens its dialog with its
+ * subject, draws it from `state` while it shows (keyed by its opening's `seq`), and closes its own opening.
+ */
 export class Dialogs extends Context.Service<Dialogs, DialogsService>()("lemma-web/Dialogs") {}
 
 export interface LayoutService {
@@ -120,4 +119,6 @@ export const holdWhileRead =
   };
 
 export { ActionMenu } from "./menu.ts";
+export { createDialogs, DialogClosed, dialogMoved, dialogOpen } from "./dialogs.ts";
+export type { DialogMove, DialogOpening, DialogsService, DialogState } from "./dialogs.ts";
 export { FRAME_CONTRACT } from "./version.ts";
