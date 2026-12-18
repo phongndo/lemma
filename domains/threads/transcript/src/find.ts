@@ -16,19 +16,32 @@ export interface Match {
   readonly end: number;
 }
 
-const patternOf = (query: string) => new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "giu");
+/** Where a query occurs in `text`, the first `limit` places: what `finderOf` makes. */
+export type Finder = (text: string, limit?: number) => Match[];
+
+/**
+ * What finds `query` in a text, ignoring case, without overlaps; nothing for a blank query. Make one per query and
+ * use it for every text searched: it builds its pattern once.
+ */
+export function finderOf(query: string): Finder {
+  if (query.trim() === "") return () => [];
+  // The `i` flag folds case char by char, so offsets stay the text's own (lowercasing can change a string's length).
+  const pattern = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "giu");
+  return (text, limit = MAX_MATCHES) => {
+    const found: Match[] = [];
+    if (limit <= 0) return found;
+    // A query that is not blank matches one char or more, so each match moves on.
+    pattern.lastIndex = 0;
+    for (let match = pattern.exec(text); match !== null; match = pattern.exec(text)) {
+      found.push({ start: match.index, end: match.index + match[0].length });
+      if (found.length >= limit) break;
+    }
+    return found;
+  };
+}
 
 /** Where `query` occurs in `text`, ignoring case, without overlaps, the first `limit`; nothing for a blank query. */
-export function findMatches(text: string, query: string, limit = MAX_MATCHES): Match[] {
-  if (query.trim() === "" || limit <= 0) return [];
-  // The `i` flag folds case char by char, so offsets stay the text's own (lowercasing can change a string's length).
-  const found: Match[] = [];
-  for (const match of text.matchAll(patternOf(query))) {
-    found.push({ start: match.index, end: match.index + match[0].length });
-    if (found.length >= limit) break;
-  }
-  return found;
-}
+export const findMatches = (text: string, query: string, limit = MAX_MATCHES): Match[] => finderOf(query)(text, limit);
 
 /** How many times `query` occurs in `text`, as `findMatches` finds them, up to `limit`. */
 export const countMatches = (text: string, query: string, limit = MAX_MATCHES): number => findMatches(text, query, limit).length;

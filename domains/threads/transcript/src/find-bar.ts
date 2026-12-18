@@ -1,8 +1,8 @@
 import type { TurnView } from "@lemma/threads";
-import { currentOwner, effect, latest, onCleanup, owned, ref, root, signalOf, untrack, view } from "@lemma/web";
+import { currentOwner, effect, latest, on, onCleanup, owned, ref, root, signalOf, untrack, view } from "@lemma/web";
 import { ChevronDownIcon, SearchIcon, XIcon, markdownText } from "@lemma/look";
-import { MAX_MATCHES, countMatches, findMatches, indexOf, matchAt, pieceAt, step, totalOf, turnText } from "./find.ts";
-import type { Piece } from "./find.ts";
+import { MAX_MATCHES, finderOf, indexOf, matchAt, pieceAt, step, totalOf, turnText } from "./find.ts";
+import type { Finder, Piece } from "./find.ts";
 
 /** The highlights' names: every match, and the one gone to (`::highlight(chat-find)` in chat.css). */
 const ALL = "chat-find";
@@ -62,36 +62,78 @@ export interface FindBarProps {
   readonly onClose: () => void;
 }
 
+/** The matches found, by piece, and the drawn ones' places as ranges. */
+interface Found {
+  readonly pieces: readonly Piece[];
+  readonly ranges: readonly Range[];
+}
+
+/** Whether two searches found the same: the same counts in the same pieces, at the same ranges. */
+const sameFound = (a: Found, b: Found): boolean =>
+  a.ranges.length === b.ranges.length &&
+  a.pieces.length === b.pieces.length &&
+  a.ranges.every((range, index) => range === b.ranges[index]) &&
+  a.pieces.every((piece, index) => {
+    const other = b.pieces[index]!;
+    return piece.key === other.key && piece.count === other.count && piece.drawn === other.drawn;
+  });
+
 /** What one open bar keeps: its query, the matches, and the one gone to. Made in its instance: its state ends with it. */
 function createFind(props: () => FindBarProps) {
   const owner = currentOwner()!;
   const [query, setQuery] = signalOf(owner, "");
   /** Every match in order: how many each turn holds, then the rest; and the drawn ones' places, as ranges. */
-  const [found, setFound] = signalOf<{ readonly pieces: readonly Piece[]; readonly ranges: readonly Range[] }>(owner, { pieces: [], ranges: [] });
+  const [found, setFound] = signalOf<Found>(owner, { pieces: [], ranges: [] }, { equals: sameFound });
   const [current, setCurrent] = signalOf(owner, 0);
   /** The match gone to, by its piece and its place there: kept as the matches are counted again. */
   let at: { readonly key: string | undefined; readonly nth: number } | undefined;
   const highlights = typeof CSS !== "undefined" && "highlights" in CSS ? CSS.highlights : undefined;
 
+  /** What finds the query, made once for it. */
+  let finder: { readonly query: string; readonly find: Finder } = { query: "", find: finderOf("") };
+  /**
+   * Each piece's matches as last searched for a query, to search again only what changed: a drawn turn's ranges, by its
+   * element, until its DOM changes (`changed`); the rest of the content's, until it does; a turn not drawn's count, by
+   * its view, which is replaced as it changes, and the fold setting.
+   */
+  let drawnRead = new WeakMap<Element, { readonly query: string; readonly ranges: readonly Range[] }>();
+  let restRead: { readonly query: string; readonly ranges: readonly Range[] } | undefined;
+  const counted = new WeakMap<TurnView, { readonly query: string; readonly fold: boolean; readonly count: number }>();
+  /** What changed in the transcript since it was read: the drawn turns, by element, and whether anything else did. */
+  const changed = (records: readonly MutationRecord[]) => {
+    for (const record of records) {
+      const node = record.target;
+      const turn = (node instanceof Element ? node : node.parentElement)?.closest(".transcript > .turn");
+      if (turn === null || turn === undefined) restRead = undefined;
+      else drawnRead.delete(turn);
+    }
+  };
+
   const search = () => {
     const { content, turns, fold } = props();
     const asked = untrack(query);
+    if (finder.query !== asked) finder = { query: asked, find: finderOf(asked) };
+    const { find } = finder;
     const pieces: Piece[] = [];
     const ranges: Range[] = [];
     let left = MAX_MATCHES;
-    const read = (key: string | undefined, root: HTMLElement, skip?: (element: Element) => boolean) => {
+    /** The ranges of the matches under `root`: every one up to `MAX_MATCHES`, as `left` is applied once read. */
+    const rangesIn = (root: HTMLElement, skip?: (element: Element) => boolean): Range[] => {
       const { nodes, starts, text } = readText(root, skip);
-      const matches = nodes.length === 0 ? [] : findMatches(text, asked, left);
-      left -= matches.length;
-      pieces.push({ key, count: matches.length, drawn: ranges.length });
-      for (const match of matches) {
+      return (nodes.length === 0 ? [] : find(text)).map((match) => {
         const start = pieceAt(starts, match.start);
         const end = pieceAt(starts, match.end, true);
         const range = document.createRange();
         range.setStart(nodes[start.piece]!, start.offset);
         range.setEnd(nodes[end.piece]!, end.offset);
-        ranges.push(range);
-      }
+        return range;
+      });
+    };
+    const add = (key: string | undefined, found: readonly Range[]) => {
+      const taken = found.length > left ? found.slice(0, Math.max(0, left)) : found;
+      left -= taken.length;
+      pieces.push({ key, count: taken.length, drawn: ranges.length });
+      ranges.push(...taken);
     };
     if (asked.trim() !== "") {
       const drawn = new Map<string, HTMLElement>();
@@ -99,15 +141,21 @@ function createFind(props: () => FindBarProps) {
         if (turn.dataset.turn !== undefined) drawn.set(turn.dataset.turn, turn);
       for (const turn of untrack(turns)) {
         const element = drawn.get(turn.key);
-        if (element !== undefined) read(turn.key, element);
-        else {
-          const count = left <= 0 ? 0 : countMatches(textOf(turn, fold), asked, left);
-          left -= count;
-          pieces.push({ key: turn.key, count });
+        if (element !== undefined) {
+          let read = drawnRead.get(element);
+          if (read?.query !== asked) drawnRead.set(element, (read = { query: asked, ranges: rangesIn(element) }));
+          add(turn.key, read.ranges);
+          continue;
         }
+        let known = counted.get(turn);
+        if (known?.query !== asked || known.fold !== fold) counted.set(turn, (known = { query: asked, fold, count: find(textOf(turn, fold)).length }));
+        const count = Math.min(known.count, Math.max(0, left));
+        left -= count;
+        pieces.push({ key: turn.key, count });
       }
       // What shows after the turns (a step streaming, a steer waiting, the session's error): the rest of the content.
-      read(undefined, content, isTurn);
+      if (restRead?.query !== asked) restRead = { query: asked, ranges: rangesIn(content, isTurn) };
+      add(undefined, restRead.ranges);
     }
     const total = totalOf(pieces);
     const kept = at === undefined ? undefined : indexOf(pieces, at.key, at.nth);
@@ -179,16 +227,23 @@ function createFind(props: () => FindBarProps) {
     root((dispose) => {
       search();
       // As the transcript changes (it streams, a disclosure opens, another thread opens, the view draws other turns), the
-      // matches follow, once a frame.
+      // matches follow, once a frame: what changed is searched again, the rest counted as it was.
       let pending = 0;
-      const observer = new MutationObserver(() => {
+      const searchSoon = () => {
         if (pending !== 0) return;
         pending = requestAnimationFrame(() => {
           pending = 0;
           search();
         });
+      };
+      const observer = new MutationObserver((records) => {
+        changed(records);
+        searchSoon();
       });
-      observer.observe(props().content, { childList: true, subtree: true, characterData: true });
+      // A class or `hidden` can show or hide text (`checkVisibility`) with nothing else changed.
+      observer.observe(props().content, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["class", "hidden"] });
+      // A turn not drawn changes with nothing drawn changing (the last, streaming, while the reader is up the thread).
+      effect(on(props().turns, searchSoon, { defer: true }));
       effect(() => {
         if (highlights === undefined) return;
         const all = found().ranges;
@@ -220,6 +275,8 @@ function createFind(props: () => FindBarProps) {
         cancelAnimationFrame(pending);
         // What it found holds the transcript's nodes: let them go with the bar.
         setFound({ pieces: [], ranges: [] });
+        drawnRead = new WeakMap();
+        restRead = undefined;
         dispose();
       };
     });

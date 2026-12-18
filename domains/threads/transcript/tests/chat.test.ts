@@ -283,6 +283,48 @@ describe("the chat", () => {
     expect(element.querySelector(".chat-find-count")?.textContent).toBe("2/4");
   });
 
+  test("find follows a turn as it streams, searching again only that turn", async () => {
+    const events: EventData[] = [];
+    for (let n = 1; n <= 40; n++)
+      events.push(
+        { type: "turn-start", turnId: `t${n}` },
+        user(`question ${n}`, `t${n}`),
+        {
+          type: "message",
+          turnId: `t${n}`,
+          stepId: `s${n}`,
+          message: assistant([{ type: "text", text: n % 10 === 5 ? `an apple in turn ${n}` : `answer ${n}` }]),
+        },
+        { type: "turn-end", turnId: `t${n}`, reason: "done" },
+      );
+    events.push({ type: "turn-start", turnId: "t41" }, user("question 41", "t41"));
+    const { element, slots, setLive, setBusy } = start(events);
+    setBusy(true);
+    await vi.waitFor(() => expect(element.querySelector('.transcript > .turn[data-turn="t41"]')).not.toBeNull());
+    const find = slots.list(Actions).find((action) => action.id === "thread.find")!;
+    await vi.waitFor(() => expect(find.when?.()).toBe(true));
+    find.run();
+    const input = await vi.waitFor(() => {
+      const found = element.querySelector<HTMLInputElement>(".chat-find input.chat-find-input");
+      expect(found).not.toBeNull();
+      return found!;
+    });
+    input.value = "apple";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    await vi.waitFor(() => expect(element.querySelector(".chat-find-count")?.textContent).toBe("1/4"));
+    // Each search reads the text of what it searches again: count those reads as the turn streams.
+    const walk = vi.spyOn(document, "createTreeWalker");
+    const stream = (text: string, seq: number) =>
+      setLive({ ...emptyLive, drafts: [{ turnId: "t41", stepId: "d1", blocks: [{ kind: "text", text }], finished: false, seq }] });
+    stream("an apple", 1);
+    await vi.waitFor(() => expect(element.querySelector(".chat-find-count")?.textContent).toBe("1/5"));
+    stream("an apple, then another apple", 2);
+    await vi.waitFor(() => expect(element.querySelector(".chat-find-count")?.textContent).toBe("1/6"));
+    // The streaming turn, read once a step (and the rest of the transcript once, as the step first showed).
+    expect(walk.mock.calls.length).toBeLessThanOrEqual(3);
+    walk.mockRestore();
+  });
+
   test("a call's display is drawn once under the fold, and one that draws nothing takes no room", async () => {
     let mounts = 0;
     const Page = view<{ readonly id: string }>("Page", (h, props) =>
