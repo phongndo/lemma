@@ -4,20 +4,42 @@ import { loadJson, save } from "@lemma/web/storage";
 import { withKeys } from "@lemma/web/keys";
 import { ThreadHolds, Views } from "@lemma/threads";
 import { ThreadRoute } from "@lemma/sessions";
-import { Contained, currentOwner, effect, get, latest, local, memo, on, onUnmount, peek, ref, set, signal, untrack, view } from "@lemma/web";
-import type { Content, LiveH, RouterService, SlotsService } from "@lemma/web";
+import {
+  Contained,
+  currentOwner,
+  effect,
+  get,
+  latest,
+  local,
+  memo,
+  on,
+  onCleanup,
+  onUnmount,
+  owned,
+  peek,
+  ref,
+  set,
+  signal,
+  stateOf,
+  untrack,
+  view,
+} from "@lemma/web";
+import type { Content, LiveH, Readable, RouterService, SlotsService } from "@lemma/web";
 import type { PaneService, ThreadView, ThreadsService } from "@lemma/threads";
 import { MaximizeIcon, MinimizeIcon, PlusIcon, Popover, PopoverPart, SidebarIcon, XIcon } from "@lemma/look";
 import {
   EMPTY,
   LEAST,
   freshId,
+  isDragged,
   moved,
+  NOT_DRAGGING,
   onlyTab,
   paneOf,
   pruned,
   readPanes,
   showing,
+  tabDragAfter,
   toggled,
   withPane,
   withTab,
@@ -25,7 +47,7 @@ import {
   withoutTab,
   withoutTabs,
 } from "./pane.ts";
-import type { PaneState, Panes, Shows, Tab } from "./pane.ts";
+import type { PaneState, Panes, Shows, Tab, TabDrag } from "./pane.ts";
 
 const PANES_KEY = "lemma.threads.view.panes";
 /** How far ← or → moves the pane's edge, focused, in px. */
@@ -131,6 +153,14 @@ interface TabItemProps {
   readonly tab: Tab;
   readonly view: ThreadView;
   readonly index: number;
+  /** The drag of the pane drawing it. */
+  readonly drag: PaneDrag;
+}
+
+/** A drawn pane's drag of its tabs: which tab is picked up (`TabDrag`), and its dnd-kit manager, made for its first tab. */
+interface PaneDrag {
+  readonly state: Readable<TabDrag>;
+  readonly manager: (loaded: typeof import("./tabs-dnd.ts")) => DragDropManager;
 }
 
 /**
@@ -270,8 +300,6 @@ export function createInspector(deps: {
 
   // ---------------------------------------------------------------- dragging tabs
 
-  /** The tab picked up, until it drops: it is marked `dragging`. */
-  const [dragged, setDragged] = signal<string>();
   /**
    * The tabs' drag and drop (`tabs-dnd.ts`), loaded apart from the page's first script, as dnd-kit is a sixth of what the
    * first paint would load: a tab drawn before it lands takes part once it has.
@@ -280,16 +308,27 @@ export function createInspector(deps: {
   const dndLoaded = import("./tabs-dnd.ts").then((module) => (dnd = module));
   // A load that fails leaves the tabs where they are, without dragging: the plugin's fault, so it is reported.
   dndLoaded.catch(currentOwner()?.onError ?? ((error: unknown) => console.error("lemma web: the inspector's tab dragging failed to load", error)));
-  /** The strip's drag, while the pane is drawn, made for its first tab. */
-  let manager: DragDropManager | undefined;
-  const managerNow = (loaded: typeof import("./tabs-dnd.ts")) =>
-    (manager ??= loaded.sortableTabs({
-      list: () => strip,
-      move,
-      // A tab picked up shows its view, as a browser's does.
-      onStart: show,
-      dragging: setDragged,
-    }));
+  /**
+   * A drawn pane's drag: the tab picked up is marked `dragging` until it drops. It is the pane's own, made with it and
+   * gone with it, as its manager is: destroyed mid-drag (⌘I, or ⌘W on the last tab), dnd-kit may not tell of the drop.
+   */
+  const paneDrag = (): PaneDrag => {
+    const of = currentOwner()!;
+    const state = stateOf<TabDrag>(of, NOT_DRAGGING);
+    let manager: DragDropManager | undefined;
+    onCleanup(() => manager?.destroy());
+    return {
+      state,
+      manager: (loaded) =>
+        (manager ??= loaded.sortableTabs({
+          list: () => strip,
+          move,
+          // A tab picked up shows its view, as a browser's does.
+          onStart: show,
+          dragging: (tab) => set(state, tabDragAfter(peek(state), tab)),
+        })),
+    };
+  };
   /** Each tab's place in the drag, by its id. */
   const sortables = new Map<string, Sortable>();
   // A tab moved (dropped, or another closed) takes its new place in the drag too.
@@ -378,7 +417,7 @@ export function createInspector(deps: {
         })
         .children(h.span.class("menu-label").children(name));
     return h.div
-      .class("thread-inspector-tab", isShown && "shown", dragged() === props.tab.id && "dragging")
+      .class("thread-inspector-tab", isShown && "shown", isDragged(get(props.drag.state), props.tab.id) && "dragging")
       .onMount(
         ref<HTMLDivElement>((element) => {
           let sortable: Sortable | undefined;
@@ -386,7 +425,7 @@ export function createInspector(deps: {
           const attach = (loaded: typeof import("./tabs-dnd.ts")) => {
             if (gone) return;
             const id = now().tab.id;
-            sortable = new loaded.Sortable({ id, index: now().index, element }, managerNow(loaded));
+            sortable = new loaded.Sortable({ id, index: now().index, element }, now().drag.manager(loaded));
             sortables.set(id, sortable);
           };
           if (dnd !== undefined) attach(dnd);
@@ -461,6 +500,7 @@ export function createInspector(deps: {
   const Pane = view<PaneProps>("InspectionPane", (h, props, model) => {
     const now = latest(model, "props", props);
     const dom = peek(local<{ aside?: HTMLElement }>(model, "dom", () => ({})));
+    const drag = owned(model, "drag", paneDrag);
     // Its edge reads as the pane's width, from its least to its most, measured as the edge is focused, moved, or reset:
     // the window changing meanwhile is read the next time.
     const extent = local<{ readonly now: number; readonly most: number } | undefined>(model, "extent", undefined);
@@ -487,8 +527,6 @@ export function createInspector(deps: {
           });
           return () => {
             strip = undefined;
-            manager?.destroy();
-            manager = undefined;
           };
         }),
       )
@@ -548,7 +586,7 @@ export function createInspector(deps: {
             .children(
               tabs().map((tab, index) => {
                 const item = viewOf(tab);
-                return item === undefined ? null : TabItem(h, { key: tab.id, props: { tab, view: item, index } });
+                return item === undefined ? null : TabItem(h, { key: tab.id, props: { tab, view: item, index, drag } });
               }),
             ),
           ViewMenu(h, {

@@ -2,11 +2,14 @@ import { describe, expect, test } from "vitest";
 import {
   EMPTY,
   freshId,
+  isDragged,
   moved,
+  NOT_DRAGGING,
   onlyTab,
   pruned,
   readPanes,
   shareOf,
+  tabDragAfter,
   toggled,
   withPane,
   withTab,
@@ -140,5 +143,15 @@ describe("panes", () => {
   test("what is stored and is not a pane is dropped", () => {
     expect(readPanes({ t1: open("trace-a"), t2: { open: "yes", tabs: [] }, t3: { open: true, tabs: [{ id: 1 }] } })).toEqual({ t1: open("trace-a") });
     expect(readPanes(["t1"])).toEqual({});
+  });
+});
+
+describe("a drag of the tabs", () => {
+  test("marks the tab picked up until it drops", () => {
+    const dragging = tabDragAfter(NOT_DRAGGING, "trace-a");
+    expect(isDragged(dragging, "trace-a")).toBe(true);
+    expect(isDragged(dragging, "trace-b")).toBe(false);
+    expect(tabDragAfter(dragging, undefined)).toBe(NOT_DRAGGING);
+    expect(isDragged(NOT_DRAGGING, "trace-a")).toBe(false);
   });
 });

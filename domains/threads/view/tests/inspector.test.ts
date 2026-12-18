@@ -7,6 +7,31 @@ import type { Island, RouterService, Slot, SlotsService } from "@lemma/web";
 import { createInspector } from "../src/inspector.ts";
 import type { PaneProps } from "../src/inspector.ts";
 
+/**
+ * The tabs' drag, as far as the pane meets it: what it tells of a tab picked up and dropped, heard here. Destroyed, it
+ * ends a drag under way without telling (dnd-kit's manager can: `destroy` stops it only when it can still abort it).
+ */
+const dnd = vi.hoisted(() => ({ dragging: undefined as ((id: string | undefined) => void) | undefined, managers: 0, destroyed: 0 }));
+vi.mock("../src/tabs-dnd.ts", () => ({
+  sortableTabs: (options: { readonly dragging: (id: string | undefined) => void }) => {
+    dnd.dragging = options.dragging;
+    dnd.managers++;
+    return { destroy: () => void dnd.destroyed++, dragOperation: { status: { idle: true } } };
+  },
+  Sortable: class {
+    readonly id: string;
+    index: number;
+    readonly manager: unknown;
+    constructor(input: { readonly id: string; readonly index: number }, manager: unknown) {
+      this.id = input.id;
+      this.index = input.index;
+      this.manager = manager;
+    }
+    destroy() {}
+    refreshShape() {}
+  },
+}));
+
 const Glyph = view("Glyph", (h) => h.i.class("glyph"));
 const views: readonly (ThreadView & { readonly id: string })[] = [
   { id: "chat", title: "Chat", icon: Glyph, component: view("Chat", (h) => h.p("chat")) },
@@ -36,8 +61,8 @@ afterEach(() => {
   localStorage.clear();
 });
 
-/** An inspector for thread `t1`, its pane open at a trace tab, drawn into the page. */
-const draw = () => {
+/** An inspector for thread `t1`, its pane open at a trace tab, drawn into the page (`whileOpen`: as the page draws it, while it is open). */
+const draw = (options: { readonly whileOpen?: boolean } = {}) => {
   localStorage.setItem("lemma.threads.view.panes", JSON.stringify({ t1: { open: true, tabs: [{ id: "trace-a", view: "trace" }], active: "trace-a" } }));
   providePageSlots(slots);
   const [activeId] = signal<string | undefined>("t1");
@@ -51,7 +76,9 @@ const draw = () => {
   const inspector = root(() => createInspector({ threads, slots, router, keysOf: () => undefined, focusChat: () => {}, menuOpened: () => {} }));
   const element = document.createElement("div");
   document.body.append(element);
-  drawn.push(island<PaneProps>(inspector.Pane, { share: 0.4, resize: () => {}, resizeTo: () => {}, reset: () => {}, most: () => 800 }, element));
+  const props: PaneProps = { share: 0.4, resize: () => {}, resizeTo: () => {}, reset: () => {}, most: () => 800 };
+  const Page = view("Page", (h) => (inspector.open() ? inspector.Pane(h, { props }) : null));
+  drawn.push(options.whileOpen === true ? (island<{}>(Page, {}, element) as unknown as Island<PaneProps>) : island<PaneProps>(inspector.Pane, props, element));
   return { inspector, element };
 };
 
@@ -75,5 +102,30 @@ describe("the inspection pane", () => {
     await vi.waitFor(() => expect(element.querySelector(".thread-inspector-close")).not.toBeNull());
     element.querySelector<HTMLButtonElement>(".thread-inspector-close")!.click();
     await vi.waitFor(() => expect(inspector.open()).toBe(false));
+  });
+
+  it("marks the tab dragged until it drops, and a pane closed mid-drag opens again with none dragged", async () => {
+    const before = dnd.managers;
+    const { inspector, element } = draw({ whileOpen: true });
+    const tab = () => element.querySelector(".thread-inspector-tab");
+    // Made for the first tab placed, once dnd-kit has loaded.
+    await vi.waitFor(() => expect(dnd.managers).toBe(before + 1));
+    const managers = dnd.managers;
+    dnd.dragging!("trace-a");
+    await vi.waitFor(() => expect(tab()?.classList.contains("dragging")).toBe(true));
+    dnd.dragging!(undefined);
+    await vi.waitFor(() => expect(tab()?.classList.contains("dragging")).toBe(false));
+    // Picked up again, then the pane closes (⌘I): its drag goes with it, and tells nothing as it does.
+    dnd.dragging!("trace-a");
+    await vi.waitFor(() => expect(tab()?.classList.contains("dragging")).toBe(true));
+    const destroyed = dnd.destroyed;
+    inspector.toggle();
+    await vi.waitFor(() => expect(tab()).toBeNull());
+    expect(dnd.destroyed).toBe(destroyed + 1);
+    inspector.toggle();
+    await vi.waitFor(() => expect(tab()).not.toBeNull());
+    expect(tab()?.classList.contains("dragging")).toBe(false);
+    // The pane drawn anew has a drag of its own.
+    await vi.waitFor(() => expect(dnd.managers).toBe(managers + 1));
   });
 });

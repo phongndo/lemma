@@ -144,3 +144,14 @@ export const shareOf = (width: number, total: number, least: { readonly pane: nu
 
 /** The widest the pane can be on a page `total` px wide: what leaves the chat its least, and never under its own. */
 export const mostOf = (total: number, least: { readonly pane: number; readonly chat: number } = LEAST): number => Math.max(least.pane, total - least.chat);
+
+/** A drag of the pane's tabs, while the pane is drawn: none, or one tab picked up until it drops. The pane drawn anew has none. */
+export type TabDrag = { readonly _tag: "Idle" } | { readonly _tag: "Dragging"; readonly tab: string };
+
+export const NOT_DRAGGING: TabDrag = { _tag: "Idle" };
+
+/** What the drag tells of a tab: `tab` picked up, or (undefined) the one picked up dropped. */
+export const tabDragAfter = (_drag: TabDrag, tab: string | undefined): TabDrag => (tab === undefined ? NOT_DRAGGING : { _tag: "Dragging", tab });
+
+/** The tab `id` is the one picked up. */
+export const isDragged = (drag: TabDrag, id: string): boolean => drag._tag === "Dragging" && drag.tab === id;
