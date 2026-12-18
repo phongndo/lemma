@@ -199,39 +199,71 @@ const underOf = (root: SpanNode) => {
   return found;
 };
 
-/** The spans under a trace's root, as a waterfall: each span's bar where it ran within the trace. Rows of the Spans table. */
-const Waterfall = (h: LiveH, shown: Shown, root: SpanNode, matches: (span: SpanRecord) => boolean, selected: string | undefined): Node[] => {
+/**
+ * A span under a trace's root, as a row of its waterfall: its bar where it ran within the trace. Drawn with `h.lazy`,
+ * so it depends only on its arguments, and a row whose span, place, match, and selection stay the same is not drawn
+ * again for a batch.
+ */
+const waterfallRow = (h: LiveH, node: SpanNode, root: SpanNode, depth: number, dim: boolean, selected: boolean, shown: Shown): Node => {
   const start = root.span.start;
   const width = Math.max(root.span.ms, 0.001);
-  return underOf(root).map(({ node, depth }) =>
-    h.tr
-      .key(node.span.id)
-      .class(!matches(node.span) && "trc-dim")
-      .attrs({
-        "data-row": "",
-        "data-key": node.span.id,
-        "data-selected": String(selected === node.span.id),
-        "aria-selected": String(selected === node.span.id),
-        tabindex: "-1",
-      })
-      .children(
-        h.td
-          .class("dt-code trc-name")
-          .style({ paddingLeft: `${6 + depth * 14}px` })
-          .attr("title", node.span.error)
-          .children(node.span.name),
-        h.td(PluginLink(h, shown, pluginOf(node.span))),
-        h.td.class("dt-num").children(ms(node.span.ms)),
-        h.td
-          .class("trc-bar-cell")
-          .attr("aria-hidden", "true")
-          .children(
-            h.div
-              .class("trc-bar", node.span.status === "error" && "trc-bar-error")
-              .style({ left: `${((node.span.start - start) / width) * 100}%`, width: `${Math.max(0.5, (node.span.ms / width) * 100)}%` }),
-          ),
-      ),
-  );
+  return h.tr
+    .key(node.span.id)
+    .class(dim && "trc-dim")
+    .attrs({ "data-row": "", "data-key": node.span.id, "data-selected": String(selected), "aria-selected": String(selected), tabindex: "-1" })
+    .children(
+      h.td
+        .class("dt-code trc-name")
+        .style({ paddingLeft: `${6 + depth * 14}px` })
+        .attr("title", node.span.error)
+        .children(node.span.name),
+      h.td(PluginLink(h, shown, pluginOf(node.span))),
+      h.td.class("dt-num").children(ms(node.span.ms)),
+      h.td
+        .class("trc-bar-cell")
+        .attr("aria-hidden", "true")
+        .children(
+          h.div
+            .class("trc-bar", node.span.status === "error" && "trc-bar-error")
+            .style({ left: `${((node.span.start - start) / width) * 100}%`, width: `${Math.max(0.5, (node.span.ms / width) * 100)}%` }),
+        ),
+    );
+};
+
+/** The spans under a trace's root, as a waterfall: each span's bar where it ran within the trace. Rows of the Spans table. */
+const Waterfall = (h: LiveH, shown: Shown, root: SpanNode, matches: (span: SpanRecord) => boolean, selected: string | undefined): Node[] =>
+  underOf(root).map(({ node, depth }) => h.lazy(waterfallRow, node, root, depth, !matches(node.span), selected === node.span.id, shown));
+
+/** A trace's row: its root span, and how many spans are under it. Drawn with `h.lazy`, as a waterfall's rows are. */
+const rootRow = (h: LiveH, root: SpanNode, open: boolean, selected: boolean, shown: Shown): Node => {
+  const id = root.span.id;
+  return h.tr
+    .key(id)
+    .attrs({
+      "data-row": "",
+      "data-key": id,
+      "data-selected": String(selected),
+      "aria-selected": String(selected),
+      "aria-expanded": root.children.length > 0 ? String(open) : undefined,
+      tabindex: "-1",
+    })
+    .children(
+      h.td
+        .class("dt-code trc-name")
+        .attr("title", root.span.error)
+        .children(
+          // A trace with nothing under it has nothing to open: its place is kept, so the names line up.
+          h.span
+            .class("trc-caret")
+            .attr("aria-hidden", "true")
+            .children(root.children.length === 0 ? "" : open ? "▾" : "▸"),
+          root.span.name,
+          root.children.length > 0 ? h.span.class("dt-muted").children(` · ${root.size - 1} under it`) : null,
+        ),
+      h.td(PluginLink(h, shown, pluginOf(root.span))),
+      h.td.class("dt-num", root.span.status === "error" && "dt-err").children(ms(root.span.ms)),
+      h.td.class("dt-muted").children(clockTime(root.span.start)),
+    );
 };
 
 /** The traces that hold a span the filter picks, newest first; one opened shows its waterfall. */
@@ -348,38 +380,8 @@ const SpansView = view<{ readonly shown: Shown }>("SpansView", (h, props, model)
                     ),
                   ]
                 : listed.flatMap((root) => {
-                    const id = root.span.id;
-                    const isOpen = open.has(id);
-                    return [
-                      h.tr
-                        .key(id)
-                        .attrs({
-                          "data-row": "",
-                          "data-key": id,
-                          "data-selected": String(selected === id),
-                          "aria-selected": String(selected === id),
-                          "aria-expanded": root.children.length > 0 ? String(isOpen) : undefined,
-                          tabindex: "-1",
-                        })
-                        .children(
-                          h.td
-                            .class("dt-code trc-name")
-                            .attr("title", root.span.error)
-                            .children(
-                              // A trace with nothing under it has nothing to open: its place is kept, so the names line up.
-                              h.span
-                                .class("trc-caret")
-                                .attr("aria-hidden", "true")
-                                .children(root.children.length === 0 ? "" : isOpen ? "▾" : "▸"),
-                              root.span.name,
-                              root.children.length > 0 ? h.span.class("dt-muted").children(` · ${root.size - 1} under it`) : null,
-                            ),
-                          h.td(PluginLink(h, shown, pluginOf(root.span))),
-                          h.td.class("dt-num", root.span.status === "error" && "dt-err").children(ms(root.span.ms)),
-                          h.td.class("dt-muted").children(clockTime(root.span.start)),
-                        ),
-                      ...(isOpen ? Waterfall(h, shown, root, matches, selected) : []),
-                    ];
+                    const isOpen = open.has(root.span.id);
+                    return [h.lazy(rootRow, root, isOpen, selected === root.span.id, shown), ...(isOpen ? Waterfall(h, shown, root, matches, selected) : [])];
                   }),
             ),
           ),
