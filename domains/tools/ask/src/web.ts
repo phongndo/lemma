@@ -1,7 +1,7 @@
 import { Actions } from "@lemma/actions";
 import { ComposerTakeovers, Threads, ThreadsActionIds, ThreadWaits, ToolViews } from "@lemma/threads";
 import { ChatIcon, ChevronDownIcon, XIcon } from "@lemma/look";
-import { Client, Notify, Slots, defineWebPlugin, memo, signal, untrack, view } from "@lemma/web";
+import { Client, Notify, Slots, currentOwner, defineWebPlugin, memo, root, runWithOwner, signal, untrack, view } from "@lemma/web";
 import { dropped, makeAsking } from "./asking.ts";
 import type { Asking } from "./asking.ts";
 import { QuestionCard } from "./card.ts";
@@ -28,25 +28,37 @@ export default defineWebPlugin({
   setup: ({ slots, client, threads, notify }, plugin) => {
     const focusComposer = () => slots.get(Actions, ThreadsActionIds.focusComposer)?.run();
 
-    const askings = new Map<string, Asking>();
+    /** Each call's answers as written, in a root of its own: they go when the call leaves the list, or the plugin stops. */
+    const askings = new Map<string, { readonly asking: Asking; readonly dispose: () => void }>();
+    const owner = currentOwner();
+    plugin.onCleanup(() => {
+      for (const { dispose } of askings.values()) dispose();
+      askings.clear();
+    });
     const askingOf = (entry: OpenQuestions) => {
       const key = askingKey(entry);
-      let asking = askings.get(key);
-      if (asking === undefined) {
-        asking = makeAsking(entry, {
-          submit: async (answers) => {
-            try {
-              await client.channel.call(AskChannels.answer, { sessionId: entry.sessionId, toolCallId: entry.toolCallId, answers });
-            } catch (error) {
-              notify.report(error, "Could not send your answers");
-              throw error;
-            }
-            focusComposer();
-          },
-        });
-        askings.set(key, asking);
-      }
-      return asking;
+      const known = askings.get(key);
+      if (known !== undefined) return known.asking;
+      const made = untrack(() =>
+        runWithOwner(owner, () =>
+          root((dispose) => ({
+            dispose,
+            asking: makeAsking(entry, {
+              submit: async (answers) => {
+                try {
+                  await client.channel.call(AskChannels.answer, { sessionId: entry.sessionId, toolCallId: entry.toolCallId, answers });
+                } catch (error) {
+                  notify.report(error, "Could not send your answers");
+                  throw error;
+                }
+                focusComposer();
+              },
+            }),
+          })),
+        ),
+      );
+      askings.set(key, made);
+      return made.asking;
     };
 
     const [open, setOpen] = signal<readonly OpenQuestions[]>([]);
@@ -59,6 +71,7 @@ export default defineWebPlugin({
       const keys = new Set(list.map(askingKey));
       for (const key of keys) seen.set(key, now);
       for (const key of dropped(askings.keys(), keys, seen, fresh, now)) {
+        askings.get(key)?.dispose();
         askings.delete(key);
         seen.delete(key);
       }

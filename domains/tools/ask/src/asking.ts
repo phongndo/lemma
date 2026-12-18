@@ -1,5 +1,5 @@
-import { signal } from "@lemma/web";
-import type { Accessor } from "@lemma/web";
+import { currentOwner, get, peek, set, state, stateOf } from "@lemma/web";
+import type { Accessor, Setter, State } from "@lemma/web";
 import type { OpenQuestions } from "./channels.ts";
 import { answerOf, answersOf, emptyDraft, pick } from "./draft.ts";
 import type { QuestionDraft } from "./draft.ts";
@@ -59,6 +59,18 @@ export const makeAsking = (
     readonly submit: (answers: readonly QuestionAnswer[]) => Promise<void>;
   },
 ): Asking => {
+  /** Its states are the owner it is made under (the call's), and go when it ends. */
+  const of = currentOwner();
+  const signal = <T>(initial: T): [Accessor<T>, Setter<T>] => {
+    const made: State<T> = of === undefined ? state(initial) : stateOf(of, initial);
+    return [
+      () => get(made),
+      (next) => {
+        set(made, next);
+        return peek(made);
+      },
+    ];
+  };
   const questions = open.questions;
   const several = questions.length > 1;
   const [drafts, setDrafts] = signal<readonly QuestionDraft[]>(questions.map(() => emptyDraft));
