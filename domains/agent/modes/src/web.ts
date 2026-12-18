@@ -9,6 +9,7 @@ import type { LiveH } from "@lemma/web";
 import { load, save } from "@lemma/web/storage";
 import { ModeChannels, MODES_PLUGIN, offeredFor } from "@lemma/agent";
 import type { ModeInfo } from "@lemma/agent";
+import { createLoads } from "@lemma/web/ops";
 import { firstMode, RENAMED } from "./mode.ts";
 import styles from "./web.css?inline";
 
@@ -17,6 +18,9 @@ const NEXT_KEY = "lemma.modes.next";
 
 /** A mode's name as the picker shows it: `work` is Work. */
 const titled = (name: string) => name.charAt(0).toUpperCase() + name.slice(1);
+
+/** What the host lists for a directory: its modes, and which is the default. */
+type ModeList = typeof ModeChannels.list.success.Type;
 
 const isThinking = (value: string | undefined): value is ThinkingLevel => value !== undefined && (ThinkingLevel.literals as readonly string[]).includes(value);
 
@@ -31,24 +35,25 @@ export default defineWebPlugin({
   styles,
   requires: { client: Client, threads: Threads, models: Models, slots: Slots },
   setup: ({ client, threads, models, slots }, plugin) => {
-    /** Every mode the host lists for the directory; the menu offers those for threads (`offeredFor`). */
-    const [all, setAll] = signal<readonly ModeInfo[]>([]);
-    const modes = memo(() => all().filter((mode) => offeredFor(mode, "thread")));
-    const [fallback, setFallback] = signal<string | undefined>(undefined);
     const [next, setNext] = signal<string | undefined>(load(NEXT_KEY));
 
+    // The host's modes for each directory, filed under the one asked about, so a late answer for one directory never
+    // shows for another. A directory asked about again shows what it had meanwhile; one whose list failed shows none,
+    // and names no default, which leaves the choice to the host.
+    const lists = createLoads<string, ModeList>();
     const cwd = memo(() => threads.active()?.cwd ?? threads.pendingCwd());
+    /** The key a directory's list is filed under: none is the host's own directory. */
+    const keyOf = (dir: string | undefined) => dir ?? "";
     effect(
       on(cwd, (dir) => {
-        void client.channel.call(ModeChannels.list, dir === undefined ? {} : { cwd: dir }).then(
-          (answer) => {
-            setAll(answer.modes);
-            setFallback(answer.default);
-          },
-          () => setAll([]),
-        );
+        void lists.load(keyOf(dir), () => client.channel.call(ModeChannels.list, dir === undefined ? {} : { cwd: dir })).catch(() => {});
       }),
     );
+    const shown = () => lists.value(keyOf(cwd()));
+    /** Every mode the host lists for the directory; the menu offers those for threads (`offeredFor`). */
+    const all = (): readonly ModeInfo[] => shown()?.modes ?? [];
+    const modes = memo(() => all().filter((mode) => offeredFor(mode, "thread")));
+    const fallback = () => shown()?.default;
 
     /** The modes as the menu lists them: the default first, then the rest as the host sorts them. */
     const ordered = memo(() => [...modes()].sort((a, b) => Number(b.name === fallback()) - Number(a.name === fallback())));
