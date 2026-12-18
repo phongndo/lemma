@@ -1,4 +1,3 @@
-import { AgentChannels } from "@lemma/agent";
 import type { SessionInfo } from "@lemma/sessions";
 import { ComposerNotices, ContextViews, sessionTitle, ThreadHeader, Threads, ThreadWaits, ToolViews, waitingOn } from "@lemma/threads";
 import type { ContextViewProps, ThreadsService, ToolBodyProps, ToolDisplaysProps } from "@lemma/threads";
@@ -23,8 +22,8 @@ import {
   stateOf,
 } from "./agents.ts";
 import type { AgentOutcome, AgentState } from "./agents.ts";
-import { DelegateChannels } from "./channels.ts";
 import styles from "./delegate.css?inline";
+import { createStops } from "./stop.ts";
 
 /** How many avatars a group stacks before "+n". */
 const STACKED = 4;
@@ -69,6 +68,8 @@ interface AgentRowProps {
   readonly detail?: string | undefined;
   readonly time?: string | undefined;
   readonly stop?: (() => void) | undefined;
+  /** Whether a stop of this agent runs now: Stop waits for it. */
+  readonly stopping?: boolean | undefined;
 }
 
 /**
@@ -123,8 +124,14 @@ const AgentRow = view<AgentRowProps>("AgentRow", (h, props, model) => {
             .attrs({
               type: "button",
               "aria-label": `Stop ${props.title}`,
-              "data-tip": props.state === "queued" ? "Stop it: it never starts, and its empty thread goes" : "Stop it: its turn is cancelled",
+              "aria-busy": props.stopping ? "true" : undefined,
+              "data-tip": props.stopping
+                ? "Stopping…"
+                : props.state === "queued"
+                  ? "Stop it: it never starts, and its empty thread goes"
+                  : "Stop it: its turn is cancelled",
             })
+            .prop("disabled", props.stopping === true)
             .on("click", () => (stop(), undefined))
             .children(StopIcon(h))
         : null,
@@ -208,10 +215,9 @@ export default defineWebPlugin({
     };
 
     // The host half stops it as it is (`delegate.stop`); with no host half serving that (off, or delegations off), its
-    // turn is cancelled.
-    const stop = plugin.action("stop an agent", async (sessionId: string) => {
-      await client.channel.call(DelegateChannels.stop, { sessionId }).catch(() => client.channel.call(AgentChannels.cancel, { sessionId }));
-    });
+    // turn is cancelled. Each agent stops once at a time.
+    const stops = createStops(client.channel.call);
+    const stop = plugin.action("stop an agent", (sessionId: string) => stops.stop(sessionId));
 
     /** A delegating call where its display goes: the agent it started, as a row, kept current while it works. */
     const CallDisplay = view<ToolBodyProps>("CallDisplay", (h, props) => {
@@ -226,6 +232,7 @@ export default defineWebPlugin({
           detail: agent.detail,
           time: agent.time,
           stop: agent.stoppable && session !== undefined ? () => stop(session.id) : undefined,
+          stopping: session !== undefined && stops.stopping(session.id),
         },
       });
     });
