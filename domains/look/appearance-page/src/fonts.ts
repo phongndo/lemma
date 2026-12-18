@@ -10,8 +10,9 @@ let canvas: CanvasRenderingContext2D | null | undefined;
 
 /**
  * Whether the first font of a CSS font-family list shows: a generic family,
- * one installed, or one declared with `@font-face`. Measured each time, so a
- * font a plugin declares or drops since counts as it is now.
+ * one installed, or one declared with `@font-face`. Measured on each call, so a
+ * font a plugin declares or drops since counts as it is now. The page keeps
+ * each family's answer until the fonts may have changed (`fontShows`).
  */
 export const fontAvailable = (family: string): boolean => {
   const name = unquote(family.split(",")[0] ?? "");

@@ -33,7 +33,7 @@ const depsOf = (choices: Choices) => {
     },
     choices: () => choices,
     look: () => ({ scheme: "light", missing: [] }) as unknown as Look,
-    fontsChanged: () => 0,
+    fontShows: () => true,
   };
   return { deps, written };
 };

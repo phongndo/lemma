@@ -72,6 +72,43 @@ describe("the page's frame", () => {
     }
   });
 
+  it("follows the look in every frame with one subscription, held while a frame is drawn", async () => {
+    // Counts the observers watching now: the look's changes are heard through them.
+    let watching = 0;
+    vi.stubGlobal(
+      "MutationObserver",
+      class extends MutationObserver {
+        override observe(target: Node, options?: MutationObserverInit) {
+          watching++;
+          super.observe(target, options);
+        }
+        override disconnect() {
+          watching--;
+          super.disconnect();
+        }
+      },
+    );
+    try {
+      const HtmlFrame = makeHtmlFrame(handle);
+      const first = mount(HtmlFrame, { html: "<p>one</p>", title: "One" });
+      await vi.waitFor(() => expect(first.querySelector("iframe")).not.toBeNull());
+      const one = watching;
+      expect(one).toBeGreaterThan(0);
+      const second = mount(HtmlFrame, { html: "<p>two</p>", title: "Two" });
+      await vi.waitFor(() => expect(second.querySelector("iframe")).not.toBeNull());
+      expect(watching).toBe(one);
+      const posts = [first, second].map((element) => vi.spyOn(element.querySelector("iframe")!.contentWindow!, "postMessage"));
+      document.documentElement.dataset.theme = "dark";
+      await vi.waitFor(() => expect(posts.map((post) => post.mock.calls.length)).toEqual([1, 1]));
+      expect(posts[0]!.mock.calls[0]![0]).toMatchObject({ type: HtmlMessages.theme });
+      for (const fiber of running.splice(0)) await Effect.runPromise(Fiber.interrupt(fiber));
+      expect(watching).toBe(0);
+    } finally {
+      delete document.documentElement.dataset.theme;
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("fills its box when asked, with no height of its own", async () => {
     const element = mount(makeHtmlFrame(handle), { html: "<p>full</p>", title: "Full", fill: true });
     await vi.waitFor(() => expect(element.querySelector("iframe")).not.toBeNull());

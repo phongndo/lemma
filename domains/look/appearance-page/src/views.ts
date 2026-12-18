@@ -1,6 +1,5 @@
 import { get, latest, local, peek, ref, set, view } from "@lemma/web";
 import type { Accessor, SlotItem } from "@lemma/web";
-import { fontAvailable } from "./fonts.ts";
 import { tokenColor } from "@lemma/web/paint";
 import { radioGroupKey } from "@lemma/web/keys";
 import {
@@ -35,8 +34,11 @@ export interface Deps {
   readonly choices: Accessor<Choices>;
   /** The look the settings choose, as the `appearance` plugin paints it. */
   readonly look: Accessor<Look>;
-  /** Counts the times the fonts may have changed (a plugin declares one, a font loads): a font's label reads it to ask again then. */
-  readonly fontsChanged: Accessor<number>;
+  /**
+   * Whether the first font of a CSS font-family list shows (`fontAvailable`), read as an accessor: it changes when the
+   * fonts may have (a plugin declares one, a font loads).
+   */
+  readonly fontShows: (family: string) => boolean;
 }
 
 const SAMPLE = [
@@ -316,9 +318,7 @@ export const FontSetting = view<{ readonly deps: Deps; readonly kind: "ui" | "mo
     const draft = local<{ readonly text: string; readonly base: string } | undefined>(model, "draft", undefined);
     const input = peek(local<{ element?: HTMLInputElement; focus?: boolean }>(model, "input", () => ({})));
     const now = latest(model, "props", props);
-    // Whether a font is installed can change while the page is open (a plugin declares one, a font loads): ask again then.
-    props.deps.fontsChanged();
-    const label = (font: Font) => (fontAvailable(font.family) ? font.title : `${font.title} (not installed)`);
+    const label = (font: Font) => (props.deps.fontShows(font.family) ? font.title : `${font.title} (not installed)`);
     const selected = value === undefined ? (get(writing) ? CUSTOM : "") : fonts.some((font) => font.id === value) ? value : CUSTOM;
     const base = selected === CUSTOM ? (value ?? "") : "";
     const typed = get(draft);

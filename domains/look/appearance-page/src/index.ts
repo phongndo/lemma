@@ -25,6 +25,7 @@ import type { SlotComponent, WebPluginsService } from "@lemma/web";
 import { createOps } from "@lemma/web/ops";
 import { onLookChange } from "@lemma/web/paint";
 import styles from "./appearance-page.css?inline";
+import { fontAvailable } from "./fonts.ts";
 import type { Choices, Deps } from "./views.ts";
 
 type PluginStatus = ReturnType<WebPluginsService["list"]>[number];
@@ -119,12 +120,24 @@ export default defineWebPlugin({
 
     const choices = memo<Choices>(() => ({ themes: slots.list(Themes), accents: slots.list(Accents), fonts: slots.list(Fonts) }));
     const look = memo(() => resolveLook(settings(), choices(), prefersDark(), isColor));
-    // Whether a font is installed can change while the page is open (a plugin declares one, a font loads): its labels ask again then.
+    // Whether a font is installed can change while the page is open (a plugin declares one, a font loads): its labels ask
+    // again then. Each family is measured once until then, so a font's label drawn again (each key typed in the custom
+    // font field) measures nothing.
     const [fontsChanged, setFontsChanged] = signal(0);
-    const recheck = () => void setFontsChanged((count) => count + 1);
+    const measured = new Map<string, boolean>();
+    const recheck = () => {
+      measured.clear();
+      setFontsChanged((count) => count + 1);
+    };
     plugin.onCleanup(onLookChange(recheck));
     plugin.listen(document.fonts, "loadingdone", recheck);
-    const deps: Deps = { settings, set, choices, look, fontsChanged };
+    const fontShows = (family: string) => {
+      fontsChanged();
+      let shows = measured.get(family);
+      if (shows === undefined) measured.set(family, (shows = fontAvailable(family)));
+      return shows;
+    };
+    const deps: Deps = { settings, set, choices, look, fontShows };
 
     // Which theme rows show: a scheme with a choice of themes, or a theme chosen that is gone. Memos, so a pick redraws no row.
     const choosing = (scheme: Scheme) =>

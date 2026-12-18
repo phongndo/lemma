@@ -40,6 +40,30 @@ export interface HtmlFrameProps {
   readonly onEscape?: (() => void) | undefined;
 }
 
+/**
+ * Has a plugin's frames follow the app's look, with one subscription to its changes (`onLookChange`) for them all, held
+ * while any is drawn. Each change computes the theme once and posts it to every frame. Call the result with a frame as
+ * it is drawn, and what that returns as the frame goes.
+ */
+const followLook = (plugin: FrameHandle) => {
+  const frames = new Set<HTMLIFrameElement>();
+  let unfollow: (() => void) | undefined;
+  const post = plugin.action("follow the look in a page", () => {
+    const css = appThemeCss();
+    for (const frame of frames) frame.contentWindow?.postMessage({ type: HtmlMessages.theme, css }, "*");
+  });
+  return (frame: HTMLIFrameElement) => {
+    frames.add(frame);
+    unfollow ??= onLookChange(post);
+    return () => {
+      frames.delete(frame);
+      if (frames.size > 0) return;
+      unfollow?.();
+      unfollow = undefined;
+    };
+  };
+};
+
 /** What a frame fixes when it is first drawn: its page, whether it fills its box, and how it sizes. */
 interface Fixed {
   readonly fill: boolean;
@@ -61,8 +85,9 @@ interface Fixed {
  *
  * Its page, `fill`, and `height` are read when it is first drawn: draw a new frame (a new `key`) for another page.
  */
-export const makeHtmlFrame = (plugin: FrameHandle) =>
-  view<HtmlFrameProps>("HtmlFrame", (h, props, model) => {
+export const makeHtmlFrame = (plugin: FrameHandle) => {
+  const follow = followLook(plugin);
+  return view<HtmlFrameProps>("HtmlFrame", (h, props, model) => {
     const now = latest(model, "props", props);
     const fixed = owned<Fixed>(model, "fixed", () => ({
       fill: props.fill === true,
@@ -116,9 +141,7 @@ export const makeHtmlFrame = (plugin: FrameHandle) =>
             // Escape is no activation, so focus in the frame alone says the person pressed it there.
             else if (data?.type === HtmlMessages.escape && document.activeElement === element) now().onEscape?.();
           });
-          const unfollow = onLookChange(
-            plugin.action("follow the look in a page", () => element.contentWindow?.postMessage({ type: HtmlMessages.theme, css: appThemeCss() }, "*")),
-          );
+          const unfollow = follow(element);
           return () => {
             unfollow();
             unlisten();
@@ -128,6 +151,7 @@ export const makeHtmlFrame = (plugin: FrameHandle) =>
       );
     return fill ? frame : frame.style({ height: `${get(height)}px` });
   });
+};
 
 /** A frame of its plugin's (`makeHtmlFrame`). */
 export type HtmlFrame = ReturnType<typeof makeHtmlFrame>;
