@@ -1,4 +1,4 @@
-import { latest, local, onUnmount, peek, Portal, ref, view } from "@lemma/web";
+import { latest, local, onUnmount, owned, peek, Portal, ref, view } from "@lemma/web";
 import { listKey, quickKey, wrapStep } from "@lemma/web/keys";
 import { createQuickHold } from "@lemma/web/quick-pick";
 import { holdModal } from "@lemma/frame";
@@ -13,12 +13,13 @@ type Option = Extract<SearchListProps["rows"][number], { readonly type: "option"
 
 /**
  * An option's row, a component of its own: its content is drawn with the row's `h`, so the parts in it are numbered
- * apart from the caller's content beside the list (an icon in `lead` and one in a row).
+ * apart from the caller's content beside the list (an icon in `lead` and one in a row). Its props change only for it:
+ * whether it is the active one, not which is, and handlers the list makes once, so a key that moves draws two rows.
  */
 const Row = view<{
   readonly row: Option;
   readonly id: string;
-  readonly active: number;
+  readonly active: boolean;
   readonly held: boolean;
   readonly onActive: (index: number) => void;
   readonly onPick: (index: number, quick: boolean) => void;
@@ -29,9 +30,9 @@ const Row = view<{
       id: `${id}-${row.index}`,
       role: "option",
       "data-index": String(row.index),
-      "data-active": String(row.index === active),
+      "data-active": String(active),
       "data-quick-key": held ? quickKey(row.index) : undefined,
-      "aria-selected": String(row.index === active),
+      "aria-selected": String(active),
     })
     .on("pointermove", () => (onActive(row.index), undefined))
     .on("click", () => (onPick(row.index, false), undefined))
@@ -58,6 +59,9 @@ export const SearchList = view<SearchListProps>("SearchList", (h, props, model) 
   const hold = peek(local(model, "hold", () => createQuickHold()));
   const kept = peek(local<Kept>(model, "kept", () => ({})));
   const now = latest(model, "props", props);
+  // The caller's handlers, made once: a caller may hand new ones on each draw, which would draw every row again.
+  const onActive = owned(model, "onActive", () => (index: number) => now().onActive(index));
+  const onPick = owned(model, "onPick", () => (index: number, quick: boolean) => now().onPick(index, quick));
   const count = props.rows.filter((row) => row.type === "option").length;
   const held = hold.held();
 
@@ -194,7 +198,7 @@ export const SearchList = view<SearchListProps>("SearchList", (h, props, model) 
                           ? h.div.key(`note-${place}`).class("palette-note").attr("role", "presentation").children(row.label)
                           : Row(h, {
                               key: `option-${row.index}`,
-                              props: { row, id, active: props.active, held, onActive: props.onActive, onPick: props.onPick },
+                              props: { row, id, active: row.index === props.active, held, onActive, onPick },
                             }),
                     ),
                   )

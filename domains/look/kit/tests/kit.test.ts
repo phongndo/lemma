@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { modalShown } from "@lemma/frame";
-import { get, island, pageState, providePageSlots, set, state, view } from "@lemma/web";
+import { afterDraw, get, island, pageState, providePageSlots, set, state, view } from "@lemma/web";
 import type { Island, Slot, SlotItem, SlotsService } from "@lemma/web";
 import { CodeBlocks, ConfigFormPart, DialogPart, IconPart, MarkdownPart, MenuItemPart, PopoverPart, SearchListPart, TogglePart } from "@lemma/look";
 import { Dialog, Icon, Markdown, MenuItem, Popover, SearchList, ConfigForm } from "@lemma/look";
@@ -287,6 +287,46 @@ describe("search list", () => {
     expect(field.getAttribute("aria-activedescendant")).toBe(row(1)!.id);
     row(0)!.click();
     expect(picked).toEqual([0]);
+  });
+});
+
+describe("search list drawing", () => {
+  test("an arrow key draws again only the two options whose activeness changed", async () => {
+    providePageSlots(pageSlots().service);
+    const active = state(0);
+    const draws = new Map<number, number>();
+    const rows: SearchListRow[] = Array.from({ length: 50 }, (_, index) => ({
+      type: "option",
+      index,
+      content: (h) => {
+        draws.set(index, (draws.get(index) ?? 0) + 1);
+        return h.span(`Option ${index}`);
+      },
+    }));
+    // As the palette hands them: its rows kept, its handlers made anew on each draw.
+    const Host = view("Host", (h) =>
+      SearchList(h, {
+        value: "",
+        onInput: () => {},
+        fieldLabel: "Find",
+        rows,
+        active: get(active),
+        onActive: (index) => set(active, index),
+        onPick: () => {},
+        onSubmit: () => {},
+        onEscape: () => {},
+        onClose: () => {},
+      }),
+    );
+    mount(Host, {});
+    await vi.waitFor(() => expect(draws.size).toBe(50));
+    draws.clear();
+    const field = document.querySelector<HTMLInputElement>("[data-portal] .palette-input input")!;
+    key(field, "ArrowDown");
+    await vi.waitFor(() => expect(document.querySelector('[data-portal] .palette-row[data-index="1"]')?.getAttribute("data-active")).toBe("true"));
+    // The draws the key set off are done: Effect UI draws in microtasks, before the next frame.
+    await new Promise<void>((resolve) => afterDraw(resolve));
+    expect([...draws.keys()].sort((a, b) => a - b)).toEqual([0, 1]);
   });
 });
 

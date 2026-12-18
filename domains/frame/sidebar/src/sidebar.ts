@@ -3,9 +3,9 @@ import { formatKeys, withKeys } from "@lemma/web/keys";
 import { sessionTitle, ThreadActions, SidebarRow } from "@lemma/threads";
 import { SidebarActions, SidebarFooter, menuActions } from "@lemma/frame";
 import type { LayoutService } from "@lemma/frame";
-import { Each, get, latest, local, onUnmount, owned, peek, ref, set, untrack, view } from "@lemma/web";
+import { Each, get, latest, local, memo, onUnmount, owned, peek, ref, set, untrack, view } from "@lemma/web";
 import type { ThreadAttention, ThreadsService } from "@lemma/threads";
-import type { Content, LiveH, SlotsService, WebPluginContext } from "@lemma/web";
+import type { Accessor, Content, LiveH, SlotsService, WebPluginContext } from "@lemma/web";
 import { ArchiveIcon, Avatar, ChevronDownIcon, PinIcon, PinOffIcon, RedoIcon, SidebarIcon } from "@lemma/look";
 import { plural } from "@lemma/web/format";
 import {
@@ -59,46 +59,103 @@ export interface Deps {
   readonly keysOf: (id: string) => string | undefined;
 }
 
-/** A thread's row, as the `sidebar.row` part draws it: it follows the thread as it changes. */
-const makeThreadItem = (deps: Deps) => {
+/** Two of a thread's attention say the same. */
+const sameAttention = (a: ThreadAttention | undefined, b: ThreadAttention | undefined) =>
+  a === b || (a !== undefined && b !== undefined && a.state === b.state && a.label === b.label && a.since === b.since);
+/** Two lists hold the same items, in the same order. */
+const sameItems = <T>(a: readonly T[], b: readonly T[]) => a.length === b.length && a.every((item, index) => item === b[index]);
+type Place = ReturnType<Deps["place"]>;
+const samePlace = (a: Place | undefined, b: Place | undefined) =>
+  a === b || (a !== undefined && b !== undefined && a.project === b.project && a.branch === b.branch && a.worktree === b.worktree);
+const sameAgents = (a: readonly NestedAgent[], b: readonly NestedAgent[]) =>
+  a.length === b.length && a.every((row, index) => row.session === b[index]!.session && row.level === b[index]!.level);
+const NO_AGENTS: readonly NestedAgent[] = [];
+/** Its time ticks by the second while a running turn's time shows (`ThreadAttention` working), else by the minute, for an age. */
+const showsTime = (running: boolean, attention: ThreadAttention | undefined) => running && attention?.state === "working";
+
+/**
+ * A thread's row, as the `sidebar.row` part draws it: it follows the thread as it changes. Each row reads what is its
+ * own through memos of its own, kept until they change for its thread, so an event appended to another thread (a new
+ * list) draws nothing here. Its handlers are made once, so the part draws again only for what it shows.
+ */
+const makeThreadItem = (deps: Deps, minute: Accessor<number>) => {
   const { threads, slots } = deps;
-  // Another plugin's `when` that throws is its fault: its item leaves, and the row draws with the rest.
-  const actionsFor = (session: SessionInfo) => menuActions(slots, ThreadActions, session);
-  return view<{ readonly id: string; readonly onPick: () => void }>("SidebarThread", (h, props) => {
-    const { id } = props;
-    const session = deps.sessionOf(id);
-    if (session === undefined) return null;
-    const place = deps.place(session.cwd);
-    return SidebarRow(h, {
+  /** What the row of thread `id` reads, made as the row's own; `onPick` is its latest. */
+  const rowOf = (id: string, onPick: () => void) => {
+    const session = memo(() => deps.sessionOf(id));
+    const attention = memo(() => deps.attention(id), { equals: sameAttention });
+    const running = memo(() => threads.running().includes(id));
+    const active = memo(() => threads.activeId() === id);
+    const drafted = memo(() => !active() && threads.drafts().has(id));
+    const place = memo(
+      () => {
+        const now = session();
+        return now === undefined ? undefined : deps.place(now.cwd);
+      },
+      { equals: samePlace },
+    );
+    // Another plugin's `when` that throws is its fault: its item leaves, and the row draws with the rest (`menuActions`).
+    const actions = memo(
+      () => {
+        const now = session();
+        return now === undefined ? [] : menuActions(slots, ThreadActions, now);
+      },
+      { equals: sameItems },
+    );
+    const archivedAt = memo(() => deps.archivedAt(id));
+    const shortcut = memo(() => deps.shortcut(id));
+    const sessionNow = () => untrack(session);
+    return {
       session,
-      active: threads.activeId() === id,
-      running: threads.running().includes(id),
-      ...attentionProps(deps.attention(id)),
-      drafted: threads.activeId() !== id && threads.drafts().has(id),
-      now: deps.now(),
-      href: threads.href(id),
+      attention,
+      running,
+      active,
+      drafted,
+      place,
+      actions,
+      archivedAt,
+      shortcut,
+      now: () => (showsTime(running(), attention()) ? deps.now() : minute()),
       select: () => {
         void threads.select(id);
-        props.onPick();
+        onPick();
       },
-      rename: (title) => void threads.rename(id, title),
-      actions: actionsFor(session),
+      rename: (title: string) => void threads.rename(id, title),
+      archive: () => {
+        const now = sessionNow();
+        if (now !== undefined) (now.archived === true ? deps.unarchive : deps.archive)(now);
+      },
+      pin: () => {
+        const now = sessionNow();
+        if (now !== undefined) deps.pin(now, now.pinned !== true);
+      },
+    };
+  };
+  return view<{ readonly id: string; readonly onPick: () => void }>("SidebarThread", (h, props, model) => {
+    const current = latest(model, "props", props);
+    // Its id is fixed: the list keys each row by it.
+    const row = owned(model, "row", () => rowOf(props.id, () => current().onPick()));
+    const session = row.session();
+    if (session === undefined) return null;
+    const place = row.place()!;
+    return SidebarRow(h, {
+      session,
+      active: row.active(),
+      running: row.running(),
+      ...attentionProps(row.attention()),
+      drafted: row.drafted(),
+      now: row.now(),
+      href: threads.href(props.id),
+      select: row.select,
+      rename: row.rename,
+      actions: row.actions(),
       project: place.project,
       branch: place.branch,
       worktree: place.worktree,
-      archive: () => {
-        const now = untrack(() => deps.sessionOf(id));
-        if (now !== undefined) (now.archived === true ? deps.unarchive : deps.archive)(now);
-      },
-      pin:
-        session.archived === true
-          ? undefined
-          : () => {
-              const now = untrack(() => deps.sessionOf(id));
-              if (now !== undefined) deps.pin(now, now.pinned !== true);
-            },
-      archivedAt: deps.archivedAt(id),
-      shortcut: deps.shortcut(id),
+      archive: row.archive,
+      pin: session.archived === true ? undefined : row.pin,
+      archivedAt: row.archivedAt(),
+      shortcut: row.shortcut(),
     });
   });
 };
@@ -116,11 +173,12 @@ const verbs: Readonly<Record<DropVerb, (h: LiveH) => Content>> = {
  * person, or it or one of them is shown, unless the person folded it; each a slim row of its picture, its title (its
  * name), and its state, which opens the agent's thread.
  */
-const makeNestedAgents = (deps: Deps, plugin: Pick<WebPluginContext<unknown>, "action">) => {
+const makeNestedAgents = (deps: Deps, plugin: Pick<WebPluginContext<unknown>, "action">, minute: Accessor<number>) => {
   const { threads } = deps;
   const openAgent = plugin.action("open an agent's thread", (id: string) => threads.select(id));
   return view<{ readonly parent: string; readonly onPick: () => void }>("NestedAgents", (h, props, model) => {
-    const rows = deps.agents().get(props.parent) ?? [];
+    // Its own thread's agents, kept until they change: most threads have none, and a new list draws nothing for them.
+    const rows = owned(model, "rows", () => memo(() => deps.agents().get(props.parent) ?? NO_AGENTS, { equals: sameAgents }))();
     const agents = rows.map((row) => row.session);
     const chosen = local<boolean | undefined>(model, "chosen", undefined);
     if (agents.length === 0) return null;
@@ -128,6 +186,8 @@ const makeNestedAgents = (deps: Deps, plugin: Pick<WebPluginContext<unknown>, "a
     const activeId = threads.activeId();
     const near = activeId === props.parent || agents.some((agent) => agent.id === activeId);
     const open = get(chosen) ?? (working > 0 || near);
+    // By the second only while an agent shown has a running turn's time to show.
+    const now = open && agents.some((agent) => showsTime(threads.running().includes(agent.id), deps.attention(agent.id))) ? deps.now() : minute();
     return h.div.class("thread-agents").children(
       h.button
         .class("thread-agents-toggle")
@@ -166,7 +226,7 @@ const makeNestedAgents = (deps: Deps, plugin: Pick<WebPluginContext<unknown>, "a
                         session: agent,
                         running: threads.running().includes(agent.id),
                         ...attentionProps(deps.attention(agent.id)),
-                        now: deps.now(),
+                        now,
                       }),
                     ),
                 ),
@@ -207,17 +267,22 @@ interface SidebarBag {
  */
 export const makeSidebar = (deps: Deps, plugin: WebPluginContext<unknown>) => {
   const { threads, layout, keysOf } = deps;
-  const ThreadItem = makeThreadItem(deps);
-  const Agents = makeNestedAgents(deps, plugin);
+  /** The time by the minute, for ages: it changes as a minute passes, not as the clock ticks each second while a turn runs. */
+  const minute = memo(deps.now, { equals: (a, b) => Math.floor(a / 60_000) === Math.floor(b / 60_000) });
+  const ThreadItem = makeThreadItem(deps, minute);
+  const Agents = makeNestedAgents(deps, plugin, minute);
   return view<{ readonly onPick: () => void }>("Sidebar", (h, props, model) => {
     const current = latest(model, "props", props);
-    const onPick = () => current().onPick();
+    // Made once, so each row's props stay the same between the list's draws, and the rows do not draw again.
+    const onPick = owned(model, "onPick", () => () => current().onPick());
+    const archivedRow = owned(model, "archivedRow", () => (h: LiveH, id: string) => ThreadItem(h, { key: `row:${id}`, props: { id, onPick } }));
     // Dragging: the list is held as dragged from the drag's start to its drop's change landing (`DragState`), so it does
     // not move under the pointer, nor jump back while the change is on its way.
     // The archived are not among the items dragged: they are in their own panel, which as a whole is a place to drop one.
     const listed = dragItems(deps.lists().pinned, deps.lists().active, []);
     const dragState = local<DragState>(model, "drag", noDrag);
     const bag = owned<SidebarBag>(model, "bag", () => ({ nav: undefined, area: undefined, drops: 0 }));
+    const area = owned(model, "area", () => () => bag.area);
     /** The items as listed now, for the drag's handlers, which run between draws. */
     const listedNow = () => untrack(() => dragItems(deps.lists().pinned, deps.lists().active, []));
     const handlers: SortHandlers = {
@@ -388,10 +453,10 @@ export const makeSidebar = (deps: Deps, plugin: WebPluginContext<unknown>) => {
               props: {
                 archived: deps.lists().archived,
                 activeId: threads.activeId(),
-                row: (h, id) => ThreadItem(h, { key: `row:${id}`, props: { id, onPick } }),
+                row: archivedRow,
                 heads: showHeads,
                 target: dragged?.toArchive === true,
-                area: () => bag.area,
+                area,
                 sorter,
               },
             }),

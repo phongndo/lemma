@@ -2,8 +2,8 @@
 import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 import type { SessionInfo } from "@lemma/sessions";
 import { SidebarRowPart, ThreadActions } from "@lemma/threads";
-import type { ThreadAction, ThreadDraft, ThreadsService } from "@lemma/threads";
-import { get, island, providePageSlots, set, state } from "@lemma/web";
+import type { SidebarRowProps, ThreadAction, ThreadAttention, ThreadDraft, ThreadsService } from "@lemma/threads";
+import { afterDraw, get, island, memo, providePageSlots, set, state, view } from "@lemma/web";
 import type { Slot, SlotItem, SlotsService } from "@lemma/web";
 import { noMarks, nestedAgents, sections } from "../src/list.ts";
 import { makeThreadRow } from "../src/row.ts";
@@ -52,43 +52,62 @@ const thread = (id: string, at: number, extra: Partial<SessionInfo> = {}): Sessi
 });
 
 /** The page's slots, holding the row part (what the sidebar draws its threads with) and the threads' menu items. */
-const pageSlots = (actions: readonly SlotItem<ThreadAction>[], fail: SlotsService["fail"]): SlotsService => {
-  const row: readonly SlotItem<any>[] = [{ id: "sidebar.row", component: makeThreadRow(plugin) }];
+const pageSlots = (actions: readonly SlotItem<ThreadAction>[], fail: SlotsService["fail"], rowPart: unknown = makeThreadRow(plugin)): SlotsService => {
+  const row: readonly SlotItem<any>[] = [{ id: "sidebar.row", component: rowPart }];
   const items = (slot: Slot<any>): readonly SlotItem<any>[] => (slot === SidebarRowPart ? row : slot === ThreadActions ? actions : []);
   return { list: items, first: (slot: Slot<any>) => items(slot)[0], get: () => undefined, fail } as unknown as SlotsService;
 };
 
-const drawSidebar = (
-  sessions: readonly SessionInfo[],
-  drafts: ReadonlyMap<string, ThreadDraft> = new Map(),
-  actions: readonly SlotItem<ThreadAction>[] = [],
-  fail: SlotsService["fail"] = () => {},
-) => {
+interface DrawOptions {
+  readonly drafts?: ReadonlyMap<string, ThreadDraft>;
+  readonly actions?: readonly SlotItem<ThreadAction>[];
+  readonly fail?: SlotsService["fail"];
+  /** Draws the row part with this, in place of the plugin's own. */
+  readonly rowPart?: unknown;
+  /** Hears each draw of a thread's item, as it asks for the thread's address. */
+  readonly onItemDraw?: (id: string) => void;
+}
+
+const drawSidebar = (sessions: readonly SessionInfo[], options: DrawOptions = {}) => {
+  const { drafts = new Map(), actions = [], fail = () => {} } = options;
   const list = state(sessions);
   const activeId = state<string | undefined>(undefined);
+  const running = state<readonly string[]>([]);
+  const attention = state<ReadonlyMap<string, ThreadAttention>>(new Map());
+  const now = state(60_000);
+  // As the plugin makes them: a new map of the threads, and of their attention, on every change to the list.
+  const byId = memo(() => new Map(get(list).map((session) => [session.id, session])));
+  const attentionNow = memo(() => new Map([...get(attention)].map(([id, each]) => [id, { ...each }] as const)));
   const threads = {
     list: () => get(list),
     activeId: () => get(activeId),
-    running: () => [],
+    running: () => get(running),
     drafts: () => drafts,
-    href: (id: string) => `/t/${id}`,
+    href: (id: string) => {
+      options.onItemDraw?.(id);
+      return `/t/${id}`;
+    },
     select: async (id: string) => set(activeId, id),
     rename: async () => {},
     setDraft: () => {},
     remove: async () => {},
     preload: () => {},
   } as unknown as ThreadsService;
-  const lists = () => sections(get(list), noMarks);
-  const slots = pageSlots(actions, fail);
+  const lists = memo(() => sections(get(list), noMarks));
+  const agents = memo(() => nestedAgents(get(list)));
+  const slots = pageSlots(actions, fail, options.rowPart);
   const deps: Deps = {
     threads,
     slots,
     layout: { toggleSidebar: () => {}, closeDrawer: () => {}, sidebarHidden: () => false },
-    now: () => 60_000,
+    now: () => get(now),
     lists,
-    sessionOf: (id) => get(list).find((session) => session.id === id),
-    agents: () => nestedAgents(get(list)),
-    attention: () => undefined,
+    sessionOf: (id) => byId().get(id),
+    agents,
+    attention: (id) => {
+      get(list);
+      return attentionNow().get(id);
+    },
     place: () => ({ project: "lemma", worktree: false }),
     archive: () => {},
     unarchive: () => {},
@@ -104,8 +123,11 @@ const drawSidebar = (
   const element = document.createElement("div");
   document.body.append(element);
   islands.push(island(makeSidebar(deps, plugin), { onPick: () => {} }, element));
-  return { element, list, activeId };
+  return { element, list, activeId, running, attention, now };
 };
+
+/** The draws a change set off are done: Effect UI draws in microtasks, before the next frame. */
+const drawn = () => new Promise<void>((resolve) => afterDraw(resolve));
 
 const sorted = (element: Element) =>
   [...element.querySelectorAll("ul.sorted > li")].map(
@@ -123,7 +145,7 @@ describe("the sidebar", () => {
         thread("old", 0, { archived: true }),
         thread("draft", 5, { lastSeq: 0 }),
       ],
-      new Map([["draft", { text: "Write the docs\nand more", images: [] } as unknown as ThreadDraft]]),
+      { drafts: new Map([["draft", { text: "Write the docs\nand more", images: [] } as unknown as ThreadDraft]]) },
     );
     await vi.waitFor(() => expect(element.querySelectorAll("ul.sorted > li").length).toBe(5));
     expect(sorted(element)).toEqual(["pinned:thread-head pinned", "pinned:Thread a", "active:thread-head active", "active:Thread b", "active:Thread c"]);
@@ -149,7 +171,7 @@ describe("the sidebar", () => {
     };
     const fine: SlotItem<ThreadAction> = { id: "fine", label: () => "Fine", run: () => {} };
     const fail = vi.fn();
-    const { element } = drawSidebar([thread("a", 2), thread("b", 1)], new Map(), [broken, fine], fail);
+    const { element } = drawSidebar([thread("a", 2), thread("b", 1)], { actions: [broken, fine], fail });
     await vi.waitFor(() => expect(element.querySelectorAll("ul.sorted .thread-title").length).toBe(2));
     expect(fail).toHaveBeenCalledWith(ThreadActions, broken, expect.objectContaining({ message: "no when" }));
     // The rest of the menu is still there: a right-click opens it, in place of the browser's.
@@ -184,5 +206,43 @@ describe("the sidebar", () => {
     expect(element.querySelector(".drag-source")).toBeNull();
     expect(element.querySelector(".thread-head-label")).toBeNull();
     expect(sorted(element)).toEqual(["pinned:thread-head pinned", "active:thread-head active", "active:Thread a", "active:Thread b"]);
+  });
+
+  test("draws again only the row whose thread changed, and ticks by the second only a running time", async () => {
+    const rows = new Map<string, number>();
+    const items = new Map<string, number>();
+    const count = (counts: Map<string, number>, id: string) => counts.set(id, (counts.get(id) ?? 0) + 1);
+    const total = (counts: Map<string, number>) => [...counts.values()].reduce((sum, each) => sum + each, 0);
+    const ThreadRow = makeThreadRow(plugin);
+    const CountingRow = view<SidebarRowProps>("CountingRow", (h, props) => {
+      count(rows, props.session.id);
+      return ThreadRow(h, { props });
+    });
+    const sessions = Array.from({ length: 200 }, (_, index) => thread(`t${index}`, 1_000 + index));
+    const sidebar = drawSidebar(sessions, { rowPart: CountingRow, onItemDraw: (id) => count(items, id) });
+    await vi.waitFor(() => expect(rows.size).toBe(200));
+    /** What draws once things settle after `change`: each count, and the threads drawn. */
+    const after = async (change: () => void) => {
+      await drawn();
+      rows.clear();
+      items.clear();
+      change();
+      await drawn();
+      const ids = [...new Set([...rows.keys(), ...items.keys()])].sort();
+      return { rows: total(rows), items: total(items), drawn: ids.length > 5 ? `${ids.length} threads` : ids };
+    };
+    // An event appended to one thread: the list is new, and so is that thread.
+    const appended = await after(() =>
+      set(sidebar.list, (list) => list.map((session) => (session.id === "t100" ? { ...session, lastSeq: 2, updatedAt: 1_500 } : session))),
+    );
+    // A turn starts in one thread, then the clock ticks a second.
+    await after(() => {
+      set(sidebar.running, ["t5"]);
+      set(sidebar.attention, new Map([["t5", { state: "working", label: "Working", since: 60_000 }]]));
+    });
+    const ticked = await after(() => set(sidebar.now, 61_000));
+    // Before each row read its own, these were 598 of each (every row, about three times over) and 200 of each.
+    expect(appended).toMatchObject({ rows: 1, items: 1, drawn: ["t100"] });
+    expect(ticked).toMatchObject({ rows: 1, items: 1, drawn: ["t5"] });
   });
 });
