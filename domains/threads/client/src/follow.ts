@@ -304,6 +304,19 @@ export const followOpen = (
     stopOutput = followOutput(sessionId);
   };
   effect(on(threads.activeId, open));
+  // The thread shown, found damaged since its log was read (opening it again found what its listing missed, or it was
+  // changed on disk): the host reads it up to the damage now, so a log shown past that is read whole again.
+  const damage = memo(() => {
+    const listed = threads.active();
+    return listed?.damaged === undefined ? undefined : `${listed.id}:${listed.damaged.line}`;
+  });
+  effect(
+    on(damage, (now) => {
+      const listed = untrack(threads.active);
+      if (now === undefined || listed === undefined || listed.id !== shown) return;
+      if ((untrack(events).at(-1)?.seq ?? 0) > listed.lastSeq) open(listed.id);
+    }),
+  );
 
   return {
     branch,

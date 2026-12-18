@@ -6,13 +6,18 @@ import type { SessionEvent, SessionInfo, SessionsChange } from "@lemma/sessions"
 /** Nothing has gone into it yet: a blank thread, as a new tab is, which lists leave out until it has a prompt. */
 export const isBlank = (session: SessionInfo): boolean => session.lastSeq === 0;
 
-/** Replaces or inserts `info` by id. */
+const sameDamage = (a: SessionInfo["damaged"], b: SessionInfo["damaged"]) => a?.line === b?.line && a?.reason === b?.reason;
+
+/**
+ * Replaces or inserts `info` by id. An info older than the one held (a lower `lastSeq` or `updatedAt`) is left out, as
+ * notifications can arrive out of order, unless it says the log is damaged otherwise: a log found damaged reads less
+ * than its listing said (`SessionInfo.damaged`).
+ */
 export const upsertSession = (sessions: readonly SessionInfo[], info: SessionInfo): SessionInfo[] => {
   const index = sessions.findIndex((session) => session.id === info.id);
   if (index === -1) return [info, ...sessions];
   const current = sessions[index]!;
-  // Notifications can arrive out of order; never step back.
-  if (current.lastSeq > info.lastSeq || current.updatedAt > info.updatedAt) return sessions.slice();
+  if (sameDamage(current.damaged, info.damaged) && (current.lastSeq > info.lastSeq || current.updatedAt > info.updatedAt)) return sessions.slice();
   const next = sessions.slice();
   next[index] = info;
   return next;

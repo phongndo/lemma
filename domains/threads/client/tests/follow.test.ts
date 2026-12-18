@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { signal } from "@lemma/web";
+import { memo, signal } from "@lemma/web";
 import { AgentChannels } from "@lemma/agent";
 import type { QueuedPrompt } from "@lemma/agent";
 import { SessionChannels } from "@lemma/sessions";
 import type { EventData, SessionEvent, SessionInfo } from "@lemma/sessions";
-import { LEAVING_MS } from "@lemma/threads";
+import { LEAVING_MS, upsertSession } from "@lemma/threads";
 import { followOpen, PRELOAD_MS, QUEUE_LIMIT, RECENT_THREADS } from "../src/follow.ts";
 import { browser, fakeClient, handle, info, rooted, settle } from "./fakes.ts";
 
@@ -34,6 +34,18 @@ const setup = () => {
     setActiveId(id);
   };
   return { plugin, host, open, show };
+};
+
+/** The open thread followed as the client follows it: the active thread is the one `activeId` names in `list`. */
+const listed = (sessions: readonly SessionInfo[]) => {
+  browser();
+  const plugin = handle();
+  const host = fakeClient();
+  const [list, setList] = signal<readonly SessionInfo[]>(sessions);
+  const [activeId, setActiveId] = signal<string>();
+  const active = memo(() => list().find((session) => session.id === activeId()));
+  const open = rooted(() => followOpen(plugin.plugin, host.client, { activeId, active }));
+  return { host, open, list, setList, setActiveId };
 };
 
 afterEach(() => {
@@ -132,6 +144,33 @@ describe("the open thread", () => {
     expect(host.open(SessionChannels.log.id)[0]!.payload()).toEqual({ sessionId: "s2", after: 0 });
     // `s3`, kept as it was left and still current, opens at once.
     show("s3", { lastSeq: 2 });
+    expect(open.log()).toEqual({ loaded: true });
+  });
+
+  it("reads a thread left lately whole once the host says it found it damaged, though it reads less than listed", () => {
+    const { host, open, list, setList, setActiveId } = listed([info("s1", { lastSeq: 5, updatedAt: 5 }), info("s2", { lastSeq: 1, updatedAt: 1 })]);
+    setActiveId("s1");
+    host.open(SessionChannels.log.id)[0]!.push({ type: "subscribed", events: [1, 2, 3, 4, 5].map((seq) => event(seq, { type: "title", title: `t${seq}` })) });
+    setActiveId("s2");
+    // Meanwhile the host opens s1 and finds it damaged after its second event: it reads, and serves, two.
+    setList((all) => upsertSession(all, { ...all[0]!, lastSeq: 2, updatedAt: 2, damaged: { line: 3, reason: "unknown parent" } }));
+    expect(list()[0]!.damaged).toBeDefined();
+    setActiveId("s1");
+    expect(open.log()).toEqual({ loaded: false });
+    expect(host.open(SessionChannels.log.id)[0]!.payload()).toEqual({ sessionId: "s1", after: 0 });
+  });
+
+  it("reads the thread shown whole once the host says it found it damaged before what it shows", () => {
+    const { host, open, setList, setActiveId } = listed([info("s1", { lastSeq: 5, updatedAt: 5 })]);
+    setActiveId("s1");
+    host.open(SessionChannels.log.id)[0]!.push({ type: "subscribed", events: [1, 2, 3, 4, 5].map((seq) => event(seq, { type: "title", title: `t${seq}` })) });
+    expect(open.branch()).toHaveLength(5);
+    setList((all) => upsertSession(all, { ...all[0]!, lastSeq: 2, updatedAt: 2, damaged: { line: 3, reason: "unknown parent" } }));
+    // What it showed past the damage is no longer the host's: read again from the start.
+    const again = host.open(SessionChannels.log.id);
+    expect(again.map((stream) => stream.payload())).toEqual([{ sessionId: "s1", after: 0 }]);
+    again[0]!.push({ type: "subscribed", events: [1, 2].map((seq) => event(seq, { type: "title", title: `t${seq}` })) });
+    expect(open.branch().map((each) => each.id)).toEqual(["e1", "e2"]);
     expect(open.log()).toEqual({ loaded: true });
   });
 

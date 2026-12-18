@@ -32,7 +32,12 @@ page's reload restarts host plugins mid-turn. No config.
   (20,000 events at most, all told) are kept too. Opening one of them again
   shows it at once and follows on from its last event. A kept log is read
   whole instead when its thread is damaged, or the host's `lastSeq` for it is
-  behind what was kept.
+  behind what was kept. The thread shown is read whole again when the host
+  finds it damaged before the last event shown.
+- **Damage.** The host says a log is damaged (`SessionInfo.damaged`) with a
+  lower `lastSeq`, as it reads less than its listing said. The list takes that
+  notice, though it otherwise never steps back to an older `lastSeq`
+  (`upsertSession`).
 - **Streaming** deltas are applied once per animation frame, or at once when
   256 are waiting, since a hidden tab gets no frames.
 - **Attention** (`attention`) is one record per thread, so the sidebar and

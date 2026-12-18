@@ -14,6 +14,15 @@ describe("upsertSession", () => {
     expect(upsertSession(list, info("a", "/x", 4, 2))[0]!.lastSeq).toBe(3);
     expect(upsertSession(list, { ...info("a", "/x", 6, 4), title: "t" })[0]!.title).toBe("t");
   });
+
+  it("takes a notice of damage, though the log reads less than its listing said", () => {
+    const listed = info("a", "/x", 5, 5);
+    // What the sessions store announces once opening the log finds damage its listing missed: `lastSeq` counts what reads.
+    const damaged: SessionInfo = { ...info("a", "/x", 2, 2), damaged: { line: 3, reason: "unknown parent" } };
+    expect(upsertSession([listed], damaged)).toEqual([damaged]);
+    // The same notice again, or an older one saying the same, changes nothing.
+    expect(upsertSession([damaged], { ...damaged, updatedAt: 1, lastSeq: 1 })).toEqual([damaged]);
+  });
 });
 
 describe("applySessionsChange", () => {
