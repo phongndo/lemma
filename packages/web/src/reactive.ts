@@ -143,6 +143,18 @@ export const state = <T>(initial: T, options: StateOptions<T> = {}): State<T> =>
 };
 
 /**
+ * A state that lives as long as `of`: mounted until it ends, when the registry lets it go. For state whose lifetime is
+ * an instance's or a plugin's. A `state` made where an owner happens to be current is not tied to it: a shared registry
+ * makes its atoms lazily, under whichever plugin's code first asks, and must outlive that plugin.
+ */
+export const stateOf = <T>(of: Owner, initial: T): State<T> => {
+  const made = Atom.make(initial) as State<T>;
+  if (of.disposed) return made;
+  of.cleanups.push(registry.mount(made));
+  return made;
+};
+
+/**
  * A value made from other atoms: `run` reads them with `get`, and runs again when one changes. Inside an owner it is
  * held (kept current) until the owner ends; outside one, it is worked out while something reads it. A `run` that
  * throws is its owner's fault, and the value stays the last one it made (`undefined` before any).

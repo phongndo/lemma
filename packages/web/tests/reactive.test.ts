@@ -1,7 +1,33 @@
-import { describe, expect, test } from "vitest";
-import { batch, computed, effect, get, memo, onCleanup, peek, root, set, signal, state, watch } from "../src/reactive.ts";
+import { describe, expect, test, vi } from "vitest";
+import { batch, computed, currentOwner, effect, get, memo, onCleanup, peek, registry, root, set, signal, state, stateOf, watch } from "../src/reactive.ts";
 
 describe("reactive", () => {
+  test("a state of an owner's keeps its value while unread, and the owner ending lets the registry drop it", async () => {
+    const nodes = () => registry.getNodes().size;
+    const before = nodes();
+    const made: ReturnType<typeof state<number>>[] = [];
+    root((dispose) => {
+      const owner = currentOwner()!;
+      for (let n = 0; n < 1_000; n++) made.push(stateOf(owner, n));
+      set(made[7]!, 70);
+      expect(peek(made[7]!)).toBe(70);
+      expect(nodes()).toBe(before + 1_000);
+      dispose();
+    });
+    // The registry removes a node a task after its last reader goes.
+    await vi.waitFor(() => expect(nodes()).toBe(before));
+  });
+
+  test("a plain state is no owner's: made under one, it outlives it", () => {
+    let made: ReturnType<typeof state<number>> | undefined;
+    root((dispose) => {
+      made = state(1);
+      set(made, 2);
+      dispose();
+    });
+    expect(peek(made!)).toBe(2);
+  });
+
   test("a state keeps its value, and an equal one is no change", () => {
     const count = state(1);
     set(count, 2);

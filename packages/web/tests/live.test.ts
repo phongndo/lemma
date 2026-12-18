@@ -4,7 +4,7 @@ import { BrowserHost, Html } from "@effect/ui/html";
 import { Effect, Fiber, Layer, Schema } from "effect";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { fieldText, lazyViews, live, local, onUnmount, owned, Portal, ref, textValue, view } from "../src/live.ts";
-import { effect, get, root, set, signal, state } from "../src/reactive.ts";
+import { effect, get, registry, root, set, signal, state } from "../src/reactive.ts";
 
 /** Waits until `check` passes: a change is drawn once it has been taken in, not at once. */
 const until = (check: () => void) => vi.waitFor(check);
@@ -94,6 +94,18 @@ describe("live views", () => {
     b!.dispatchEvent(new Event("mouseenter"));
     set(label, "item");
     await until(() => expect([...element.querySelectorAll("button")].map((button) => button.textContent)).toEqual(["item:open:-", "item:shut:hover"]));
+  });
+
+  test("an instance's own state goes from the registry when it unmounts", async () => {
+    const shown = state(true);
+    const Item = view<{ readonly n: number }>("Item", (h, props, model) => h.li(String(get(local(model, "n", props.n)))));
+    const List = view("List", (h) => h.ul(...(get(shown) ? Array.from({ length: 200 }, (_, n) => Item(h, { key: String(n), props: { n } })) : [])));
+    const element = mount(List);
+    await until(() => expect(element.querySelectorAll("li")).toHaveLength(200));
+    const drawn = registry.getNodes().size;
+    set(shown, false);
+    await until(() => expect(element.querySelectorAll("li")).toHaveLength(0));
+    await until(() => expect(registry.getNodes().size).toBeLessThanOrEqual(drawn - 200));
   });
 
   test("ref hands over the element once, and its cleanup runs when the element goes", async () => {

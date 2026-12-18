@@ -2,7 +2,7 @@ import { Command, Component, Mount, Subscription, View } from "@effect/ui";
 import { BrowserHost, Html } from "@effect/ui/html";
 import { UiSchema } from "@effect/ui";
 import { Effect, Fiber, Queue, Schema, Stream } from "effect";
-import { currentOwner, onCleanup, registry, root, runWithOwner, state, tracking } from "./reactive.ts";
+import { currentOwner, onCleanup, registry, root, runWithOwner, state, stateOf, tracking } from "./reactive.ts";
 import type { Owner, Readable, State } from "./reactive.ts";
 
 /*
@@ -179,7 +179,9 @@ export const local = <T>(model: LiveModel, name: string, initial: T | (() => T))
   const instance = tracked(model.live);
   let found = instance.locals.get(name) as State<T> | undefined;
   if (found === undefined) {
-    found = state(typeof initial === "function" ? (initial as () => T)() : initial);
+    const value = typeof initial === "function" ? (initial as () => T)() : initial;
+    // The instance's own, so the registry lets it go when the instance unmounts: a kept-alive atom it never removes.
+    found = instance.owner === undefined ? state(value) : stateOf(instance.owner, value);
     instance.locals.set(name, found as State<unknown>);
   }
   return found;
