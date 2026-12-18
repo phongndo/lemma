@@ -1,18 +1,21 @@
-import { promptMarks, promptText, queuePlaces } from "@lemma/threads";
+import { markKey, promptMarks, promptText, queuePlaces } from "@lemma/threads";
 import type { PromptMark, TurnView } from "@lemma/threads";
 import { createStickToBottom } from "@lemma/web/scroll";
-import { afterDraw, effect, memo, on, owned, ref, root, signal, untrack, view } from "@lemma/web";
-import type { Content } from "@lemma/web";
+import { afterDraw, currentOwner, effect, memo, on, owned, ref, root, signalOf, untrack, view } from "@lemma/web";
+import type { Content, LiveH, Owner } from "@lemma/web";
 import { ChevronDownIcon, Spinner } from "@lemma/look";
 import type { Chat } from "./config.ts";
 import { FindBar } from "./find-bar.ts";
 import { JUMP_MARGIN, jumpOver, locate as locatePrompts, pendingMark } from "./prompt-rail.ts";
 import { PromptRail } from "./rail.ts";
+import type { Anchor } from "./turn-window.ts";
+import { createTurnWindow } from "./windowing.ts";
+import type { TurnWindow } from "./windowing.ts";
 
 /** How long a disclosure's place is held for a resize that may not come (a toggle that changes no size). */
 const ANCHOR_MS = 1_000;
 
-/** The chat's scroll position, kept with each history entry. */
+/** The chat's scroll position, kept with each history entry: a place in a turn (`Anchor`), or a scroll position. */
 const SCROLL_STATE = "chat.scroll";
 /** How often, at most, the prompt rail measures where the prompts are while the layout changes (ms): each frame while a turn streams. */
 const MEASURE_MS = 200;
@@ -23,15 +26,40 @@ export const promptAnchor = (eventId: string) => `prompt-${eventId}`;
 /** Where `element` starts in what `scroller` scrolls, as `scrollTop` counts: a steer is inside its turn. */
 const topIn = (scroller: HTMLElement, element: HTMLElement) => element.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
 
+/** `top` kept within where `scroller` can go. */
+const within = (scroller: HTMLElement, top: number) => Math.min(Math.max(0, top), scroller.scrollHeight - scroller.clientHeight);
+
+/** Each prompt mark's turn, by the mark's key (`PromptMark.key`): the turn's own key for its opening prompt, a steer's for each steer. */
+const turnsOfMarks = (turns: readonly TurnView[]): Map<string, string> => {
+  const found = new Map<string, string>();
+  for (const turn of turns) {
+    let opening = true;
+    for (const item of turn.items) {
+      if (item.kind !== "user") continue;
+      found.set(opening ? turn.key : markKey(turn, item), turn.key);
+      opening = false;
+    }
+  }
+  return found;
+};
+
 /**
  * Where the reader is among the prompts the chat shows, for the prompt rail: which prompts' turns are in view (a turn
  * runs to the next prompt, the last to the end); the one being read: the last whose turn starts above the top third of
  * the view, or the last one at the bottom; and the nearest turns starting above and below where the view is (or is
  * going), for stepping. Located only while the rail shows, as the view scrolls or its layout changes (`relocate`).
- * `content` holds each prompt's place (`data-mark`) in `scroller`. `start` follows the layout once both are in the page,
- * and returns its end.
+ * A prompt drawn is measured where it is (`data-mark` in `content`); one in a turn not drawn is where the turn window
+ * places its turn. `start` follows the layout once both are in the page, and returns its end.
  */
-function createPromptTracker(chat: Chat, turns: () => readonly TurnView[], scroller: () => HTMLElement, content: () => HTMLElement) {
+function createPromptTracker(
+  chat: Chat,
+  owner: Owner,
+  turns: () => readonly TurnView[],
+  scroller: () => HTMLElement,
+  content: () => HTMLElement,
+  turnWindow: TurnWindow,
+  placed: () => void,
+) {
   // Every prompt a person sent that the chat shows: each turn's, its steers, and the steers sent and not yet placed, at
   // the end. A plugin's notice is none.
   const marks = memo((): readonly PromptMark[] => [
@@ -40,36 +68,49 @@ function createPromptTracker(chat: Chat, turns: () => readonly TurnView[], scrol
       steer.source === undefined ? [{ key: pendingMark(steer.requestId), prompt: promptText(steer.content), reply: "" }] : [],
     ),
   ]);
+  const markTurns = memo(() => turnsOfMarks(turns()));
   const shown = () => chat.config.promptRail && marks().length > 1;
-  const [current, setCurrent] = signal(0);
-  const [steps, setSteps] = signal<{ previous: number | undefined; next: number | undefined }>(
+  const [current, setCurrent] = signalOf(owner, 0);
+  const [steps, setSteps] = signalOf<{ previous: number | undefined; next: number | undefined }>(
+    owner,
     { previous: undefined, next: undefined },
     { equals: (a, b) => a.previous === b.previous && a.next === b.next },
   );
-  const [seen, setSeen] = signal<{ first: number; last: number } | undefined>(undefined, {
+  const [seen, setSeen] = signalOf<{ first: number; last: number } | undefined>(owner, undefined, {
     equals: (a, b) => a?.first === b?.first && a?.last === b?.last,
   });
   /** The space beside the transcript's text, where the prompt rail goes. */
-  const [room, setRoom] = signal(0);
+  const [room, setRoom] = signalOf(owner, 0);
   /** Where a jump is taking the view, until the scroll gets there or the reader takes it elsewhere. */
   let heading: number | undefined;
   /**
    * Where each prompt's place starts (`topIn`), by its key: measured again once the layout has changed (`moved`), at
-   * most every `MEASURE_MS`, since measuring reads every place in a transcript that may be long; a scroll moves none.
+   * most every `MEASURE_MS`, since measuring reads every place drawn; a scroll moves none.
    */
-  let places = new Map<string | undefined, number>();
+  let places = new Map<string, number>();
   let moved = true;
   let measuredAt = -Infinity;
   let measureLater: (() => void) | undefined;
   let started = false;
+  const measure = () => {
+    places = new Map();
+    for (const element of content().querySelectorAll<HTMLElement>("[data-mark]"))
+      if (element.dataset.mark !== undefined) places.set(element.dataset.mark, topIn(scroller(), element));
+    const owners = untrack(markTurns);
+    for (const mark of untrack(marks)) {
+      if (places.has(mark.key)) continue;
+      const turn = owners.get(mark.key);
+      const top = turn === undefined ? undefined : turnWindow.topOf(turn);
+      if (top !== undefined) places.set(mark.key, top);
+    }
+  };
   const locate = () => {
     if (!started || !untrack(shown)) return;
     if (moved && measureLater === undefined) {
       const wait = measuredAt + MEASURE_MS - performance.now();
       if (wait > 0) measureLater = chat.after(wait, () => ((measureLater = undefined), locateSoon()));
       else {
-        places = new Map();
-        for (const element of content().querySelectorAll<HTMLElement>("[data-mark]")) places.set(element.dataset.mark, topIn(scroller(), element));
+        measure();
         moved = false;
         measuredAt = performance.now();
       }
@@ -124,15 +165,31 @@ function createPromptTracker(chat: Chat, turns: () => readonly TurnView[], scrol
           dispose();
         };
       }),
-    /** Goes to the prompt whose place is `key` (`data-mark`). */
+    /**
+     * Goes to the prompt whose place is `key` (`data-mark`): drawn, smoothly; in a turn not drawn, once the turn window
+     * has drawn it there.
+     */
     jump: (key: string) => {
       const element = content().querySelector<HTMLElement>(`[data-mark="${CSS.escape(key)}"]`);
-      if (element === null) return;
       const view = scroller();
-      const target = Math.min(Math.max(0, topIn(view, element) - JUMP_MARGIN), view.scrollHeight - view.clientHeight);
-      heading = Math.abs(target - view.scrollTop) < 2 ? undefined : target;
-      view.scrollTo({ top: target, behavior: "smooth" });
-      locate();
+      if (element !== null) {
+        const target = within(view, topIn(view, element) - JUMP_MARGIN);
+        heading = Math.abs(target - view.scrollTop) < 2 ? undefined : target;
+        view.scrollTo({ top: target, behavior: "smooth" });
+        locate();
+        return;
+      }
+      const turn = untrack(markTurns).get(key);
+      if (turn === undefined) return;
+      heading = undefined;
+      turnWindow.aim({ key: turn, offset: -JUMP_MARGIN });
+      turnWindow.whenDrawn(turn, () => {
+        const found = content().querySelector<HTMLElement>(`[data-mark="${CSS.escape(key)}"]`);
+        if (found !== null) view.scrollTop = within(view, topIn(view, found) - JUMP_MARGIN);
+        turnWindow.release();
+        placed();
+        relocate();
+      });
     },
     /** The view scrolled from `lastTop`: a jump it went past is over, and the reader is located again. */
     scrolled: (lastTop: number) => {
@@ -169,40 +226,62 @@ export interface ChatViewProps {
   readonly chat: Chat;
   /** Hands the plugin what opens the find bar (focusing it when open) while the view is shown, and undefined once it is not. */
   readonly findWith: (open: (() => void) | undefined) => void;
-  /** The transcript, which the view scrolls. */
-  readonly children: Content;
+  /** The transcript, which the view scrolls, drawing the turns `turnWindow` says (its `frame`), each measured (its `measure`). */
+  readonly transcript: (h: LiveH, turnWindow: TurnWindow) => Content;
 }
 
+/** A place kept with a history entry: a place in a turn, or a scroll position (an entry from before places were kept so). */
+type Saved = Anchor | number;
+
 /**
- * What one shown chat view keeps: the scroller following the output, the place restored in each history entry and
- * the linked prompt gone to, the prompt rail's tracker, and the find bar's state. Its elements are handed over as they
- * are placed (`attachScroller`, `attachContent`); once both are, it starts following them, until either goes.
+ * What one shown chat view keeps: the scroller following the output, the turns drawn (the turn window), the place
+ * restored in each history entry and the linked prompt gone to, the prompt rail's tracker, and the find bar's state.
+ * Its elements are handed over as they are placed (`attachScroller`, `attachContent`); once both are, it starts
+ * following them, until either goes. Made in its instance (`owned`): its state ends with it.
  */
 function createChatView(props: ChatViewProps) {
   const { chat } = props;
   const threads = chat.threads;
+  const owner = currentOwner()!;
   let scroller: HTMLDivElement | undefined;
   let content: HTMLDivElement | undefined;
   // Follows new output while the reader is at the bottom, and leaves them alone once they scroll up.
   const stick = createStickToBottom(() => scroller);
   const stuck = stick.stuck;
+  const turnWindow = createTurnWindow({ owner, turns: chat.turns, thread: threads.activeId, stuck, scroller: () => scroller, content: () => content });
   const rail = createPromptTracker(
     chat,
+    owner,
     chat.turns,
     () => scroller!,
     () => content!,
+    turnWindow,
+    () => stick.placed(),
   );
   /** Where the reader was in this history entry (back or forward returns there), or undefined at the bottom. */
-  const remembered = () => chat.router.entry<number | undefined>(SCROLL_STATE);
-  /** A position to return to once the transcript is tall enough to hold it. */
-  let restoring: number | undefined;
-  /** `settled`: the log is loaded and drawn, so a position still out of reach (a taller or wider window) is as near as it gets. */
+  const remembered = () => chat.router.entry<Saved | undefined>(SCROLL_STATE);
+  /** A place to return to once the transcript holds it: its turn drawn, or tall enough. */
+  let restoring: Saved | undefined;
+  /** `settled`: the log is loaded and drawn, so a place still out of reach (a taller or wider window, a turn gone) is as near as it gets. */
   const restore = (settled = false) => {
-    if (scroller === undefined) return;
+    if (scroller === undefined || restoring === undefined) return;
     const reach = scroller.scrollHeight - scroller.clientHeight;
-    if (restoring === undefined || (!settled && reach < restoring)) return;
-    scroller.scrollTop = Math.min(restoring, reach);
+    let target: number | undefined;
+    if (typeof restoring === "number") target = restoring;
+    else {
+      const turn = turnWindow.turnElement(restoring.key);
+      target = turn === undefined ? undefined : topIn(scroller, turn) + restoring.offset;
+    }
+    if (!settled && (target === undefined || reach < target)) return;
     restoring = undefined;
+    // A place in a turn no longer on the branch: the end, as a new thread opens.
+    if (target === undefined) {
+      turnWindow.aim(undefined);
+      stick.follow();
+      return;
+    }
+    scroller.scrollTop = Math.min(Math.max(0, target), reach);
+    turnWindow.release();
     stick.placed();
   };
   let saving = 0;
@@ -210,9 +289,11 @@ function createChatView(props: ChatViewProps) {
     const lastTop = stick.lastTop();
     stick.onScroll();
     rail.scrolled(lastTop);
+    // While the view is being placed, the place it is headed to decides what is drawn.
+    if (!turnWindow.aiming()) turnWindow.track();
     if (restoring !== undefined) return;
     cancelAnimationFrame(saving);
-    saving = requestAnimationFrame(() => remembered().set(stuck() ? undefined : scroller?.scrollTop));
+    saving = requestAnimationFrame(() => remembered().set(stuck() ? undefined : turnWindow.anchorAtTop()));
   };
 
   /** A disclosure the reader just opened or closed: it stays where it was on screen rather than the view jumping to the bottom. */
@@ -229,38 +310,57 @@ function createChatView(props: ChatViewProps) {
     anchorEnds = chat.after(ANCHOR_MS, () => (anchor = undefined));
   };
 
+  /**
+   * Draws turn `key`, if it is not, near the top of the view, and runs `then` once it is on the page: a place gone to
+   * that the window may not draw (a linked prompt, a find's match).
+   */
+  const show = (key: string, then: (turn: HTMLElement) => void) => {
+    const drawn = turnWindow.turnElement(key);
+    if (drawn !== undefined) return then(drawn);
+    turnWindow.aim({ key, offset: -JUMP_MARGIN });
+    turnWindow.whenDrawn(key, (turn) => {
+      if (scroller !== undefined) scroller.scrollTop = within(scroller, topIn(scroller, turn) - JUMP_MARGIN);
+      turnWindow.release();
+      stick.placed();
+      then(turn);
+    });
+  };
+
   /** The prompt the address names (`#prompt-<event id>`, a prompt's link), which the view goes to once it shows it. */
   const linked = memo(() => {
     const hash = chat.router.location().hash;
     return hash.startsWith(`#${promptAnchor("")}`) ? decodeURIComponent(hash.slice(1 + promptAnchor("").length)) : undefined;
   });
-  /** Puts the linked prompt at the top of the view, marked for a moment; false while it is not drawn (not loaded, or not on the branch). */
+  /**
+   * Puts the linked prompt at the top of the view, marked for a moment, once its turn is drawn; false while its thread
+   * does not show it (not loaded, or not on the branch).
+   */
   const goToLinked = (): boolean => {
     const id = untrack(linked);
-    if (scroller === undefined || content === undefined) return false;
-    const element = id === undefined ? null : content.querySelector<HTMLElement>(`[data-prompt="${CSS.escape(id)}"]`);
-    if (element === null) return false;
+    if (scroller === undefined || content === undefined || id === undefined) return false;
+    const turn = untrack(chat.turns).find((each) => each.items.some((item) => item.kind === "user" && item.id === id));
+    if (turn === undefined) return false;
     restoring = undefined;
     rail.forget();
-    scroller.scrollTop = Math.min(Math.max(0, topIn(scroller, element) - JUMP_MARGIN), scroller.scrollHeight - scroller.clientHeight);
-    stick.placed();
-    for (const marked of content.querySelectorAll<HTMLElement>("[data-linked]")) delete marked.dataset.linked;
-    // Read the layout between, so the mark starts over on a prompt marked before.
-    void element.offsetWidth;
-    element.dataset.linked = "";
+    show(turn.key, (drawn) => {
+      const element = drawn.querySelector<HTMLElement>(`[data-prompt="${CSS.escape(id)}"]`);
+      if (scroller === undefined || content === undefined || element === null) return;
+      scroller.scrollTop = within(scroller, topIn(scroller, element) - JUMP_MARGIN);
+      turnWindow.release();
+      stick.placed();
+      for (const marked of content.querySelectorAll<HTMLElement>("[data-linked]")) delete marked.dataset.linked;
+      // Read the layout between, so the mark starts over on a prompt marked before.
+      void element.offsetWidth;
+      element.dataset.linked = "";
+    });
     return true;
   };
-  /**
-   * The loaded transcript has been laid out whole once (`data-drawn`): from then on a turn out of view is not drawn
-   * (chat.css), and holds the place of the size it was drawn at, so every place in the thread stays where it is.
-   */
-  const [drawn, setDrawn] = signal(false);
+  /** The loaded transcript has been laid out: the linked prompt is gone to, or the place restored as near as it gets. */
   const settled = () => {
-    setDrawn(true);
     if (!goToLinked()) restore(true);
   };
 
-  const [finding, setFinding] = signal(false);
+  const [finding, setFinding] = signalOf(owner, false);
   let findInput: HTMLInputElement | undefined;
   /** What had focus before the find bar took it, given back when it closes. */
   let returnTo: Element | null = null;
@@ -298,20 +398,28 @@ function createChatView(props: ChatViewProps) {
         } else if (restoring !== undefined) restore();
         else stick.keep();
         rail.relocate();
+        // What is drawn follows the view's size from the next frame: drawing now would resize again within this one.
+        if (!turnWindow.aiming()) turnWindow.trackSoon();
       });
       // Its border box: the end it pads for the composer grows with the composer, and the end stays in view.
       observer.observe(contentElement, { box: "border-box" });
+      observer.observe(scrollerElement);
       // Capture: the toggle's own handler changes the DOM before a bubbling listener would see the click.
       contentElement.addEventListener("click", noteToggle, true);
       scrollerElement.addEventListener("scroll", onScroll);
       const endRail = rail.start();
+      const endWindow = turnWindow.start(contentElement);
+      afterDraw(() => turnWindow.track());
       effect(
         on(threads.activeId, () => {
           rail.forget();
           restoring = untrack(() => remembered().get());
-          if (restoring === undefined) stick.follow();
-          else {
+          if (restoring === undefined) {
+            turnWindow.aim(undefined);
+            stick.follow();
+          } else {
             stick.release();
+            turnWindow.aim(typeof restoring === "number" ? { scrollTop: restoring } : restoring);
             // Once the thread switched to has drawn: until then the scroller holds the last one.
             afterDraw(() => restore());
           }
@@ -320,7 +428,7 @@ function createChatView(props: ChatViewProps) {
       let settling = 0;
       effect(() => {
         cancelAnimationFrame(settling);
-        if (!threads.log().loaded) return void setDrawn(false);
+        if (!threads.log().loaded) return;
         // Two frames: the loaded transcript is laid out (and the resize observer has had its turn) before the wait ends.
         settling = requestAnimationFrame(() => (settling = requestAnimationFrame(settled)));
       });
@@ -336,6 +444,7 @@ function createChatView(props: ChatViewProps) {
         cancelAnimationFrame(settling);
         anchorEnds?.();
         endRail();
+        endWindow();
         dispose();
       };
     });
@@ -347,7 +456,8 @@ function createChatView(props: ChatViewProps) {
   return {
     stick,
     rail,
-    drawn,
+    turnWindow,
+    show,
     finding,
     closeFind,
     findInputPlaced,
@@ -373,8 +483,9 @@ function createChatView(props: ChatViewProps) {
 }
 
 /**
- * The transcript (`children`) as the reader scrolls it: following new output while at the bottom, back where the
- * reader was in each history entry, at the prompt the address links to, with the find bar and the prompt rail.
+ * The transcript as the reader scrolls it: following new output while at the bottom, back where the reader was in each
+ * history entry, at the prompt the address links to, with the find bar and the prompt rail. A long thread draws only
+ * the turns near the view (`createTurnWindow`).
  */
 export const ChatView = view<ChatViewProps>("ChatView", (h, props, model) => {
   const chat = owned(model, "view", () => createChatView(props));
@@ -383,7 +494,18 @@ export const ChatView = view<ChatViewProps>("ChatView", (h, props, model) => {
   const content = chat.content();
   return h.div.class("chat-view").children(
     chat.finding() && scroller !== undefined && content !== undefined
-      ? FindBar(h, { key: "find", props: { content, scroller, input: chat.findInputPlaced, onClose: chat.closeFind } })
+      ? FindBar(h, {
+          key: "find",
+          props: {
+            content,
+            scroller,
+            turns: props.chat.turns,
+            fold: props.chat.config.foldWork,
+            show: chat.show,
+            input: chat.findInputPlaced,
+            onClose: chat.closeFind,
+          },
+        })
       : null,
     h.div
       .key("scroller")
@@ -393,11 +515,10 @@ export const ChatView = view<ChatViewProps>("ChatView", (h, props, model) => {
         h.div
           .key("content")
           .class("content")
-          .attr("data-drawn", chat.drawn() ? "" : undefined)
           .onMount(ref<HTMLDivElement>(chat.attachContent))
           .children(
             threads.activeId() !== undefined && !threads.log().loaded ? h.div.key("loading").class("loading").children(Spinner(h), " Loading session…") : null,
-            props.children,
+            props.transcript(h, chat.turnWindow),
             threads.log().error ? h.div.key("error").class("callout callout-error").children(`Could not load the full session: ${threads.log().error}`) : null,
           ),
         !chat.stick.stuck()

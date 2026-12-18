@@ -73,6 +73,7 @@ import {
   peek,
   perform,
   provide,
+  ref,
   run,
   set,
   state,
@@ -91,6 +92,7 @@ import { ChatView, promptAnchor } from "./chat-view.ts";
 import { addSettings } from "./settings.ts";
 import { Images, ToolCard, ToolDisplay, ToolDisplays, nothing, toolStateOf, toolView } from "./tools.ts";
 import { keptByThread } from "./kept.ts";
+import type { TurnWindow } from "./windowing.ts";
 import type { Piece } from "./tools.ts";
 
 /*
@@ -583,7 +585,8 @@ const WorkingView = view<ChatWorkingProps>("ChatWorkingView", (h, props) =>
 /**
  * A turn; `running` when it is the one the session is running now. `drafting`: its id, when its live run of work shows
  * its streaming steps. The last turn ends with the steers sent and not yet placed (`steers`), after the step under way,
- * where the turn places them once that step ends, unless its streaming steps are drawn after it.
+ * where the turn places them once that step ends, unless its streaming steps are drawn after it. `measure`: the turn
+ * window's, which keeps its size while it is drawn.
  */
 const Turn = view<{
   readonly chat: Chat;
@@ -591,6 +594,7 @@ const Turn = view<{
   readonly running: boolean;
   readonly drafting: string | undefined;
   readonly steers: QueuePlaces["joining"];
+  readonly measure: (element: HTMLElement) => () => void;
 }>("ChatTurn", (h, props) => {
   const { chat, turn } = props;
   const ended = turn.end !== undefined;
@@ -614,6 +618,7 @@ const Turn = view<{
   return h.section
     .class("turn")
     .attrs({ "data-turn": turn.key, "data-mark": turn.key, "data-end": turn.end?.reason })
+    .onMount(ref(props.measure))
     .children(
       ...body,
       error ? ErrorNote(h, error) : null,
@@ -684,11 +689,26 @@ const Draft = view<{ readonly chat: Chat; readonly stepId: string }>("ChatDraft"
     );
 });
 
-/** The chat transcript for the active session. */
-const Transcript = view<{ readonly chat: Chat }>("ChatTranscript", (h, props) => {
-  const { chat } = props;
+/**
+ * The space of turns left out (`Frame`), as tall as they are: kept out of scroll anchoring, so the browser anchors on
+ * a turn. It says how the turn before it ended (`data-end`), as that turn would, for the line between turns.
+ */
+const space = (h: LiveH, key: string, height: number, before: TurnView | undefined): Piece =>
+  h.div
+    .key(key)
+    .class("transcript-space")
+    .attrs({ "aria-hidden": "true", "data-end": before?.end?.reason })
+    .style({ height: `${height}px` });
+
+/**
+ * The chat transcript for the active session: the turns its turn window draws (`TurnWindow.frame`), every one in a
+ * short thread, the rest as space; after them what streams and waits.
+ */
+const Transcript = view<{ readonly chat: Chat; readonly turnWindow: TurnWindow }>("ChatTranscript", (h, props) => {
+  const { chat, turnWindow } = props;
   const { threads } = chat;
-  const turns = chat.turns();
+  const frame = turnWindow.frame();
+  const turns = frame.turns;
   const steps = chat.steps();
   const last = turns.at(-1);
   /** The turn the session is running now: the last, while the session is busy and the turn has not ended. */
@@ -704,23 +724,38 @@ const Transcript = view<{ readonly chat: Chat }>("ChatTranscript", (h, props) =>
   // Shown for the whole turn, not only between steps (a line that came and went with each step made the transcript jump), unless its live fold says it.
   const working = threads.busy() && folding === undefined;
   const turnStarted = last !== undefined && last.end === undefined ? last.startedAt : undefined;
-  return h.div.class("transcript").children(
-    ...turns.map((turn) =>
-      Turn(h, {
-        key: `turn:${turn.key}`,
-        props: {
-          chat,
-          turn,
-          running: turn === running,
-          drafting: turn.turnId !== undefined && turn.turnId === folding ? turn.turnId : undefined,
-          steers: turn === last && loose.length === 0 && steers.length > 0 ? steers : NONE,
-        },
-      }),
-    ),
-    ...loose.map((step) => Draft(h, { key: `draft:${step.stepId}`, props: { chat, stepId: step.stepId } })),
-    ...(loose.length > 0 ? steers.map((steer) => PendingSteer(h, { key: `steer:${steer.requestId}`, props: { chat, steer } })) : []),
-    working ? ChatWorking(h, { startedAt: turnStarted, now: chat.now() }) : null,
-  );
+  const drawn: Piece[] = [];
+  let previous = 0;
+  for (const run of frame.runs) {
+    if (run.start > previous) drawn.push(space(h, previous === 0 ? "space:top" : `space:${run.start}`, run.before, turns[run.start - 1]));
+    for (let index = run.start; index < run.end; index++) {
+      const turn = turns[index]!;
+      drawn.push(
+        Turn(h, {
+          key: `turn:${turn.key}`,
+          props: {
+            chat,
+            turn,
+            running: turn === running,
+            drafting: turn.turnId !== undefined && turn.turnId === folding ? turn.turnId : undefined,
+            steers: turn === last && loose.length === 0 && steers.length > 0 ? steers : NONE,
+            measure: turnWindow.measure,
+          },
+        }),
+      );
+    }
+    previous = run.end;
+  }
+  if (previous < turns.length) drawn.push(space(h, "space:end", frame.after, undefined));
+  return h.div
+    .class("transcript")
+    .attr("data-thread", threads.activeId())
+    .children(
+      ...drawn,
+      ...loose.map((step) => Draft(h, { key: `draft:${step.stepId}`, props: { chat, stepId: step.stepId } })),
+      ...(loose.length > 0 ? steers.map((steer) => PendingSteer(h, { key: `steer:${steer.requestId}`, props: { chat, steer } })) : []),
+      working ? ChatWorking(h, { startedAt: turnStarted, now: chat.now() }) : null,
+    );
 });
 
 /** The steps streaming now, by their ids: equal while the same steps stream, so their readers skip each delta. */
@@ -819,7 +854,9 @@ export default defineWebPlugin({
       composer: true,
       // Its pending steers act through Effect UI: withdrawing one is a Command, performed here.
       component: provide(
-        view("ChatTranscriptView", (h) => ChatView(h, { props: { chat, findWith: setFind, children: Transcript(h, { key: "transcript", props: { chat } }) } })),
+        view("ChatTranscriptView", (h) =>
+          ChatView(h, { props: { chat, findWith: setFind, transcript: (h, turnWindow) => Transcript(h, { key: "transcript", props: { chat, turnWindow } }) } }),
+        ),
         perform(WithdrawSteer, ({ requestId }) => chat.withdraw(requestId)),
       ),
     });

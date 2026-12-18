@@ -1,18 +1,29 @@
-import { effect, latest, onCleanup, owned, ref, root, signal, untrack, view } from "@lemma/web";
-import { ChevronDownIcon, SearchIcon, XIcon } from "@lemma/look";
-import { findMatches, pieceAt, step } from "./find.ts";
+import type { TurnView } from "@lemma/threads";
+import { currentOwner, effect, latest, onCleanup, owned, ref, root, signalOf, untrack, view } from "@lemma/web";
+import { ChevronDownIcon, SearchIcon, XIcon, markdownText } from "@lemma/look";
+import { MAX_MATCHES, countMatches, findMatches, indexOf, matchAt, pieceAt, step, totalOf, turnText } from "./find.ts";
+import type { Piece } from "./find.ts";
 
 /** The highlights' names: every match, and the one gone to (`::highlight(chat-find)` in chat.css). */
 const ALL = "chat-find";
 const CURRENT = "chat-find-current";
 
-/** The transcript's shown text, joined, with where each text node starts in it. */
-function readText(root: HTMLElement) {
+/** A drawn turn of the transcript: `.transcript > .turn`, by its key (`data-turn`). */
+const isTurn = (element: Element) => element.matches(".transcript > .turn");
+
+/** The shown text under `root`, joined, with where each text node starts in it; `skip` leaves out an element and what it holds. */
+function readText(root: HTMLElement, skip?: (element: Element) => boolean) {
   const nodes: Text[] = [];
   const starts: number[] = [];
   let text = "";
   const shown = new Map<Element, boolean>();
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const walker = document.createTreeWalker(
+    root,
+    skip === undefined ? NodeFilter.SHOW_TEXT : NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT,
+    skip === undefined
+      ? null
+      : { acceptNode: (node) => (node instanceof Element ? (skip(node) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP) : NodeFilter.FILTER_ACCEPT) },
+  );
   for (let node = walker.nextNode() as Text | null; node !== null; node = walker.nextNode() as Text | null) {
     const parent = node.parentElement;
     if (node.data === "" || parent === null) continue;
@@ -26,41 +37,114 @@ function readText(root: HTMLElement) {
   return { nodes, starts, text };
 }
 
+/** What a turn not drawn shows, read once per turn and fold setting: a turn's view is replaced, not changed, as its log grows. */
+const texts = new WeakMap<TurnView, { readonly fold: boolean; readonly text: string }>();
+const textOf = (turn: TurnView, fold: boolean) => {
+  const found = texts.get(turn);
+  if (found !== undefined && found.fold === fold) return found.text;
+  const text = turnText(turn, { fold, markdown: markdownText });
+  texts.set(turn, { fold, text });
+  return text;
+};
+
 export interface FindBarProps {
   /** The transcript's content, searched. */
   readonly content: HTMLElement;
   readonly scroller: HTMLElement;
+  /** The thread's turns: a turn not drawn is searched in what it shows of itself (`turnText`). */
+  readonly turns: () => readonly TurnView[];
+  /** Whether a finished turn's work is folded, which leaves it out of what the turn shows. */
+  readonly fold: boolean;
+  /** Draws turn `key` near the top of the view, and runs `then` once it is on the page. */
+  readonly show: (key: string, then: () => void) => void;
   /** The open bar's input, once placed, for the action that opens it to focus. */
   readonly input: (element: HTMLInputElement) => void;
   readonly onClose: () => void;
 }
 
-/** What one open bar keeps: its query, the matches, and the one gone to. */
+/** What one open bar keeps: its query, the matches, and the one gone to. Made in its instance: its state ends with it. */
 function createFind(props: () => FindBarProps) {
-  const [query, setQuery] = signal("");
-  const [ranges, setRanges] = signal<readonly Range[]>([]);
-  const [current, setCurrent] = signal(0);
+  const owner = currentOwner()!;
+  const [query, setQuery] = signalOf(owner, "");
+  /** Every match in order: how many each turn holds, then the rest; and the drawn ones' places, as ranges. */
+  const [found, setFound] = signalOf<{ readonly pieces: readonly Piece[]; readonly ranges: readonly Range[] }>(owner, { pieces: [], ranges: [] });
+  const [current, setCurrent] = signalOf(owner, 0);
+  /** The match gone to, by its piece and its place there: kept as the matches are counted again. */
+  let at: { readonly key: string | undefined; readonly nth: number } | undefined;
   const highlights = typeof CSS !== "undefined" && "highlights" in CSS ? CSS.highlights : undefined;
 
   const search = () => {
-    const { nodes, starts, text } = readText(props().content);
-    const found = nodes.length === 0 ? [] : findMatches(text, untrack(query));
-    setRanges(
-      found.map((match) => {
+    const { content, turns, fold } = props();
+    const asked = untrack(query);
+    const pieces: Piece[] = [];
+    const ranges: Range[] = [];
+    let left = MAX_MATCHES;
+    const read = (key: string | undefined, root: HTMLElement, skip?: (element: Element) => boolean) => {
+      const { nodes, starts, text } = readText(root, skip);
+      const matches = nodes.length === 0 ? [] : findMatches(text, asked, left);
+      left -= matches.length;
+      pieces.push({ key, count: matches.length, drawn: ranges.length });
+      for (const match of matches) {
         const start = pieceAt(starts, match.start);
         const end = pieceAt(starts, match.end, true);
         const range = document.createRange();
         range.setStart(nodes[start.piece]!, start.offset);
         range.setEnd(nodes[end.piece]!, end.offset);
-        return range;
-      }),
-    );
-    setCurrent((at) => Math.min(at, Math.max(0, found.length - 1)));
+        ranges.push(range);
+      }
+    };
+    if (asked.trim() !== "") {
+      const drawn = new Map<string, HTMLElement>();
+      for (const turn of content.querySelectorAll<HTMLElement>(":scope > .transcript > .turn"))
+        if (turn.dataset.turn !== undefined) drawn.set(turn.dataset.turn, turn);
+      for (const turn of untrack(turns)) {
+        const element = drawn.get(turn.key);
+        if (element !== undefined) read(turn.key, element);
+        else {
+          const count = left <= 0 ? 0 : countMatches(textOf(turn, fold), asked, left);
+          left -= count;
+          pieces.push({ key: turn.key, count });
+        }
+      }
+      // What shows after the turns (a step streaming, a steer waiting, the session's error): the rest of the content.
+      read(undefined, content, isTurn);
+    }
+    const total = totalOf(pieces);
+    const kept = at === undefined ? undefined : indexOf(pieces, at.key, at.nth);
+    const next = Math.min(kept ?? untrack(current), Math.max(0, total - 1));
+    setFound({ pieces, ranges });
+    setCurrent(next);
+    const place = matchAt(pieces, next);
+    at = place === undefined ? undefined : { key: pieces[place.piece]!.key, nth: place.nth };
   };
 
-  /** Brings the current match into view, centred in what the composer leaves visible, unless it is already there. */
-  const reveal = () => {
-    const range = untrack(ranges)[untrack(current)];
+  /** The range of the match gone to, while it is drawn. */
+  const currentRange = (): Range | undefined => {
+    const { pieces, ranges } = untrack(found);
+    const place = matchAt(pieces, untrack(current));
+    const piece = place === undefined ? undefined : pieces[place.piece];
+    return piece?.drawn === undefined ? undefined : ranges[piece.drawn + place!.nth];
+  };
+
+  /**
+   * Brings the current match into view, centred in what the composer leaves visible, unless it is already there; in a
+   * turn not drawn, once its turn is drawn and the matches counted again in what it shows.
+   */
+  const reveal = (draw = true) => {
+    const { pieces } = untrack(found);
+    const place = matchAt(pieces, untrack(current));
+    if (place === undefined) return;
+    const piece = pieces[place.piece]!;
+    if (piece.drawn === undefined) {
+      // Counted again once drawn, in what the turn shows: the match goes to its place there, if it is there.
+      if (draw && piece.key !== undefined)
+        props().show(piece.key, () => {
+          search();
+          reveal(false);
+        });
+      return;
+    }
+    const range = currentRange();
     if (range === undefined) return;
     const scroller = props().scroller;
     const box = range.getBoundingClientRect();
@@ -72,24 +156,30 @@ function createFind(props: () => FindBarProps) {
     scroller.scrollTop += top - (visible - box.height) / 2;
   };
 
-  /** A new query starts at the first match and goes there. */
-  const ask = (next: string) => {
-    setQuery(next);
-    setCurrent(0);
-    search();
+  const goTo = (index: number) => {
+    setCurrent(index);
+    const place = matchAt(untrack(found).pieces, index);
+    at = place === undefined ? undefined : { key: untrack(found).pieces[place.piece]!.key, nth: place.nth };
     reveal();
   };
 
-  const go = (by: 1 | -1) => {
-    setCurrent((at) => step(at, untrack(ranges).length, by));
-    reveal();
+  /** A new query starts at the first match and goes there. */
+  const ask = (next: string) => {
+    setQuery(next);
+    at = undefined;
+    setCurrent(0);
+    search();
+    goTo(0);
   };
+
+  const go = (by: 1 | -1) => goTo(step(untrack(current), totalOf(untrack(found).pieces), by));
 
   /** Follows the transcript and paints the matches while the bar is in the page; returns the end. */
   const start = (bar: HTMLElement) =>
     root((dispose) => {
       search();
-      // As the transcript changes (it streams, a disclosure opens, another thread opens), the matches follow, once a frame.
+      // As the transcript changes (it streams, a disclosure opens, another thread opens, the view draws other turns), the
+      // matches follow, once a frame.
       let pending = 0;
       const observer = new MutationObserver(() => {
         if (pending !== 0) return;
@@ -101,10 +191,11 @@ function createFind(props: () => FindBarProps) {
       observer.observe(props().content, { childList: true, subtree: true, characterData: true });
       effect(() => {
         if (highlights === undefined) return;
-        const all = ranges();
-        const at = all[current()];
-        highlights.set(ALL, new Highlight(...all.filter((range) => range !== at)));
-        const marked = new Highlight(...(at === undefined ? [] : [at]));
+        const all = found().ranges;
+        current();
+        const gone = untrack(currentRange);
+        highlights.set(ALL, new Highlight(...all.filter((range) => range !== gone)));
+        const marked = new Highlight(...(gone === undefined ? [] : [gone]));
         marked.priority = 1;
         highlights.set(CURRENT, marked);
       });
@@ -127,6 +218,8 @@ function createFind(props: () => FindBarProps) {
         bar.removeEventListener("keydown", keydown);
         observer.disconnect();
         cancelAnimationFrame(pending);
+        // What it found holds the transcript's nodes: let them go with the bar.
+        setFound({ pieces: [], ranges: [] });
         dispose();
       };
     });
@@ -145,19 +238,21 @@ function createFind(props: () => FindBarProps) {
     props().onClose();
   };
 
-  return { query, ranges, current, ask, go, start, placeInput, close };
+  return { query, found, current, ask, go, start, placeInput, close };
 }
 
 /**
  * Find in the chat, over what it shows: a bar over its top that highlights
  * every place the query occurs and goes from one to the next, keeping up as
  * the transcript changes. What a closed disclosure holds is not shown, so
- * not found.
+ * not found. A turn of a long thread that is not drawn is searched in what it
+ * shows of itself (its prompts and answers), and drawn when a match in it is
+ * gone to.
  */
 export const FindBar = view<FindBarProps>("ChatFindBar", (h, props, model) => {
   const now = latest(model, "props", props);
   const find = owned(model, "find", () => createFind(now));
-  const count = find.ranges().length;
+  const count = totalOf(find.found().pieces);
   return h.div
     .class("chat-find")
     .attr("role", "search")

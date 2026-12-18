@@ -419,13 +419,11 @@
 }
 
 /*
- * Once the thread has been laid out whole (`data-drawn`), a turn out of view is not styled, laid out, or painted
- * (`content-visibility`), so each frame of a streaming answer costs the turns on screen, however long the thread. It
- * holds the place of the size it was last drawn at, so the places in the thread stay put (a turn added out of view
- * holds an average turn's until it is drawn). A turn so contained clips what it paints to its box: the box reaches
- * past the column by `--turn-bleed` into the margin, where rows hang (`.row-head`) and a page's buttons sit beside it
- * (`tools.html`, which measures the room there), and the line between turns is drawn within the column. Where the
- * margin is narrower, the chat clips the rest of the box, as it would anything wider than it.
+ * A long thread draws only the turns near the view (`createTurnWindow`); the rest stand in as space of their sizes
+ * (`.transcript-space`), each turn's measured as its border box, so a turn has no margin of its own: the gap between
+ * turns is padding, with the line between them drawn 8px into it. The box reaches past the column by `--turn-bleed`
+ * into the margin, where rows hang (`.row-head`) and a page's buttons sit beside it (`tools.html`, which measures the
+ * room there), and the line is drawn within the column.
  */
 .turn {
   --turn-bleed: 48px;
@@ -434,17 +432,18 @@
   gap: 10px;
   margin-inline: calc(-1 * var(--turn-bleed));
   padding: 14px var(--turn-bleed) 6px;
-  contain-intrinsic-block-size: auto 480px;
 }
 
-.content[data-drawn] > .transcript > .turn {
-  content-visibility: auto;
+/* Out of scroll anchoring, so the browser anchors on a turn: a space resized as turns are drawn or measured above the view moves nothing on screen. */
+.transcript-space {
+  flex: none;
+  overflow-anchor: none;
 }
 
-.turn + .turn {
-  margin-top: 8px;
-  padding-top: 23px;
-  background: linear-gradient(var(--border), var(--border)) var(--turn-bleed) 0 / calc(100% - 2 * var(--turn-bleed)) 1px no-repeat;
+.turn + .turn,
+.transcript-space + .turn {
+  padding-top: 31px;
+  background: linear-gradient(var(--border), var(--border)) var(--turn-bleed) 8px / calc(100% - 2 * var(--turn-bleed)) 1px no-repeat;
 }
 
 /*
@@ -997,8 +996,8 @@
   height: 14px;
 }
 
-.turn[data-end="cancelled"] + .turn {
-  margin-top: 0;
+.turn[data-end="cancelled"] + .turn,
+.transcript-space[data-end="cancelled"] + .turn {
   padding-top: 22px;
   background: none;
 }

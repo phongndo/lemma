@@ -233,6 +233,56 @@ describe("the chat", () => {
     await vi.waitFor(() => expect(element.querySelector(".chat-find")).toBeNull());
   });
 
+  test("a long thread draws its last turns, and find counts and goes to matches in the turns it leaves out", async () => {
+    const events: EventData[] = [];
+    for (let n = 1; n <= 40; n++)
+      events.push(
+        { type: "turn-start", turnId: `t${n}` },
+        user(`question ${n}`, `t${n}`),
+        {
+          type: "message",
+          turnId: `t${n}`,
+          stepId: `s${n}`,
+          message: assistant([{ type: "text", text: n % 10 === 5 ? `an apple in turn ${n}` : `answer ${n}` }]),
+        },
+        { type: "turn-end", turnId: `t${n}`, reason: "done" },
+      );
+    const { element, slots } = start(events);
+    const drawn = () => [...element.querySelectorAll<HTMLElement>(".transcript > .turn")].map((turn) => turn.dataset.turn);
+    // Every turn drawn since, as going to a match draws its turn.
+    const placed = new Set<string>();
+    const observer = new MutationObserver((records) => {
+      for (const record of records)
+        for (const node of record.addedNodes) if (node instanceof HTMLElement && node.matches(".turn") && node.dataset.turn) placed.add(node.dataset.turn);
+    });
+    observer.observe(element, { childList: true, subtree: true });
+    ends.push(() => observer.disconnect());
+    await vi.waitFor(() => expect(drawn().at(-1)).toBe("t40"));
+    expect(drawn().length).toBeLessThan(20);
+    expect(drawn()).not.toContain("t25");
+    expect(element.querySelector(".transcript > .transcript-space[aria-hidden='true']")).not.toBeNull();
+    // The rail has a tick for every prompt, drawn or not.
+    await vi.waitFor(() => expect(element.querySelectorAll(".prompt-rail .prompt-tick")).toHaveLength(40));
+
+    const find = slots.list(Actions).find((action) => action.id === "thread.find")!;
+    await vi.waitFor(() => expect(find.when?.()).toBe(true));
+    find.run();
+    const input = await vi.waitFor(() => {
+      const found = element.querySelector<HTMLInputElement>(".chat-find input.chat-find-input");
+      expect(found).not.toBeNull();
+      return found!;
+    });
+    placed.clear();
+    input.value = "apple";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    await vi.waitFor(() => expect(element.querySelector(".chat-find-count")?.textContent).toBe("1/4"));
+    await vi.waitFor(() => expect(placed.has("t5")).toBe(true));
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    await vi.waitFor(() => expect(element.querySelector(".chat-find-count")?.textContent).toBe("2/4"));
+    await vi.waitFor(() => expect(placed.has("t15")).toBe(true));
+    expect(element.querySelector(".chat-find-count")?.textContent).toBe("2/4");
+  });
+
   test("a call's display is drawn once under the fold, and one that draws nothing takes no room", async () => {
     let mounts = 0;
     const Page = view<{ readonly id: string }>("Page", (h, props) =>
