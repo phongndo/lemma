@@ -194,7 +194,7 @@ export async function boot(options: BootOptions): Promise<void> {
    * it from running at all (a pinned plugin that cannot).
    */
   const planFor = async (next: WebComposition) => {
-    const loaded = safe ? { plugins: [], problems: [] } : await fileLoader.load(next.files);
+    const loaded = safe ? { plugins: [], problems: [], retry: false } : await fileLoader.load(next.files);
     const halves = hostHalves();
     // Whether a required plugin runs is the host's to decide for its half: here, a web half waiting on its host half is
     // left out with a word rather than an error that would keep every later change from applying.
@@ -216,6 +216,8 @@ export async function boot(options: BootOptions): Promise<void> {
     const said = (diagnostic: Diagnostic) => `${diagnostic.message}${diagnostic.suggestion === undefined ? "" : `. ${diagnostic.suggestion}`}`;
     return {
       plan: planned,
+      /** A file failed in a way the next apply may not: that apply loads again, though the rows are the same. */
+      retry: loaded.retry,
       errors: planned.diagnostics.filter((diagnostic) => diagnostic.severity === "error").map(said),
       // A plugin waiting on one that is off, or a web half on its host half, is what turning that one off means (and a
       // host half that failed is announced as its fault): the Plugins page shows it, unannounced.
@@ -276,7 +278,8 @@ export async function boot(options: BootOptions): Promise<void> {
       if (Exit.isSuccess(exit)) {
         adopt(made.plan);
         composition = next;
-        planned = key;
+        // With a file to try again, the same rows are not yet applied: the next connection or change loads it again.
+        planned = made.retry ? undefined : key;
         setFiles(next.files);
       } else plan = previous;
       await refresh();
