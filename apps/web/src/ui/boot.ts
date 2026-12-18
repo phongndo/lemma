@@ -99,7 +99,10 @@ export async function boot(options: BootOptions): Promise<void> {
   let composition: WebComposition = EMPTY;
   /** What the running plan was made from: the rows and files, and which host halves ran (see `planFor`). */
   let planned: string | undefined;
+  /** The running plan: what the last apply that landed made. The Plugins page and turning a plugin on read only it. */
   let plan!: Plan;
+  /** The plan an apply under way would run, which the loader resolves plugins against until it lands or is refused. */
+  let applying: Plan | undefined;
   let loader!: Loader;
   /** The page's slots, the running core's: set once it has started. */
   let slots!: SlotsService;
@@ -236,7 +239,7 @@ export async function boot(options: BootOptions): Promise<void> {
   };
   const source: PluginSource = {
     resolve: (id) => {
-      const found = plan.known.find((entry) => entry.plugin.id === id);
+      const found = (applying ?? plan).known.find((entry) => entry.plugin.id === id);
       return found !== undefined
         ? Effect.succeed(found.plugin)
         : Effect.fail(new Diagnostic({ severity: "error", pluginId: id, message: `No web app plugin "${id}"` }));
@@ -269,10 +272,11 @@ export async function boot(options: BootOptions): Promise<void> {
         report([...made.problems, ...made.errors]);
         return undefined;
       }
-      const previous = plan;
-      // The source resolves ids against the plan being applied.
-      plan = made.plan;
-      const exit = await Effect.runPromiseExit(loader.apply(made.plan.resolved.composition).pipe(Effect.withTracer(runtime.trace.tracer)));
+      // The source resolves ids against the plan being applied; everything else reads the running one until it lands.
+      applying = made.plan;
+      const exit = await Effect.runPromiseExit(loader.apply(made.plan.resolved.composition).pipe(Effect.withTracer(runtime.trace.tracer))).finally(
+        () => (applying = undefined),
+      );
       if (Exit.isSuccess(exit)) runtime.trace.applied("reload", exit.value);
       else runtime.trace.refused("reload", describeFailure(exit.cause).join("; "));
       if (Exit.isSuccess(exit)) {
@@ -281,7 +285,7 @@ export async function boot(options: BootOptions): Promise<void> {
         // With a file to try again, the same rows are not yet applied: the next connection or change loads it again.
         planned = made.retry ? undefined : key;
         setFiles(next.files);
-      } else plan = previous;
+      }
       await refresh();
       report(Exit.isSuccess(exit) ? made.problems : [...made.problems, ...describeFailure(exit.cause)]);
       return Exit.isSuccess(exit) ? exit.value : undefined;
