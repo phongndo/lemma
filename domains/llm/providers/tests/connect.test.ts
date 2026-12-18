@@ -32,9 +32,20 @@ const mount = (component: unknown) => {
 };
 const stops: (() => void)[] = [];
 
-/** Parts drawn plainly: a popover shows its items at once, a menu item is a button, a dialog a section; and the plugin's own row. */
+/**
+ * Parts drawn plainly: a popover is its trigger and, unless it is disabled, its items at once; a menu item is a button;
+ * a dialog a section, which gives focus back to nothing. And the plugin's own row.
+ */
 const withParts = (row: () => SlotItem<any> | undefined) => {
-  const Popover = view<PopoverProps>("TestPopover", (h, props) => h.div.class("popover").children(props.children(h, () => {})));
+  const Popover = view<PopoverProps>("TestPopover", (h, props) =>
+    h.div.class("popover").children(
+      h.button
+        .attrs({ type: "button", "aria-label": props.label })
+        .prop("disabled", props.disabled === true)
+        .children(props.trigger),
+      props.disabled === true ? null : props.children(h, () => {}),
+    ),
+  );
   const MenuItem = view<MenuItemProps>("TestMenuItem", (h, props) =>
     h.button
       .attr("role", "menuitem")
@@ -173,6 +184,12 @@ const type = (input: HTMLInputElement | HTMLTextAreaElement, text: string) => {
   input.dispatchEvent(new Event("input", { bubbles: true }));
 };
 const submit = (form: HTMLFormElement) => form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+/** What `find` finds, or a throw that has `vi.waitFor` try again. */
+const present = <A>(find: () => A | null | undefined): A => {
+  const found = find();
+  if (found === null || found === undefined) throw new Error("Not drawn yet");
+  return found;
+};
 const button = (element: HTMLElement, text: string) => [...element.querySelectorAll<HTMLButtonElement>("button")].find((each) => each.textContent === text);
 /** Lets the work a settled call started run: its continuations, and the draw they cause, are microtasks. */
 const microtasks = async () => {
@@ -186,7 +203,7 @@ const addCustom = async (page: ReturnType<typeof start>, key: string) => {
   button(rows, "Add")!.click();
   expect(get(page.current)).toBe("providers.custom");
   const dialog = page.layer("providers.custom");
-  const form = await vi.waitFor(() => dialog.querySelector<HTMLFormElement>("form.custom-provider-form")!);
+  const form = await vi.waitFor(() => present(() => dialog.querySelector<HTMLFormElement>("form.custom-provider-form")));
   const inputs = [...form.querySelectorAll<HTMLInputElement>("input.field")];
   type(inputs[0]!, "Ollama");
   type(inputs[1]!, "http://localhost:11434/v1");
@@ -310,6 +327,49 @@ describe("a sign-in's fields", () => {
     submit(paste.querySelector("form")!);
     await vi.waitFor(() => expect(paste.querySelector('[role="alert"]')?.textContent).toBe("That address is not a sign-in's"));
     expect(page.report).not.toHaveBeenCalled();
+  });
+});
+
+describe("focus after a sign-in", () => {
+  it("goes back to its row's button when it ended with focus on nothing", async () => {
+    const page = start([keyOnly({ custom: false })]);
+    const rows = mount(page.rows);
+    const dialog = page.layer("providers.connect");
+    const connect = await vi.waitFor(() => present(() => rows.querySelector<HTMLButtonElement>('[aria-label="Connect Ollama"]')));
+    connect.focus();
+    connect.click();
+    await vi.waitFor(() => expect(page.logins.length).toBe(1));
+    set(page.signIns, [page.signIn({ step: { type: "key", label: "Ollama API key" } })]);
+    const input = await vi.waitFor(() => present(() => dialog.querySelector<HTMLInputElement>("#connect-key")));
+    input.focus();
+    expect(document.activeElement).toBe(input);
+    // It fails on the host, then the call ends.
+    set(page.signIns, [page.signIn({ step: { type: "key", label: "Ollama API key" }, ended: { outcome: "failed", message: "Refused" } })]);
+    page.logins[0]!.reply.resolve(false);
+    await vi.waitFor(() => expect(dialog.querySelector(".connect")).toBeNull());
+    // The plain dialog here gives focus back to nothing: the row takes it.
+    await vi.waitFor(() => expect(document.activeElement).toBe(rows.querySelector('[aria-label="Connect Ollama"]')));
+  });
+
+  it("goes to the connected row's first button when the sign-in is listed ended after its call returned", async () => {
+    const page = start([keyOnly({ custom: false })]);
+    const rows = mount(page.rows);
+    const dialog = page.layer("providers.connect");
+    const connect = await vi.waitFor(() => present(() => rows.querySelector<HTMLButtonElement>('[aria-label="Connect Ollama"]')));
+    connect.click();
+    await vi.waitFor(() => expect(page.logins.length).toBe(1));
+    set(page.signIns, [page.signIn({ step: { type: "key", label: "Ollama API key" } })]);
+    const input = await vi.waitFor(() => present(() => dialog.querySelector<HTMLInputElement>("#connect-key")));
+    input.focus();
+    // The host takes the key and lists the provider connected; the call returns before it lists the sign-in ended.
+    const checking = page.signIn({ seq: 2, step: { type: "working", message: "Checking the key" } });
+    set(page.signIns, [checking]);
+    set(page.providers, [keyOnly({ custom: false, configured: true, source: "stored" })]);
+    page.logins[0]!.reply.resolve(true);
+    await vi.waitFor(() => expect(dialog.querySelector(".connect")).toBeNull());
+    set(page.signIns, [{ ...checking, ended: { outcome: "signed-in" } }]);
+    // Its row is in Connected now: its first button is Manage, once the sign-in no longer runs.
+    await vi.waitFor(() => expect(document.activeElement).toBe(rows.querySelector('[aria-label="Ollama options"]')));
   });
 });
 

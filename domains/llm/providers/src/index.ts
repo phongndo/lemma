@@ -23,6 +23,7 @@ import {
   Notify,
   Slots,
   WebPlugins,
+  afterDraw,
   batch,
   currentOwner,
   defineWebPlugin,
@@ -507,9 +508,11 @@ export default defineWebPlugin({
               root((dispose) => {
                 effect(() => {
                   if (returning() !== provider.id || busyOf(provider)) return;
-                  queueMicrotask(() => {
-                    // Started a moment ago, it may not be listed as running yet.
-                    if (returning() !== provider.id || busyOf(provider)) return;
+                  // After the draw this change causes: the dialog gone, and this row's buttons drawn enabled. A
+                  // microtask could run first, and find the dialog still focused, or no button enabled yet.
+                  afterDraw(() => {
+                    // Started a moment ago, it may not be listed as running yet. A row drawn anew takes it instead.
+                    if (returning() !== provider.id || busyOf(provider) || !control.isConnected) return;
                     setReturning(undefined);
                     const active = document.activeElement;
                     if (active === null || active instanceof HTMLBodyElement) control.querySelector<HTMLElement>("button:not(:disabled)")?.focus();
