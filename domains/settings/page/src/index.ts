@@ -3,7 +3,7 @@ import { shownKeysOf, Actions } from "@lemma/actions";
 import { attentionOf, badgesOf, errorCount, filterGroups } from "./settings.ts";
 import { Groups, SectionHead, groupsOf } from "./groups.ts";
 import type { Asked, Group, Section } from "./groups.ts";
-import { Layout, SidebarFooter, SidebarRegion } from "@lemma/frame";
+import { failItem, itemsWhere, Layout, SidebarFooter, SidebarRegion } from "@lemma/frame";
 import { NewThreadRoute } from "@lemma/sessions";
 import { SectionIds, Settings, SETTINGS_CONTRACT, SettingsGroups, SettingsMenu, SettingsRoute, SettingsSections } from "@lemma/settings";
 import { PromptCommands } from "@lemma/threads";
@@ -443,9 +443,19 @@ export default defineWebPlugin({
       if (section() !== undefined) open(undefined);
       else open(badges()[0]?.section.id ?? SectionIds.general);
     };
-    const menu = () => slots.list(SettingsMenu).filter((item) => item.when?.() ?? true);
+    // Another plugin's items: one whose `when` or face's `label` throws is its fault and leaves, and the button stays.
+    const menu = () => itemsWhere(slots, SettingsMenu, (item) => item.when?.() ?? true);
     const face = () => menu().find((item) => item.face !== undefined);
-    const name = () => (face() === undefined ? "Settings" : `${face()!.face!.label()} · Settings`);
+    const name = () => {
+      const item = face();
+      if (item === undefined) return "Settings";
+      try {
+        return `${item.face!.label()} · Settings`;
+      } catch (error) {
+        failItem(slots, SettingsMenu, item, error);
+        return "Settings";
+      }
+    };
     const named = (name: string) => [name, ...badges().map((badge) => `${badge.section.title}: ${badge.text}`)].join(" · ");
     const Badge = (h: LiveH) =>
       errors().length > 0 ? h.span.class("count-badge").children(String(errorCount(badges()))) : badges().length > 0 ? h.span.class("badge-dot") : null;
@@ -466,9 +476,10 @@ export default defineWebPlugin({
           .children(GearIcon(h), Badge(h));
       }
       const item = face();
+      const title = name();
       return Popover(h, {
-        label: name(),
-        tip: named(name()),
+        label: title,
+        tip: named(title),
         triggerClass: `icon-button with-badge settings-trigger${section() === undefined ? "" : " active"}`,
         menuClass: "settings-menu",
         placement: "top-start",

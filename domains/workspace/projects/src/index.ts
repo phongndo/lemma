@@ -4,7 +4,7 @@ import { WorkspaceChannels } from "@lemma/workspace";
 import type { Worktree } from "@lemma/workspace";
 import { folderName, ProjectActions, Workspace, WorkspaceActionIds, WorktreeActions } from "@lemma/workspace/web";
 import { Actions } from "@lemma/actions";
-import { ActionMenu, dialogOpen, Dialogs, Layers } from "@lemma/frame";
+import { ActionMenu, dialogOpen, Dialogs, Layers, menuActions } from "@lemma/frame";
 import { Settings, SettingsGroups, SettingsSections } from "@lemma/settings";
 import type { SettingsEntry, SettingsGroup } from "@lemma/settings";
 import { Threads, threadCount } from "@lemma/threads";
@@ -464,7 +464,7 @@ export default defineWebPlugin({
                     subject: row.path,
                     control: undefined,
                     slot: WorktreeActions,
-                    actions: slots.list(WorktreeActions).filter((action) => action.when?.(row.path) ?? true),
+                    actions: menuActions(slots, WorktreeActions, row.path),
                     close,
                   },
                 }),

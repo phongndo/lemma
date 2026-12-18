@@ -2,7 +2,7 @@ import { WorkspaceChannels } from "@lemma/workspace";
 import type { GitBranch, WorkspaceStatus } from "@lemma/workspace";
 import { folderName, ProjectActions, Workspace, WorkspaceActionIds, WorktreeActions } from "@lemma/workspace/web";
 import { Actions } from "@lemma/actions";
-import { ActionMenu, dialogOpen, Dialogs, Layers } from "@lemma/frame";
+import { ActionMenu, dialogOpen, Dialogs, Layers, menuActions } from "@lemma/frame";
 import { SectionIds, SettingsGroups } from "@lemma/settings";
 import type { SettingsEntry } from "@lemma/settings";
 import { ComposerNotices, ThreadCard, Threads, ThreadStart, threadCount } from "@lemma/threads";
@@ -107,7 +107,7 @@ const ProjectRow = view<{ deps: Deps }>("ProjectRow", (h, props) => {
       .class("menu-item")
       .attr("data-tip", "A thread of its own, in no project")
       .children(h.span.class("menu-check").children(ChatIcon(h)), h.span.class("menu-label").children("No project"));
-  const actions = () => slots.list(ProjectActions).filter((action) => action.when?.(project) ?? true);
+  const actions = () => menuActions(slots, ProjectActions, project);
   return Popover(h, {
     label: "Project",
     tip: project,
@@ -136,7 +136,7 @@ const WhereRow = view<{ deps: Deps }>("WhereRow", (h, props) => {
   const at = whereOf(props.deps);
   if (at === undefined) return null;
   const gone = workspace.status()?.exists === false || workspace.place(dir)?.exists === false;
-  const actions = () => slots.list(WorktreeActions).filter((action) => action.when?.(dir) ?? true);
+  const actions = () => menuActions(slots, WorktreeActions, dir);
   const copyPath = plugin.action("copy the path", () => copyAndTell(notify, dir));
   return Popover(h, {
     label: at === "worktree" ? "Worktree" : "Local checkout",

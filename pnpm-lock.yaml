@@ -3137,6 +3137,9 @@ importers:
       '@lemma/devtools':
         specifier: workspace:*
         version: link:../../devtools/contract
+      '@lemma/frame':
+        specifier: workspace:*
+        version: link:../../frame/contract
       '@lemma/llm':
         specifier: workspace:*
         version: link:../../llm/contract

@@ -33,6 +33,12 @@ A menu about one thing (a thread, a project) lists a slot of `MenuAction`s.
 - List the items that apply with `menuActions(slots, slot, subject)`, and draw them with `ActionMenu`.
 - An item whose `when`, `label`, `confirm`, or `run` throws is the fault of the plugin that added it (`slots.fail`). It leaves its slot, and the menu shows the rest. A promise `run` returns that rejects is the same.
 
+Any view that calls another plugin's slot item does the same, through the helpers the menus use:
+
+- `itemsWhere(slots, slot, holds)` lists the items for which `holds` is true. Use it where `holds` calls the items' `when`.
+- `runItem(slots, slot, item, run)` runs an item for the person: what `run` throws, or what its promise rejects with, is the item's fault.
+- `failItem(slots, slot, item, error)` reports any other throw, after the draw under way.
+
 ## Dialogs
 
 One dialog shows at a time. Its state is `Closed`, or `Open` with the dialog's id, its subject, and the opening's `seq` (`DialogState`).

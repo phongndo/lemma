@@ -9,6 +9,7 @@ import type { Scale } from "./scale.ts";
 import { clockTime } from "@lemma/web/format";
 import { stepFor } from "@lemma/web/keys";
 import { TrajectoryActions } from "@lemma/threads";
+import { itemsWhere, runItem } from "@lemma/frame";
 import type { One, View, SortKey } from "./state.ts";
 
 /** How much of a text a cell cuts short its tooltip shows. */
@@ -428,9 +429,9 @@ export function createTable(shared: View) {
           }),
       });
     }
-    // Then what plugins add.
-    for (const action of deps.slots.list(TrajectoryActions)) {
-      if (action.when?.(record) ?? true) out.push({ label: action.label, group: "added", run: () => action.run(record) });
+    // Then what plugins add: one whose `when` or `run` throws is its plugin's fault, and leaves the menu.
+    for (const action of itemsWhere(deps.slots, TrajectoryActions, (each) => each.when?.(record) ?? true)) {
+      out.push({ label: action.label, group: "added", run: () => runItem(deps.slots, TrajectoryActions, action, () => action.run(record)) });
     }
     return out;
   };

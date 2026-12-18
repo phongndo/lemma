@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 import type { EventData, SessionEvent } from "@lemma/sessions";
-import type { ThreadsService } from "@lemma/threads";
+import { TrajectoryActions } from "@lemma/threads";
+import type { ThreadsService, TrajectoryAction } from "@lemma/threads";
 import { assistant, branch, toolResult, user } from "@lemma/threads/testing";
 import { get, island, registry, root, set, state } from "@lemma/web";
-import type { Island, NotifyService, SlotsService, WebPluginContext } from "@lemma/web";
+import type { Island, NotifyService, Slot, SlotItem, SlotsService, WebPluginContext } from "@lemma/web";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { createTrajectory } from "../src/view.ts";
 
@@ -44,7 +45,15 @@ const turn = (id: string, text: string, n: number, request = false): EventData[]
 ];
 
 const mounted: Island<unknown>[] = [];
-const mount = (data: EventData[] = [...turn("t1", "first", 0), ...turn("t2", "second", 1)], options: { readonly tab?: boolean } = {}) => {
+interface MountOptions {
+  readonly tab?: boolean;
+  /** What other plugins add to a record's menu (`TrajectoryActions`). */
+  readonly added?: readonly SlotItem<TrajectoryAction>[];
+  /** Where an item that fails is recorded, once, by its id and what it threw. */
+  readonly failed?: [string, string][];
+}
+
+const mount = (data: EventData[] = [...turn("t1", "first", 0), ...turn("t2", "second", 1)], options: MountOptions = {}) => {
   const events = state<readonly SessionEvent[]>(branch(...data));
   const threads = {
     branch: () => get(events),
@@ -54,7 +63,14 @@ const mount = (data: EventData[] = [...turn("t1", "first", 0), ...turn("t2", "se
     checkout: async () => true,
   } as unknown as ThreadsService;
   const notify = { report: () => {}, toast: () => {} } as unknown as NotifyService;
-  const slots = { list: () => [], get: () => undefined } as unknown as SlotsService;
+  const slots = {
+    list: (slot: Slot<unknown>) => (slot.name === TrajectoryActions.name ? (options.added ?? []) : []),
+    get: () => undefined,
+    fail: (_slot: Slot<unknown>, item: SlotItem<unknown>, error: unknown) => {
+      if (options.failed === undefined) throw error;
+      if (!options.failed.some(([id]) => id === item.id)) options.failed.push([item.id, (error as Error).message]);
+    },
+  } as unknown as SlotsService;
   const plugin: Pick<WebPluginContext<unknown>, "action" | "listen"> = {
     action:
       <Args extends readonly unknown[]>(_name: string, fn: (...args: Args) => unknown) =>
@@ -201,6 +217,32 @@ describe("the trajectory view", () => {
     key(document.activeElement!, "ArrowDown");
     expect(document.activeElement?.textContent).toBe("Copy result");
     key(document.activeElement!, "Escape");
+    await vi.waitFor(() => expect(element.querySelector(".trj-menu")).toBeNull());
+  });
+
+  test("leaves out another plugin's item whose `when` throws, and blames one whose run throws", async () => {
+    const failed: [string, string][] = [];
+    const thrower = (message: string) => () => {
+      throw new Error(message);
+    };
+    const added = [
+      { id: "test.when", label: "Broken when", when: thrower("no when"), run: () => {} },
+      { id: "test.run", label: "Broken run", run: thrower("no run") },
+    ];
+    const { element } = mount(undefined, { added, failed });
+    await vi.waitFor(() => expect(rows(element).length).toBe(6));
+    element.querySelector('tr[data-kind="tool"]')!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }));
+    const menu = await found(() => element.querySelector<HTMLElement>(".trj-menu")!);
+    const items = [...menu.querySelectorAll<HTMLElement>("[role=menuitem]")];
+    expect(items.map((item) => item.textContent).slice(-2)).toEqual(["Branch from here", "Broken run"]);
+    await vi.waitFor(() => expect(failed).toEqual([["test.when", "no when"]]));
+    items.at(-1)!.click();
+    await vi.waitFor(() =>
+      expect(failed).toEqual([
+        ["test.when", "no when"],
+        ["test.run", "no run"],
+      ]),
+    );
     await vi.waitFor(() => expect(element.querySelector(".trj-menu")).toBeNull());
   });
 

@@ -16,6 +16,7 @@
     "@lemma/client": "workspace:*",
     "@lemma/contracts": "workspace:*",
     "@lemma/devtools": "workspace:*",
+    "@lemma/frame": "workspace:*",
     "@lemma/llm": "workspace:*",
     "@lemma/look": "workspace:*",
     "@lemma/sessions": "workspace:*",
