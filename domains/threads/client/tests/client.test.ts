@@ -192,4 +192,24 @@ describe("sending", () => {
     await settle();
     expect(h.threads.blank()).toBe(true);
   });
+
+  it("keeps each thread's answer from a plugin until a prompt is sent from it or to it", async () => {
+    const h = await setup([info("A", { lastSeq: 2 }), info("B", { lastSeq: 2 })]);
+    await h.go("/threads/A");
+    const refused = h.threads.send(prompt("no"), { to: "A" });
+    await h.open();
+    h.placing[0]!.answer({ kind: "refused", by: "guard", reason: "not here" });
+    expect(await refused).toBe(false);
+    expect(h.threads.answer()).toEqual({ sessionId: "A", kind: "refused", by: "guard", message: "not here" });
+    await h.go("/threads/B");
+    expect(h.threads.answer()).toBeUndefined();
+    const taken = h.threads.send(prompt("yes"), { to: "B" });
+    await h.open();
+    h.placing[1]!.answer({ kind: "placed" });
+    expect(await taken).toBe(true);
+    await h.go("/threads/A");
+    expect(h.threads.answer()).toMatchObject({ sessionId: "A", message: "not here" });
+    h.threads.dismissAnswer();
+    expect(h.threads.answer()).toBeUndefined();
+  });
 });

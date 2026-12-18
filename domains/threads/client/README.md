@@ -39,6 +39,8 @@ page's reload restarts host plugins mid-turn. No config.
   from `to` when it is called, so a thread opened meanwhile never takes the
   prompt. A thread made for it is gone to only while the person still shows
   where they sent it from. A thread with a prompt on its way is not blank.
+- **Answers are per thread.** Each thread keeps the last answer a plugin gave
+  to a prompt there (`answer`) until a prompt is sent from it or to it.
 - **Failures are reported, not thrown.** A method whose call to the host fails
   reports it through `Notify`; `send` resolves false.
 - **For a replacement.** The contract's pure functions build the state it

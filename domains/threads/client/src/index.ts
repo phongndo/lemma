@@ -45,8 +45,17 @@ export default defineWebPlugin({
     const [list, setList] = signal<readonly SessionInfo[]>([]);
     const [loaded, setLoaded] = signal(false);
     const [running, setRunning] = signal<readonly string[]>([]);
-    /** The last prompt a plugin answered instead of placing it, in whichever thread. */
-    const [answered, setAnswered] = signal<PromptAnswer>();
+    /** Each thread's last prompt a plugin answered instead of placing it, by the thread it shows in (`""`: the new-thread page's). */
+    const [answers, setAnswers] = signal<ReadonlyMap<string, PromptAnswer>>(new Map());
+    const answered = (answer: PromptAnswer) => setAnswers((all) => new Map(all).set(answer.sessionId, answer));
+    /** The answers shown in these threads go: a prompt was sent from or to them, or the person dismissed it. */
+    const unanswer = (...ids: readonly string[]) =>
+      setAnswers((all) => {
+        if (!ids.some((id) => all.has(id))) return all;
+        const next = new Map(all);
+        for (const id of ids) next.delete(id);
+        return next;
+      });
     /** The threads a prompt is on its way to, until the agent takes or refuses it: how many to each. */
     const [placing, setPlacing] = signal<ReadonlyMap<string, number>>(new Map());
     const place = (sessionId: string, by: 1 | -1) =>
@@ -98,6 +107,7 @@ export default defineWebPlugin({
     const forget = (sessionId: string) => {
       setRemoved((ids) => new Set(ids).add(sessionId));
       setList((threads) => threads.filter((session) => session.id !== sessionId));
+      unanswer(sessionId);
     };
     const open = followOpen(plugin, client, { activeId, active });
 
@@ -300,7 +310,7 @@ export default defineWebPlugin({
             break;
           }
         }
-        setAnswered(undefined);
+        unanswer(from, id);
         attention.sent(id);
         if (!running().includes(id)) setRunning((current) => [...current, id]);
         const prompt = startPrompt(client, id, content, options.turn, {
@@ -326,7 +336,7 @@ export default defineWebPlugin({
             // background is answered where it was written (`""`: the new-thread page with none shown), and the thread
             // made for it goes again.
             const where = background ? from : id;
-            if (error instanceof PromptRefused) setAnswered({ sessionId: where, kind: "refused", by: error.by, message: error.reason });
+            if (error instanceof PromptRefused) answered({ sessionId: where, kind: "refused", by: error.by, message: error.reason });
             else notify.report(error, "Prompt was not sent");
             if (background) void remove(id);
             return false;
@@ -337,9 +347,9 @@ export default defineWebPlugin({
           void prompt.done.then(
             (outcome) =>
               outcome.kind === "handled"
-                ? setAnswered({ sessionId: id, kind: "handled", by: outcome.by, message: outcome.message ?? "" })
+                ? answered({ sessionId: id, kind: "handled", by: outcome.by, message: outcome.message ?? "" })
                 : outcome.kind === "refused"
-                  ? setAnswered({ sessionId: id, kind: "refused", by: outcome.by, message: outcome.reason })
+                  ? answered({ sessionId: id, kind: "refused", by: outcome.by, message: outcome.reason })
                   : undefined,
             () => {},
           );
@@ -405,11 +415,8 @@ export default defineWebPlugin({
         remove,
         send,
         queue: open.queue,
-        answer: () => {
-          const last = answered();
-          return last !== undefined && last.sessionId === (activeId() ?? "") ? last : undefined;
-        },
-        dismissAnswer: () => setAnswered(undefined),
+        answer: () => answers().get(activeId() ?? ""),
+        dismissAnswer: () => unanswer(activeId() ?? ""),
         withdraw: async (requestId: string) => {
           const sessionId = activeId();
           if (sessionId === undefined) return;

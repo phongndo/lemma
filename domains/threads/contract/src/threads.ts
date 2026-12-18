@@ -119,10 +119,11 @@ export interface ThreadsService {
   readonly queue: Accessor<readonly QueuedPrompt[]>;
   /**
    * The active thread's last prompt that a plugin answered instead of placing it (`AgentInputHook`): handled (and
-   * what it said it did) or refused (and why), and by which plugin; with no thread shown, the new-thread page's. Until
-   * the next is sent, or it is dismissed.
+   * what it said it did) or refused (and why), and by which plugin; with no thread shown, the new-thread page's. Each
+   * thread keeps its own until the next prompt is sent from it or to it, or it is dismissed.
    */
   readonly answer: Accessor<PromptAnswer | undefined>;
+  /** Dismisses the active thread's `answer`. */
   readonly dismissAnswer: () => void;
   /** Takes a prompt out of the active thread's queue. */
   readonly withdraw: (requestId: string) => Promise<void>;
