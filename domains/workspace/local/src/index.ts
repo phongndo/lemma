@@ -494,7 +494,12 @@ export const makeWorkspace = (options: WorkspaceOptions): Context.Service.Shape<
       }
       // git still lists a worktree whose folder was deleted by hand, and would refuse its path and branch: forget that one
       // alone, not every worktree whose folder is missing now (one on a drive not mounted, say), as a prune would.
-      if ((yield* listWorktrees(project)).some((tree) => tree.path === gone.root)) yield* run(project, ["worktree", "remove", "--", gone.root]);
+      // Another removal under way (workspace.tidy's) may forget it between the listing and this: forgotten is what it wants.
+      const listed = (trees: readonly { readonly path: string }[]) => trees.some((tree) => tree.path === gone.root);
+      if (listed(yield* listWorktrees(project)))
+        yield* run(project, ["worktree", "remove", "--", gone.root]).pipe(
+          Effect.catch((error) => Effect.flatMap(listWorktrees(project), (trees) => (listed(trees) ? Effect.fail(error) : Effect.void))),
+        );
       yield* run(project, ["worktree", "add", "--", gone.root, branch], CHECKOUT_TIMEOUT_MS);
       return yield* status(dir);
     });
