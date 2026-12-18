@@ -15,6 +15,7 @@ import {
   Interactions,
   Slots,
   WebPlugins,
+  currentOwner,
   defineWebPlugin,
   effect,
   Highlighted,
@@ -24,6 +25,7 @@ import {
   onCleanup,
   ref,
   signal,
+  signalOf,
   untrack,
   view,
 } from "@lemma/web";
@@ -34,7 +36,7 @@ import type { Content, InteractionsService, LiveH, QuestionState, SlotComponent,
 import { ArrowLeftIcon, CheckIcon, ChevronIcon, iconView, SearchList, Spinner } from "@lemma/look";
 import type { SearchListRow } from "@lemma/look";
 import { errorMessage } from "@lemma/contracts";
-import { listRows, optionRows } from "./rows.ts";
+import { listRows, optionRows, searchAnswered } from "./rows.ts";
 import type { Found, Item, Row } from "./rows.ts";
 import styles from "./palette.css?inline";
 
@@ -130,6 +132,14 @@ type ItemRow = Extract<Row, { type: "item" }>;
 /** One opening of the palette: its subject is the action whose keys opened it, to ask for its value or show its page. */
 type Opening = Extract<DialogState, { readonly _tag: "Open" }>;
 
+/** An item run with the palette open (a host command, which may ask questions), by its run's `seq`, until it settles. */
+type Run = { readonly _tag: "Idle" } | { readonly _tag: "Running"; readonly seq: number; readonly item: Item };
+
+const notRunning: Run = { _tag: "Idle" };
+
+/** Whether run `seq` is the one `run` holds, so its end applies: a run started since keeps the palette as it is. */
+const runEnded = (run: Run, seq: number) => run._tag === "Running" && run.seq === seq;
+
 /**
  * Cmd+K (Ctrl+K on Windows and Linux): search everything the app can do or
  * open. Every plugin's actions, the host's commands, threads, and projects
@@ -138,25 +148,34 @@ type Opening = Extract<DialogState, { readonly _tag: "Open" }>;
  * question dialog, so a command that asks (which branch? what name?)
  * continues here.
  *
- * Its state is made each time it opens, under the owner its closing ends, and what it returns draws it. Each opening
- * (`seq`) draws the list afresh (its own key), so it takes the focus again and gives it back when it closes.
+ * Its state is made each time it opens, under the owner its closing ends, and what it returns draws it: its states end
+ * with that owner, and what they hold (its field, its questions) with them. Each opening (`seq`) draws the list afresh
+ * (its own key), so it takes the focus again and gives it back when it closes.
  */
 function openPalette(deps: Deps, opening: Opening): (h: LiveH) => Content {
   const { interactions, dialogs, slots } = deps;
+  const owner = currentOwner()!;
   const key = `palette-${opening.seq}`;
-  const [query, setQuery] = signal("");
-  const [filter, setFilter] = signal("");
-  const [active, setActive] = signal(0);
-  const [pages, setPages] = signal<readonly Opened[]>([]);
+  const [query, setQuery] = signalOf(owner, "");
+  const [filter, setFilter] = signalOf(owner, "");
+  const [active, setActive] = signalOf(owner, 0);
+  const [pages, setPages] = signalOf<readonly Opened[]>(owner, []);
   /** The page showing, if not the top level. */
   const page = () => pages().at(-1)?.page;
   /** How many pages it opened at: one when an action's keys opened it at its page, which is then where it starts. */
-  const [start, setStart] = signal(0);
+  const [start, setStart] = signalOf(owner, 0);
   /** There is a list to go back to: a page opened from another, not the one it opened at. */
   const canGoBack = () => pages().length > start();
-  const [running, setRunning] = signal<Item | undefined>(undefined);
-  const [local, setLocal] = signal<Asking | undefined>(undefined);
-  const [recent, setRecent] = signal(loadRecent());
+  const [run, setRun] = signalOf<Run>(owner, notRunning);
+  /** The item running with the palette open, while it runs. */
+  const running = () => {
+    const now = run();
+    return now._tag === "Running" ? now.item : undefined;
+  };
+  /** Numbers the runs: only a run's own end moves `run` on. */
+  let runs = 0;
+  const [local, setLocal] = signalOf<Asking | undefined>(owner, undefined);
+  const [recent, setRecent] = signalOf(owner, loadRecent());
   let input: HTMLInputElement | undefined;
   let disposed = false;
   // The host's questions show here while the palette is open, but a form, which needs its dialog.
@@ -177,13 +196,14 @@ function openPalette(deps: Deps, opening: Opening): (h: LiveH) => Content {
   };
   /** Runs with the palette open, showing the questions it asks, until it settles. */
   const execute = async (item: Item) => {
-    setRunning(item);
+    const seq = ++runs;
+    setRun({ _tag: "Running", seq, item });
     setQuery("");
     setActive(0);
     const outcome = await Promise.resolve(item.run?.()).catch(() => false);
     // This palette may have closed while it ran; a palette opened since is not its to close.
-    if (disposed || running() !== item) return;
-    setRunning(undefined);
+    if (disposed || !runEnded(untrack(run), seq)) return;
+    setRun(notRunning);
     if (outcome !== false) close();
   };
 
@@ -270,7 +290,9 @@ function openPalette(deps: Deps, opening: Opening): (h: LiveH) => Content {
     ),
   );
 
-  const [found, setFound] = signal<Found | undefined>(undefined);
+  const [found, setFound] = signalOf<Found | undefined>(owner, undefined);
+  /** Numbers the searches: only the latest one's answer shows. */
+  let searches = 0;
   effect(() => {
     const typed = query().trim();
     const shown = page();
@@ -282,7 +304,8 @@ function openPalette(deps: Deps, opening: Opening): (h: LiveH) => Content {
     const searching = lists.flatMap(({ search, label }) => (search === undefined ? [] : [{ label, search }]));
     if (asking() !== undefined || running() !== undefined || typed.length < SEARCH_MIN || searching.length === 0) return void setFound(undefined);
     const labels = searching.map((source) => source.label);
-    setFound({ text: typed, labels, groups: [], pending: true });
+    const seq = ++searches;
+    setFound({ _tag: "Searching", seq, text: typed, labels });
     const abort = new AbortController();
     const cancel = deps.after(SEARCH_PAUSE, () => {
       const answers = searching.map((source) =>
@@ -292,7 +315,7 @@ function openPalette(deps: Deps, opening: Opening): (h: LiveH) => Content {
         ),
       );
       void Promise.all(answers).then((groups) => {
-        if (!abort.signal.aborted) setFound({ text: typed, labels, groups, pending: false });
+        if (!abort.signal.aborted) setFound((now) => searchAnswered(now, seq, groups));
       });
     });
     onCleanup(() => {
@@ -374,6 +397,7 @@ function openPalette(deps: Deps, opening: Opening): (h: LiveH) => Content {
   } else if (at?.input !== undefined) setLocal(askFor(at, at.input(), true));
   onCleanup(() => {
     disposed = true;
+    input = undefined;
   });
 
   const value = () => (asking() === undefined ? query() : filter());

@@ -7,6 +7,7 @@ import { SearchListPart } from "@lemma/look";
 import type { SearchListProps } from "@lemma/look";
 import { Each, extendWebPlugin, get, island, pageState, providePageSlots, root, set, state, view } from "@lemma/web";
 import type { Island, Slot, SlotItem, SlotsService, WebPluginContext, WebPluginDefinition } from "@lemma/web";
+import { registry } from "@lemma/web/reactive";
 import palette from "../src/index.ts";
 
 /** Slots over plain atoms, which the plugin adds to and the page draws from. */
@@ -112,6 +113,25 @@ describe("the palette", () => {
     open("palette");
     await vi.waitFor(() => expect(element.querySelector("input")?.value).toBe(""));
     expect(rows(element)).toEqual(["Thread: Search threads | "]);
+  });
+
+  test("leaves no state of an opening behind once it closes", async () => {
+    const { element, open } = start();
+    /** Opens it, types a letter (too few to search), and closes it again. */
+    const cycle = async () => {
+      open("palette");
+      await vi.waitFor(() => expect(element.querySelector("input")).not.toBeNull());
+      const field = element.querySelector("input")!;
+      field.value = "a";
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+      await vi.waitFor(() => expect(rows(element)).toContain("app | /work/app"));
+      open(undefined);
+      await vi.waitFor(() => expect(element.querySelector(".test-list")).toBeNull());
+    };
+    await cycle();
+    const before = registry.getNodes().size;
+    for (let opening = 0; opening < 20; opening++) await cycle();
+    expect(registry.getNodes().size - before).toBeLessThan(5);
   });
 
   test("its keys open it afresh at their page, while it shows too, and Escape there closes it", async () => {
