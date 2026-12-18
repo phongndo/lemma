@@ -28,7 +28,11 @@ page's reload restarts host plugins mid-turn. No config.
 - **Only the open thread is followed.** `agent.activity` is opened without
   output, so threads streaming in the background cost the page their turns'
   starts and ends, not every delta. A log `preload` fetched is used if its
-  thread opens within 15 seconds.
+  thread opens within 15 seconds. The logs of the last four threads left
+  (20,000 events at most, all told) are kept too. Opening one of them again
+  shows it at once and follows on from its last event. A kept log is read
+  whole instead when its thread is damaged, or the host's `lastSeq` for it is
+  behind what was kept.
 - **Streaming** deltas are applied once per animation frame, or at once when
   256 are waiting, since a hidden tab gets no frames.
 - **Attention** (`attention`) is one record per thread, so the sidebar and

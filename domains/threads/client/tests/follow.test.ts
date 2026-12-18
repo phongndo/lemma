@@ -5,7 +5,7 @@ import type { QueuedPrompt } from "@lemma/agent";
 import { SessionChannels } from "@lemma/sessions";
 import type { EventData, SessionEvent, SessionInfo } from "@lemma/sessions";
 import { LEAVING_MS } from "@lemma/threads";
-import { followOpen, PRELOAD_MS, QUEUE_LIMIT } from "../src/follow.ts";
+import { followOpen, PRELOAD_MS, QUEUE_LIMIT, RECENT_THREADS } from "../src/follow.ts";
 import { browser, fakeClient, handle, info, rooted, settle } from "./fakes.ts";
 
 const event = (seq: number, data: EventData): SessionEvent => ({ seq, id: `e${seq}`, parent: seq === 1 ? null : `e${seq - 1}`, at: seq, data });
@@ -86,6 +86,66 @@ describe("the open thread", () => {
     show("s2");
     await settle();
     expect(open.branch()).toEqual([]);
+  });
+
+  it("opens a thread left lately with its log at once, and follows on from its last event", () => {
+    const { host, open, show } = setup();
+    show("s1", { lastSeq: 2 });
+    host
+      .open(SessionChannels.log.id)[0]!
+      .push({ type: "subscribed", events: [event(1, { type: "title", title: "a" }), event(2, { type: "title", title: "b" })] });
+    show("s2");
+    host.open(SessionChannels.log.id)[0]!.push({ type: "subscribed", events: [event(1, { type: "title", title: "other" })] });
+    // Back: shown in the same task, with no wait on the host, and asked only for what came after.
+    show("s1", { lastSeq: 3 });
+    expect(open.log()).toEqual({ loaded: true });
+    expect(open.branch().map((each) => each.id)).toEqual(["e1", "e2"]);
+    // The fake lists the streams still open: the thread's own, now.
+    const again = host.open(SessionChannels.log.id)[0]!;
+    expect(again.payload()).toEqual({ sessionId: "s1", after: 2 });
+    again.push({ type: "subscribed", events: [event(3, { type: "title", title: "c" })] });
+    expect(open.branch().map((each) => each.id)).toEqual(["e1", "e2", "e3"]);
+  });
+
+  it("reads a thread left lately whole when the host's log is behind what was kept, or damaged", () => {
+    const { host, open, show } = setup();
+    const visit = (id: string) => {
+      show(id, { lastSeq: 2 });
+      host
+        .open(SessionChannels.log.id)[0]!
+        .push({ type: "subscribed", events: [event(1, { type: "title", title: "a" }), event(2, { type: "title", title: "b" })] });
+    };
+    visit("s1");
+    visit("s2");
+    visit("s3");
+    // Its log reads shorter on the host: what was kept is not it.
+    show("s1", { lastSeq: 1 });
+    expect(open.log()).toEqual({ loaded: false });
+    expect(host.open(SessionChannels.log.id)[0]!.payload()).toEqual({ sessionId: "s1", after: 0 });
+    // Damaged: the host reads it up to the damage, which may be before what was kept.
+    show("s2", { lastSeq: 2, damaged: { line: 2, reason: "unreadable" } });
+    expect(open.log()).toEqual({ loaded: false });
+    expect(host.open(SessionChannels.log.id)[0]!.payload()).toEqual({ sessionId: "s2", after: 0 });
+    // `s3`, kept as it was left and still current, opens at once.
+    show("s3", { lastSeq: 2 });
+    expect(open.log()).toEqual({ loaded: true });
+  });
+
+  it("keeps the logs of a few threads left lately, the latest", () => {
+    const { host, open, show } = setup();
+    const visit = (id: string) => {
+      show(id, { lastSeq: 1 });
+      host
+        .open(SessionChannels.log.id)
+        .at(-1)!
+        .push({ type: "subscribed", events: [event(1, { type: "title", title: id })] });
+    };
+    for (let n = 0; n <= RECENT_THREADS + 1; n++) visit(`s${n}`);
+    // The first left has gone from what is kept; the latest left is there.
+    show("s0", { lastSeq: 1 });
+    expect(open.log()).toEqual({ loaded: false });
+    show(`s${RECENT_THREADS}`, { lastSeq: 1 });
+    expect(open.log()).toEqual({ loaded: true });
   });
 
   it("applies the model's output once a frame, at once past the queue limit, and goes on from the agent's view", () => {

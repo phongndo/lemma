@@ -29,6 +29,10 @@ import type { Handle } from "./shared.ts";
 
 /** How long a preloaded log stays fresh enough to open with (ms). */
 export const PRELOAD_MS = 15_000;
+/** How many threads left lately keep their logs, to open again at once. */
+export const RECENT_THREADS = 4;
+/** How many events those logs keep at most, all told: the oldest left goes first past it. */
+export const RECENT_EVENTS = 20_000;
 /** Deltas and tool output waiting for a frame past this many are applied at once: a hidden tab gets no frames. */
 export const QUEUE_LIMIT = 256;
 
@@ -132,6 +136,35 @@ export const followOpen = (
     preloaded.set(sessionId, { at: Date.now(), events: fetched });
   };
 
+  /**
+   * The logs of the threads left lately, by id, the latest left last. Opening one again shows it in the same task, with
+   * no wait on the host, and follows on from its last event, as a preloaded log does. A log is kept only once it has
+   * loaded whole and without a fault. It is read whole again instead when the thread is damaged (`SessionInfo.damaged`:
+   * the host reads it only up to the damage) or its `lastSeq` is behind what was kept.
+   */
+  const recent = new Map<string, readonly SessionEvent[]>();
+  const keepRecent = (sessionId: string, kept: readonly SessionEvent[]) => {
+    recent.delete(sessionId);
+    recent.set(sessionId, kept);
+    let total = 0;
+    for (const each of recent.values()) total += each.length;
+    for (const [id, each] of recent) {
+      if (recent.size <= RECENT_THREADS && total <= RECENT_EVENTS) break;
+      recent.delete(id);
+      total -= each.length;
+    }
+  };
+  const takeRecent = (sessionId: string): readonly SessionEvent[] | undefined => {
+    const kept = recent.get(sessionId);
+    recent.delete(sessionId);
+    const listed = untrack(threads.active);
+    const last = kept?.at(-1)?.seq ?? 0;
+    if (kept === undefined || listed?.id !== sessionId || listed.damaged !== undefined || listed.lastSeq < last) return undefined;
+    return kept;
+  };
+  /** The thread whose log `events` holds now. */
+  let shown: string | undefined;
+
   // Deltas and tool output arrive many times a frame; they are applied together, once per frame, in order.
   let deltas: Extract<AgentActivity, { type: "delta" | "tool-output" }>[] = [];
   let frame: number | undefined;
@@ -189,6 +222,11 @@ export const followOpen = (
     stopLog?.();
     stopOutput?.();
     stopLog = stopOutput = undefined;
+    const left = untrack(log);
+    if (shown !== undefined && shown !== sessionId && left.loaded && left.error === undefined && untrack(events).length > 0) {
+      keepRecent(shown, untrack(events));
+    }
+    shown = sessionId;
     // What streamed belongs to the thread left.
     deltas = [];
     batch(() => {
@@ -216,13 +254,13 @@ export const followOpen = (
       updateLive((state) => reconcileLive(state, finished));
     };
     // Leaving the thread settles `opened` too, so a `select` of it never waits on a log no longer read.
-    let left = false;
+    let gone = false;
     stopLog = () => {
-      left = true;
+      gone = true;
       first();
     };
     const follow = (head: readonly SessionEvent[]) => {
-      if (left) return;
+      if (gone) return;
       if (head.length > 0) {
         batch(() => {
           append(head);
@@ -258,7 +296,9 @@ export const followOpen = (
     };
     const warm = preloaded.get(sessionId);
     preloaded.delete(sessionId);
-    if (fresh(warm)) warm!.events.then(follow, () => follow([]));
+    const kept = takeRecent(sessionId);
+    if (kept !== undefined) follow(kept);
+    else if (fresh(warm)) warm!.events.then(follow, () => follow([]));
     else follow([]);
     stopOutput = followOutput(sessionId);
   };
