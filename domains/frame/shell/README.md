@@ -26,7 +26,8 @@ turn it off, since every view shows in it, the Plugins page included.
 - **Focus stays put.** When a toggle hides the control that had focus, focus
   goes to the toggle in sight: a control marked `data-sidebar-toggle`
   (`Layout`).
-- **An empty `SidebarRegion`** gives the main region the whole width.
+- **An empty `SidebarRegion`** gives the main region the whole width. Then
+  `mod+b` toggles nothing, and a drawer open as the region empties closes.
 - **In a desktop window** whose controls overlay the page, it sets
   `data-titlebar` on `.app`, and `--titlebar-inset` and `--titlebar-inset-end`
   on the columns under them. Other plugins' stylesheets read them, as

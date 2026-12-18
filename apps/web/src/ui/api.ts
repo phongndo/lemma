@@ -1,8 +1,6 @@
 import { Schema } from "effect";
-import * as solid from "solid-js";
-import html from "solid-js/html";
-import * as store from "solid-js/store";
-import * as web from "solid-js/web";
+import * as ui from "@effect/ui";
+import * as html from "@effect/ui/html";
 import { AgentChannels } from "@lemma/agent";
 import { CommandChannels } from "@lemma/commands";
 import { LlmChannels } from "@lemma/llm";
@@ -12,24 +10,40 @@ import { defineRoute, isRoute } from "@lemma/router";
 import * as defaults from "@lemma/look-kit/defaults";
 import { copyText } from "@lemma/web/clipboard";
 import { currentTheme, currentToken, onLookChange, onThemeChange, paint, tokenColor, unpaint } from "@lemma/web/paint";
-import { defineSlot, defineWebPlugin, definePart, extendWebPlugin, usePlugin } from "@lemma/web";
+import { action, defineSlot, defineWebPlugin, definePart, extendWebPlugin, lazyViews, live, local, perform, provide, ref, run, view } from "@lemma/web";
+import * as reactive from "@lemma/web/reactive";
 import type { Part } from "@lemma/web";
 import { bundled } from "../bundled.ts";
 import { contracts } from "./contracts.ts";
 
 /**
  * What a web half's default export receives when it is a function: the page's
- * own module instances, so a plugin shares Solid's reactivity and the
- * contracts' tags with the app, and needs no build step (`html` is Solid's
- * tagged template, JSX without a compiler).
+ * own module instances, so a plugin shares the page's atoms (`reactive`), its
+ * Effect UI (`ui`, `html`), and the contracts' tags with the app, and needs no
+ * build step: views are Effect UI's builders, plain function calls.
  *
- *   export default ({ defineWebPlugin, contracts: { Slots, Actions }, html }) =>
+ *   export default ({ defineWebPlugin, view, contracts: { Slots, Actions } }) =>
  *     defineWebPlugin({ id: "hello", requires: { slots: Slots }, setup: ({ slots }, plugin) => { … } });
  */
 export const api = {
   defineWebPlugin,
-  /** In a component a plugin draws (its slot item, or what it hands a part): that plugin's `action`, `listen`, `after`, … */
-  usePlugin,
+  /** A component of no state of its own that follows the atoms it reads: most of a plugin's views (`@lemma/web`'s `view`). */
+  view,
+  /** What a component with a Model of its own spreads in to follow atoms too, and an instance's own atoms. */
+  live,
+  local,
+  /** A mount that hands a view its element, for a widget that works on the DOM itself. */
+  ref,
+  /** Components from a module loaded on their first draw, apart from the page's first script ("Views loaded on demand" in docs/views.md). */
+  lazyViews,
+  /** The page's atoms: `state`, `computed`, `effect`, `get`, `set`, … (`@lemma/web/reactive`). */
+  reactive,
+  /**
+   * Actions through Effect UI (`@lemma/web`'s data module, "Actions" in docs/views.md): `action` declares one,
+   * `perform` implements it with the plugin's own `plugin.action`, `provide` gives it to a component and everything
+   * under it, and a view issues one with `run`.
+   */
+  data: { action, perform, provide, run },
   /** A plugin made from another's definition, such as a bundled one's: a replacement that keeps the original's later updates. */
   extendWebPlugin,
   /**
@@ -63,9 +77,8 @@ export const api = {
    * not draw with CSS: `tokenColor` gives a token as a plain color, and `onLookChange` says when to draw again.
    */
   look: { paint, unpaint, currentTheme, onThemeChange, currentToken, tokenColor, onLookChange },
-  solid,
-  web,
-  store,
+  /** Effect UI (`@effect/ui`: `Component`, `UiSchema`, `Subscription`, `Mount`, `Command`, …) and its HTML host (`@effect/ui/html`: `Html`). */
+  ui,
   html,
   /**
    * The parts as the bundled plugins draw them, each following whatever replaces it (`Icon`, `Dialog`, `PlusIcon`,

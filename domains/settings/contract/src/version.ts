@@ -3,4 +3,4 @@
  * (`ContractVersions` in `@lemma/core`). Raised when a change breaks plugins written against it: something removed or
  * renamed, or a meaning changed; never for an addition.
  */
-export const SETTINGS_CONTRACT = "lemma/settings@1";
+export const SETTINGS_CONTRACT = "lemma/settings@2";

@@ -15,7 +15,8 @@ export const pendingMark = (requestId: string) => `steer:${requestId}`;
 const STEP_SLACK = 24;
 /** A tick's length by how far it is from the one pointed at, then the length of the rest. */
 const TICK_SCALES = [1, 0.667, 0.417];
-const TICK_SCALE_REST = 0.333;
+/** The length of a tick far from the one pointed at, or of every tick when none is: chat.css's `--scale` default. */
+export const TICK_SCALE_REST = 0.333;
 
 export interface Scrolled {
   /** The scroll position, and the view's and the content's heights. */
@@ -88,6 +89,53 @@ export const tickAt = (index: number, count: number): number => (count < 2 ? 0 :
 /** A tick's length: longest at the one pointed at, shorter by distance, then all alike. */
 export const tickScale = (index: number, pointed: number | undefined): number =>
   pointed === undefined ? TICK_SCALE_REST : (TICK_SCALES[Math.abs(index - pointed)] ?? TICK_SCALE_REST);
+
+/** What the ticks show besides their prompts: none pointed at, none lit, none current, and the first the tab stop. */
+export interface TickState {
+  /** The tick whose card shows, pointed at or focused: it and its neighbours are longer (`tickScale`). */
+  readonly pointed: number | undefined;
+  /** The ticks of the turns in view, lit. */
+  readonly seen: { readonly first: number; readonly last: number } | undefined;
+  /** The prompt being read (`aria-current`). */
+  readonly current: number;
+  /** The rail's one tab stop. */
+  readonly stop: number;
+}
+
+/** How a tick at `index` looks in `state`. */
+export const tickLook = (index: number, state: TickState) => ({
+  pointed: index === state.pointed,
+  seen: state.seen !== undefined && index >= state.seen.first && index <= state.seen.last,
+  scale: tickScale(index, state.pointed),
+  current: index === state.current,
+  stop: index === state.stop,
+});
+
+/**
+ * The ticks of `count` that may look different in `to` than in `from`: those near either tick pointed at, in either
+ * range lit, or either current or tab stop. A scroll or a pointer's move changes a few, however many there are.
+ */
+export const ticksChanged = (from: TickState, to: TickState, count: number): readonly number[] => {
+  const found = new Set<number>();
+  const near = (index: number | undefined) => {
+    if (index === undefined) return;
+    for (let at = index - TICK_SCALES.length + 1; at < index + TICK_SCALES.length; at++) found.add(at);
+  };
+  const range = (seen: TickState["seen"]) => {
+    if (seen !== undefined) for (let at = seen.first; at <= seen.last; at++) found.add(at);
+  };
+  if (from.pointed !== to.pointed) {
+    near(from.pointed);
+    near(to.pointed);
+  }
+  if (from.seen?.first !== to.seen?.first || from.seen?.last !== to.seen?.last) {
+    range(from.seen);
+    range(to.seen);
+  }
+  if (from.current !== to.current) found.add(from.current).add(to.current);
+  if (from.stop !== to.stop) found.add(from.stop).add(to.stop);
+  return [...found].filter((index) => index >= 0 && index < count).sort((a, b) => a - b);
+};
 
 /** The tick nearest `progress` (0 at the rail's top, 1 at its bottom) of `count`. */
 export const tickNear = (progress: number, count: number): number => Math.round(Math.max(0, Math.min(1, progress)) * (count - 1));

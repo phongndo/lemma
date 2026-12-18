@@ -3,8 +3,6 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import { Context, Effect, Exit, Layer, Schema, Scope } from "effect";
-import { Show, children, createComponent, createEffect, createRenderEffect, createRoot, createSignal } from "solid-js";
-import type { Component, JSX } from "solid-js";
 import { checkComposition, definePlugin, makeLoader } from "@lemma/core";
 import type { ApplicationServices, Loader, Plugin } from "@lemma/core";
 import { planComposition } from "@lemma/composition";
@@ -26,10 +24,11 @@ import {
   defineSlot,
   fallbackOf,
   Client,
-  usePlugin,
-  Contained,
-  partView,
-  SlotsContext,
+  pluginById,
+  view,
+  effect as createEffect,
+  root as createRoot,
+  signal as createSignal,
 } from "@lemma/web";
 import type { Part, SlotsService, ClientService } from "@lemma/web";
 import { PluginStopped } from "@lemma/core/plain";
@@ -134,7 +133,7 @@ describe("slots", () => {
         });
         // A plugin stopping removes its items in the core: only the slot's watcher hears it.
         await Effect.runPromise(loader.apply({ plugins: { a: {}, b: { enabled: false } } }));
-        await waitFor(() => logged.mock.calls.some(([message]) => message === "lemma web: a reader of test.items failed"));
+        await waitFor(() => logged.mock.calls.some(([message]) => message === "lemma web: a computation failed"));
         await Effect.runPromise(loader.apply({ plugins: { a: { enabled: false }, b: { enabled: false } } }));
         await waitFor(() => slots.list(Items).length === 0);
         dispose();
@@ -162,7 +161,11 @@ describe("slots", () => {
   it("shows a part's replacement over its defaults by phase, whatever the numbers, and a better default over another", async () => {
     // As `look.kit` and `look.file-icons` add theirs (`ui:check` checks theirs in the app).
     const providing = (id: string, item: { readonly id: string; readonly phase?: string; readonly order?: number }) =>
-      defineWebPlugin({ id, requires: { slots: Slots }, setup: ({ slots }) => void slots.add(look.FileIconPart, { ...item, component: () => null }) });
+      defineWebPlugin({
+        id,
+        requires: { slots: Slots },
+        setup: ({ slots }) => void slots.add(look.FileIconPart, { ...item, component: view("Nothing", () => null) }),
+      });
     const kit = providing("look.kit", { id: "kit.file-icon", phase: "default" });
     const fileIcons = providing("look.file-icons", { id: "file-icons", phase: "default", order: -1 });
     // A phase it does not name: it goes in `replace`, before every default, however high its order.
@@ -207,7 +210,12 @@ describe("slots", () => {
     expect(declared).toBeDefined();
     // `api.definePart` passes no fallback, and one passed anyway is refused.
     expect(fallbackOf(definePart("toggle"))).toBe(declared);
-    expect(() => definePart("toggle", () => null)).toThrow("part.toggle has a fallback from its declaration");
+    expect(() =>
+      definePart(
+        "toggle",
+        view("Other", (h) => h.span()),
+      ),
+    ).toThrow("part.toggle has a fallback from its declaration");
     expect(fallbackOf(TogglePart)).toBe(declared);
     expect(fallbackOf(definePart("test.bare"))).toBeUndefined();
   });
@@ -218,7 +226,7 @@ describe("slots", () => {
     // What each view exported beside its part draws: the parts its definition names, directly or through another
     // export (`PlusIcon` through `Icon`).
     const exports = new Map<string, string>();
-    for (const file of ["domains/look/contract/src/parts.tsx", "domains/threads/contract/src/parts.tsx", "domains/llm/contract/src/web/parts.tsx"]) {
+    for (const file of ["domains/look/contract/src/parts.ts", "domains/threads/contract/src/parts.ts", "domains/llm/contract/src/web/parts.ts"]) {
       for (const [, name, body] of readFileSync(join(repo, file), "utf8").matchAll(/^export const (\w+)\s*=([\s\S]*?);$/gm)) exports.set(name!, body!);
     }
     const partsOf = (name: string, seen = new Set<string>()): string[] => {
@@ -228,7 +236,7 @@ describe("slots", () => {
         /^[A-Z]\w*Part$/.test(word) ? [word] : exports.has(word) ? partsOf(word, seen) : [],
       );
     };
-    // The plugins kept on: `PINNED` in ui/boot.tsx and what they need (ui:check asserts the list).
+    // The plugins kept on: `PINNED` in ui/boot.ts and what they need (ui:check asserts the list).
     const drawn = new Set<string>();
     for (const dir of ["domains/frame/shell", "domains/frame/pages", "domains/settings/page", "domains/settings/plugins"].map((dir) =>
       join(repo, dir, "src"),
@@ -438,40 +446,21 @@ describe("defineWebPlugin", () => {
     ]);
   });
 
-  it("hands its helpers to setup and to what it draws (usePlugin), and ends what they started when it stops", async () => {
-    const Views = defineSlot<{ readonly component: Component }>("test.views");
+  it("hands its helpers to setup, which the components it makes keep, and ends what they started when it stops", async () => {
     const seen: string[] = [];
     let click: (() => void) | undefined;
-    const View: Component = () => {
-      const plugin = usePlugin();
-      seen.push(`drawn by ${plugin.id}`);
-      click = plugin.action("click", () => void seen.push("clicked"));
-      return null;
-    };
     const viewer = defineWebPlugin({
       id: "viewer",
-      requires: { slots: Slots },
-      setup: ({ slots }, plugin) => {
-        slots.add(Views, { id: "view", component: View });
+      setup: (_, plugin) => {
+        // What a component it makes would hold: its handle.
+        click = plugin.action("click", () => void seen.push("clicked"));
         plugin.every(1, () => void seen.push("tick"));
       },
     });
     await run([viewer], async (loader) => {
-      const slots = await Effect.runPromise(loader.core.run(Slots));
-      const item = slots.first(Views)!;
-      const dispose = createRoot((dispose) => {
-        createComponent(SlotsContext.Provider, {
-          value: () => slots,
-          get children() {
-            return createComponent(Contained, { slot: Views, item, component: item.component });
-          },
-        });
-        return dispose;
-      });
-      expect(seen.filter((entry) => entry !== "tick")).toEqual(["drawn by viewer"]);
       await waitFor(() => seen.includes("tick"));
       await Effect.runPromise(loader.apply({ plugins: { viewer: { enabled: false } } }));
-      await waitFor(() => slots.list(Views).length === 0);
+      await waitFor(() => pluginById("viewer") === undefined);
       const ticks = seen.length;
       // Its handlers do nothing once it has stopped, and its timer has ended with it.
       click!();
@@ -481,189 +470,23 @@ describe("defineWebPlugin", () => {
       await waitFor(() => fired >= 5);
       clearInterval(witness);
       expect(seen.length).toBe(ticks);
-      dispose();
     });
-    // Outside any plugin's slot item, there is no plugin to find.
-    expect(() => createRoot(() => usePlugin())).toThrow(/outside any plugin's slot item/);
   });
 
-  it("keeps a running plugin's helpers for what it draws when its replacement fails to start", async () => {
-    const Views = defineSlot<{ readonly component: Component }>("test.views");
-    const found: string[] = [];
-    const View: Component = () => {
-      found.push(usePlugin().id);
-      return null;
-    };
+  it("keeps a running plugin's handle when its replacement fails to start", async () => {
     const replaced = defineWebPlugin({
       id: "replaced",
       config: Schema.Struct({ broken: Schema.optional(Schema.Boolean) }),
-      requires: { slots: Slots },
-      setup: ({ slots }, plugin) => {
+      setup: (_, plugin) => {
         if (plugin.config.broken === true) throw new Error("cannot start");
-        slots.add(Views, { id: "view", component: View });
       },
     });
     await run([replaced], async (loader) => {
-      const slots = await Effect.runPromise(loader.core.run(Slots));
+      const running = pluginById("replaced");
+      expect(running).toBeDefined();
       expect(Exit.isFailure(await Effect.runPromiseExit(loader.apply({ plugins: { replaced: { config: { broken: true } } } })))).toBe(true);
-      // The instance it was to replace goes on, and what it draws still finds it.
-      const item = slots.first(Views)!;
-      createRoot((dispose) => {
-        createComponent(SlotsContext.Provider, {
-          value: () => slots,
-          get children() {
-            return createComponent(Contained, { slot: Views, item, component: item.component });
-          },
-        });
-        dispose();
-      });
-      expect(found).toEqual(["replaced"]);
-    });
-  });
-
-  it("draws what a plugin hands a part (its children) as that plugin's, though another plugin provides the part", async () => {
-    const Views = defineSlot<{ readonly component: Component }>("test.views");
-    const Box = definePart<{ readonly children: JSX.Element }>("test.box");
-    const Popup = definePart<{ readonly children: (close: () => void) => JSX.Element }>("test.popup");
-    const [BoxView, PopupView] = [partView(Box), partView(Popup)];
-    const seen: string[] = [];
-    const Probe: Component<{ readonly name: string }> = (props) => {
-      seen.push(`${props.name} as ${usePlugin().id}`);
-      return null;
-    };
-    const boxer = defineWebPlugin({
-      id: "boxer",
-      requires: { slots: Slots },
-      setup: ({ slots }) => {
-        slots.add(Box, { id: "box", component: (props) => [createComponent(Probe, { name: "the box" }), props.children] as unknown as JSX.Element });
-        slots.add(Popup, { id: "popup", component: (props) => props.children(() => {}) });
-      },
-    });
-    const caller = defineWebPlugin({
-      id: "caller",
-      requires: { slots: Slots },
-      setup: ({ slots }) =>
-        void slots.add(Views, {
-          id: "view",
-          component: () =>
-            [
-              createComponent(BoxView, {
-                get children() {
-                  return createComponent(Probe, { name: "box content" });
-                },
-              }),
-              createComponent(PopupView, { children: () => createComponent(Probe, { name: "popup content" }) }),
-              // The same handed on through a getter, as a spread or `splitProps` hands it: still a function to call.
-              createComponent(PopupView, {
-                get children() {
-                  return (close: unknown) => createComponent(Probe, { name: `popup content, by a getter, given ${typeof close}` });
-                },
-              }),
-            ] as unknown as JSX.Element,
-        }),
-    });
-    await run([boxer, caller], async (loader) => {
-      const slots = await Effect.runPromise(loader.core.run(Slots));
-      const item = slots.first(Views)!;
-      createRoot((dispose) => {
-        createComponent(SlotsContext.Provider, {
-          value: () => slots,
-          get children() {
-            return createComponent(Contained, { slot: Views, item, component: item.component });
-          },
-        });
-        dispose();
-      });
-      expect(seen).toEqual(["the box as boxer", "box content as caller", "popup content as caller", "popup content, by a getter, given function as caller"]);
-    });
-  });
-
-  it("keeps what a plugin hands a part up to date where the part draws it, and its own however it is handed", async () => {
-    const Views = defineSlot<{ readonly component: Component }>("test.views");
-    const Box = definePart<{ readonly name: string; readonly children: JSX.Element }>("test.box");
-    const BoxView = partView(Box);
-    // `<Show>` as JSX draws it, unkeyed.
-    const Unkeyed: Component<{ readonly when: boolean; readonly fallback: JSX.Element; readonly children: JSX.Element }> = Show;
-    const [on, setOn] = createSignal(false);
-    const drawn: string[] = [];
-    const seen: string[] = [];
-    const Probe: Component<{ readonly name: string }> = (props) => {
-      seen.push(`${props.name} as ${usePlugin().id}`);
-      return null;
-    };
-    const boxer = defineWebPlugin({
-      id: "boxer",
-      requires: { slots: Slots },
-      // Reads its children as `insert` does: a function, called with nothing in a computation of its own.
-      setup: ({ slots }) =>
-        void slots.add(Box, {
-          id: "box",
-          component: (props) => {
-            const shown = children(() => props.children);
-            createRenderEffect(() =>
-              drawn.push(
-                `${props.name}: ${shown
-                  .toArray()
-                  .filter((each) => typeof each === "string")
-                  .join("")}`,
-              ),
-            );
-            return null;
-          },
-        }),
-    });
-    const caller = defineWebPlugin({
-      id: "caller",
-      requires: { slots: Slots },
-      setup: ({ slots }) =>
-        void slots.add(Views, {
-          id: "view",
-          component: () =>
-            [
-              createComponent(BoxView, {
-                name: "a <Show>",
-                get children() {
-                  return createComponent(Unkeyed, {
-                    get when() {
-                      return on();
-                    },
-                    fallback: "off",
-                    children: "on",
-                  });
-                },
-              }),
-              createComponent(BoxView, {
-                name: "a condition",
-                get children() {
-                  return on() ? "on" : "off";
-                },
-              }),
-              createComponent(BoxView, {
-                name: "a function",
-                children: (() => [createComponent(Probe, { name: "a function's" }), on() ? "on" : "off"]) as unknown as JSX.Element,
-              }),
-            ] as unknown as JSX.Element,
-        }),
-    });
-    await run([boxer, caller], async (loader) => {
-      const slots = await Effect.runPromise(loader.core.run(Slots));
-      const item = slots.first(Views)!;
-      const dispose = createRoot((dispose) => {
-        createComponent(SlotsContext.Provider, {
-          value: () => slots,
-          get children() {
-            return createComponent(Contained, { slot: Views, item, component: item.component });
-          },
-        });
-        return dispose;
-      });
-      setOn(true);
-      dispose();
-      const names = ["a <Show>", "a condition", "a function"];
-      expect(names.map((name) => drawn.find((entry) => entry.startsWith(`${name}:`)))).toEqual(names.map((name) => `${name}: off`));
-      expect(names.map((name) => drawn.filter((entry) => entry.startsWith(`${name}:`)).at(-1))).toEqual(names.map((name) => `${name}: on`));
-      // Drawn again as it changed, and the caller's each time.
-      expect(new Set(seen)).toEqual(new Set(["a function's as caller"]));
+      // The instance it was to replace goes on, and is still the one found by its id.
+      expect(pluginById("replaced")).toBe(running);
     });
   });
 

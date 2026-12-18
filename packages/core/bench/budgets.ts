@@ -92,6 +92,16 @@ export const budgets = {
   sessionSearchMissMs: 50,
   sessionListUnindexedMs: 30,
   sessionTrajectoryMs: 30,
+  // The web app in Chromium (apps/web/scripts/perf.ts, 2026-12-17, Apple M4 Max): switching to a 1,000-message thread
+  // took 178 ms with SolidJS, its longest task 89 ms. Effect UI took 446 ms and 307 ms while a slot item's key held its
+  // drawer's whole path (ids of 24,000 characters), and 220-241 ms and 89-99 ms once it did not; about 204 ms and 100 ms
+  // drawing every turn. Drawing only the turns near the view, and the prompt rail's 500 ticks styled alike (2026-12-17,
+  // same machine): 32 ms in three runs, about two frames, with no long task (the browser reports those of 50 ms or
+  // more, so 0 is under 50). Timed to the end of the frame that paints it, as the keystrokes are (the check had run
+  // before the frame's resize observers scroll to the end, a frame late): 197-203 ms drawing every turn, and 18-19 ms
+  // windowed with the logs of the threads left lately kept, one frame. Advisory, as timings are.
+  "Web thread switch ms / later median": 50,
+  "Web thread switch longest task ms / later median": 75,
 } as const;
 
 const measurements: Record<string, Measurement> = {};

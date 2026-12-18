@@ -4,11 +4,11 @@ The shared parts' defaults that every view draws with: markdown, dialogs,
 menus, switches, search fields and lists, copy buttons, setting rows, choices,
 settings forms, icons, file icons, and provider logos. Adds a default in the
 phase `default`, with the id `kit.<part>` (`kit.dialog`), to each part
-[`@lemma/look`](../contract/src/parts.tsx) declares (`MarkdownPart`,
+[`@lemma/look`](../contract/src/parts.ts) declares (`MarkdownPart`,
 `DialogPart`, `PopoverPart`, `TogglePart`, `SearchFieldPart`, `SearchListPart`,
 `CopyButtonPart`, `SettingRowPart`, `SegmentedPart`, `ConfigFormPart`,
 `IconPart`, `FileIconPart`) and to `ProviderLogoPart`
-([`@lemma/llm/web`](../../llm/contract/src/web/parts.tsx)). No config. Its
+([`@lemma/llm/web`](../../llm/contract/src/web/parts.ts)). No config. Its
 components are also `@lemma/look-kit/defaults`, which the web app hands web
 halves as `api.defaults`, to wrap or fall back to.
 
@@ -18,7 +18,7 @@ halves as `api.defaults`, to wrap or fall back to.
   that names no phase. One with the id `look.kit` replaces all of them, and a
   part it leaves out draws as though `look.kit` were off.
 - **With it off**, a part with a plain fallback
-  ([`fallbacks.tsx`](../contract/src/fallbacks.tsx)) draws native markup:
+  ([`fallbacks.ts`](../contract/src/fallbacks.ts)) draws native markup:
   `IconPart` a text glyph, `TogglePart` a checkbox, `SegmentedPart` a select,
   `SearchFieldPart` a search input, and `ConfigFormPart` a text input per
   field. The other parts draw nothing, and file icons show only while
@@ -36,6 +36,19 @@ halves as `api.defaults`, to wrap or fall back to.
   one too). The popover's keys move over its `menuitem`, `menuitemradio`, and
   `option` elements. A replacement keeps both, or plugins' dialogs and menus
   lose their focus and keys.
+- **One menu at a time.** Opening a popover's menu closes any other open
+  menu, the kit's or `api.defaults`'. A menu opened from inside the one it
+  replaces gives focus back where that menu would have.
+- **Focus goes back past a replaced modal.** A dialog or search list that
+  replaces another, as the next of two questions does, gives focus back to
+  what had it before the first.
+- **Menus and dialogs draw over the page.** The dialog, the search list, and
+  the popover's menu draw at the end of the page's body (`Portal` from
+  `@lemma/web`), in a `[data-portal]` element, and leave a hidden `span` where
+  they are drawn; the popover's is in its trigger. The popover and the SVG drop
+  are made in the kit's setup with its handle, so what they listen to is the
+  kit's; `api.defaults`' own use the running kit's handle, or listen themselves
+  while it is off.
 - **Markdown.** The default renders blocks from `createBlockLexer`
   (`@lemma/look`), already sanitized. It keeps the DOM of each block whose
   source is unchanged, so a streaming message redraws only its tail and a

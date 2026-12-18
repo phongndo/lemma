@@ -11,7 +11,6 @@ import tailwindcss from "@tailwindcss/vite";
 import { compile } from "tailwindcss";
 import { defineConfig } from "vite";
 import type { Plugin } from "vite";
-import solid from "vite-plugin-solid";
 
 // Production: the host's transport plugin serves `dist`, `/rpc`, and `/api` from the same origin.
 // Dev: `LEMMA_DEV_HOST` sets the bind address (default loopback), `LEMMA_HOST_URL` the host to proxy to,
@@ -41,13 +40,13 @@ const folders = (dir: string) =>
   readdirSync(dir, { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
     .map((entry) => join(dir, entry.name));
-/** The page's packages under domains/: those that draw, so depend on Solid (web plugins, web contracts), not the host's. */
+/** The page's packages under domains/: those that draw, so depend on the plugin API (web plugins, web contracts), not the host's. */
 const webPackages = folders(domains)
   .flatMap(folders)
   .filter((dir) => {
     if (!existsSync(join(dir, "package.json"))) return false;
     const manifest = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
-    return "solid-js" in { ...manifest.dependencies, ...manifest.peerDependencies };
+    return "@lemma/web" in { ...manifest.dependencies, ...manifest.peerDependencies };
   })
   .map((dir) => join(dir, "src"));
 /** Where the bundled plugins' source is: the app's own, the page's packages under domains/, and the plugin API. */
@@ -156,7 +155,7 @@ function checkoutPage(release: boolean): Plugin {
 }
 
 export default defineConfig(({ mode }) => ({
-  plugins: [solid(), tailwindcss(), utilityCandidates(), precompress(), checkoutPage(mode === "release")],
+  plugins: [tailwindcss(), utilityCandidates(), precompress(), checkoutPage(mode === "release")],
   resolve: { conditions: ["lemma-source"] },
   server: {
     host: process.env.LEMMA_DEV_HOST ?? "127.0.0.1",

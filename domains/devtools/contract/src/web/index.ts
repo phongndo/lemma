@@ -1,6 +1,6 @@
 import { defineSlot } from "@lemma/web";
+import type { Accessor, SlotComponent } from "@lemma/web";
 import { Context } from "effect";
-import type { Accessor, Component } from "solid-js";
 
 /**
  * A panel in the devtools (`mod+shift+d`): the router, slots, and
@@ -10,7 +10,7 @@ import type { Accessor, Component } from "solid-js";
  */
 export interface DevtoolsPanel {
   readonly title: string;
-  readonly component: Component;
+  readonly component: SlotComponent;
   /** What the panel shows, as plain JSON: for reading the app without a screen (a log, a test, an agent). */
   readonly snapshot?: () => unknown;
 }
@@ -26,6 +26,13 @@ export const PLUGIN_PANEL = "devtools.plugins";
  */
 export const TRACE_PANEL = "devtools.trace";
 
+/** A subject asked of a panel (`DevtoolsService.asked`): what `show` named, and its place among the asks. */
+export interface AskedSubject {
+  readonly subject: string;
+  /** Higher for each later ask, of any panel. */
+  readonly seq: number;
+}
+
 export interface DevtoolsService {
   readonly open: Accessor<boolean>;
   /** Opens or closes them; without `open`, toggles. */
@@ -37,6 +44,12 @@ export interface DevtoolsService {
   readonly show: (panel: string, subject?: string) => void;
   /** The subject last asked of `panel` (see `show`), for it to select. Reactive. */
   readonly subject: (panel: string) => string | undefined;
+  /**
+   * The subject last asked of `panel` (see `show`), and that ask's `seq`. Reactive. Follow it to take a subject asked
+   * again, the same one included: each `show` that names a subject has a higher `seq`, and the value for `panel` stays
+   * the same object until `panel` is asked again. A provider written before it may lack it: follow `subject` then.
+   */
+  readonly asked?: (panel: string) => AskedSubject | undefined;
   /** Every panel's `snapshot`, by panel id. */
   readonly snapshot: () => Readonly<Record<string, unknown>>;
 }
@@ -47,5 +60,5 @@ export class Devtools extends Context.Service<Devtools, DevtoolsService>()("lemm
 export const DevtoolsActionIds = { eventLog: "event-log.open" } as const;
 export { DEVTOOLS_CONTRACT } from "../version.ts";
 export { clearsOnEscape, rowKeys } from "./keys.ts";
-export { Chips, FilterField, SelectableTable } from "./controls.tsx";
-export type { TableColumn } from "./controls.tsx";
+export { Chips, FilterField, SelectableTable } from "./controls.ts";
+export type { TableColumn } from "./controls.ts";

@@ -1,5 +1,4 @@
 import { Context } from "effect";
-import type { Accessor, Component } from "solid-js";
 import type { ConnectionStatus, Host } from "@lemma/client";
 import type {
   ChannelDeclaration,
@@ -33,7 +32,8 @@ import type {
   Transition,
 } from "@lemma/router";
 import { defineSlot } from "./slots.ts";
-import type { Region, SlotItem, SlotsService } from "./slots.ts";
+import type { Region, SlotComponent, SlotItem, SlotsService } from "./slots.ts";
+import type { Accessor } from "./reactive.ts";
 
 /*
  * The web app's runtime: the API its plugins are written against. The boot
@@ -201,10 +201,28 @@ export interface WebPluginsService extends PluginsService {
 /** The web app's own plugins, which this page runs; its `runtime` lists the capabilities this file declares. */
 export class WebPlugins extends Context.Service<WebPlugins, WebPluginsService>()("lemma-web/WebPlugins") {}
 
+/**
+ * Where answering a question stands on this page. `Open`: to answer. `Answering` and `Dismissing`: sent, and not yet
+ * taken by the host, so a view draws it pending and it takes no other reply. `Failed`: the host refused the reply, to
+ * answer again. The host waits on the question in each case.
+ */
+export type QuestionState =
+  | { readonly _tag: "Open" }
+  | { readonly _tag: "Answering"; readonly answer: InteractionAnswer }
+  | { readonly _tag: "Dismissing" }
+  | { readonly _tag: "Failed"; readonly error: string };
+
 export interface InteractionsService {
-  /** Questions the host is waiting on, oldest first: a login's API key, a tool that asks to confirm. */
+  /**
+   * Questions the host is waiting on, oldest first: a login's API key, a tool that asks to confirm. One stays until the
+   * host takes its answer or dismissal, or closes it.
+   */
   readonly open: Accessor<readonly InteractionRequest[]>;
+  /** Where answering the question `id` stands; `Open` for one this page does not know. */
+  readonly state: (id: string) => QuestionState;
+  /** Sends an answer, unless a reply to the question is on its way: it is `Answering` until the host takes it. */
   readonly answer: (id: string, answer: InteractionAnswer) => void;
+  /** Sends a dismissal, unless a reply to the question is on its way: it is `Dismissing` until the host takes it. */
   readonly dismiss: (id: string) => void;
   /**
    * Shows questions somewhere else: all of them (the palette does while open)
@@ -241,7 +259,7 @@ export class PageTrace extends Context.Service<PageTrace, PageTraceService>()("l
  * provides the version it implements, this one, so a plugin written for
  * another is left out, saying so, rather than failing at some later call.
  */
-export const WEB_API = 5;
+export const WEB_API = 6;
 /** Required by a plugin written for version `version` of these contracts (see `WEB_API`). */
 export const WebApi = (version: number): Context.Key<`lemma-web/api@${number}`, number> => Context.Service(`lemma-web/api@${version}`);
 
@@ -263,7 +281,7 @@ export const WebApi = (version: number): Context.Key<`lemma-web/api@${number}`, 
  */
 export interface Page {
   readonly route: AnyRoute;
-  readonly component: Component;
+  readonly component: SlotComponent;
   /**
    * A link to this page is about to be followed (hovered or focused): start fetching what it will show, so it is there
    * on arrival. `isRoute(match, route)` gives the typed params. Only warms: the page must work without it.

@@ -1,14 +1,12 @@
 import { defineSlot } from "@lemma/web";
-import type { Region } from "@lemma/web";
+import type { Accessor, Region, SlotComponent } from "@lemma/web";
 import { Context } from "effect";
-import type { Accessor, Component } from "solid-js";
+import type { DialogsService } from "./dialogs.ts";
 
-export interface DialogsService {
-  /** The open dialog's id; one at a time. Dialog plugins show themselves when theirs is current. */
-  readonly current: Accessor<string | undefined>;
-  readonly open: (id: string | undefined) => void;
-}
-
+/**
+ * Which dialog shows, one at a time, and what it is about (`DialogState`). A dialog plugin opens its dialog with its
+ * subject, draws it from `state` while it shows (keyed by its opening's `seq`), and closes its own opening.
+ */
 export class Dialogs extends Context.Service<Dialogs, DialogsService>()("lemma-web/Dialogs") {}
 
 export interface LayoutService {
@@ -52,7 +50,8 @@ export const SidebarFooter = defineSlot<Region<{ readonly onPick: () => void }>>
 /** An item in a menu about one thing: a session, a project. */
 export interface MenuAction<Subject, Control = undefined> {
   readonly label: (subject: Subject) => string;
-  readonly icon?: Component;
+  /** Drawn before the label, isolated: a component (`iconView("trash")` from `@lemma/look` makes an icon one). */
+  readonly icon?: SlotComponent;
   /** Shown in red: it destroys something. */
   readonly danger?: boolean;
   /**
@@ -60,9 +59,11 @@ export interface MenuAction<Subject, Control = undefined> {
    * Deleting one thing says `CONFIRM_DELETE` (`@lemma/look`), as everywhere one thing is deleted in place.
    */
   readonly confirm?: (subject: Subject) => string | undefined;
+  /** Whether it applies to the subject: a menu lists it through `menuActions`, where a throw leaves it out as its plugin's fault. */
   readonly when?: (subject: Subject) => boolean;
   /** Starts a group: a separator comes before it. */
   readonly section?: boolean;
+  /** What it throws, or what a promise it returns rejects with, is its plugin's fault (`slots.fail`), and the item leaves. */
   readonly run: (subject: Subject, control: Control) => void;
 }
 
@@ -77,44 +78,50 @@ export const inDesktop = typeof window !== "undefined" && "lemmaDesktop" in wind
 /** Nothing has focus: it rests on the page's body (or nowhere). What the frame's plugins move focus from, when it is lost. */
 export const nothingFocused = (element: Element | null): boolean => element === null || element instanceof HTMLBodyElement;
 
-/** The handlers `holdWhileRead` gives a passing message's element. */
-export interface ReadingHandlers {
-  readonly onPointerEnter: () => void;
-  readonly onPointerLeave: () => void;
-  readonly onFocusIn: (event: FocusEvent) => void;
-  readonly onFocusOut: (event: FocusEvent) => void;
-}
-
 /**
  * Holds a passing message (a toast, a notice) while it is read: while the pointer is on it, or keyboard focus is in it.
  * Focus a click leaves on one of its buttons (Copy) does not hold it, so it still goes once the pointer leaves. `held`
- * hears each change; spread the result on the message's element.
+ * hears each change. It attaches to the message's element (`h.div.onMount(ref(holdWhileRead(held)))`), and returns
+ * what detaches it.
  */
-export const holdWhileRead = (held: (holding: boolean) => void): ReadingHandlers => {
-  let pointed = false;
-  let focused = false;
-  const tell = () => held(pointed || focused);
-  return {
-    onPointerEnter: () => {
+export const holdWhileRead =
+  (held: (holding: boolean) => void) =>
+  (element: Element): (() => void) => {
+    let pointed = false;
+    let focused = false;
+    const tell = () => held(pointed || focused);
+    const enter = () => {
       pointed = true;
       tell();
-    },
-    onPointerLeave: () => {
+    };
+    const leave = () => {
       pointed = false;
       tell();
-    },
-    onFocusIn: (event) => {
+    };
+    const focusIn = (event: Event) => {
       focused = event.target instanceof Element && event.target.matches(":focus-visible");
       tell();
-    },
-    onFocusOut: (event) => {
+    };
+    const focusOut = (event: Event) => {
       // Moving within it, the next `focusin` says whether it holds.
-      if (event.currentTarget instanceof Element && event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+      if (element.contains((event as FocusEvent).relatedTarget as Node | null)) return;
       focused = false;
       tell();
-    },
+    };
+    element.addEventListener("pointerenter", enter);
+    element.addEventListener("pointerleave", leave);
+    element.addEventListener("focusin", focusIn);
+    element.addEventListener("focusout", focusOut);
+    return () => {
+      element.removeEventListener("pointerenter", enter);
+      element.removeEventListener("pointerleave", leave);
+      element.removeEventListener("focusin", focusIn);
+      element.removeEventListener("focusout", focusOut);
+    };
   };
-};
 
-export { ActionMenu } from "./menu.tsx";
+export { ActionMenu, failItem, itemsWhere, menuActions, runItem } from "./menu.ts";
+export { holdModal, modalShown } from "./modals.ts";
+export { createDialogs, DialogClosed, dialogMoved, dialogOpen } from "./dialogs.ts";
+export type { DialogMove, DialogOpening, DialogsService, DialogState } from "./dialogs.ts";
 export { FRAME_CONTRACT } from "./version.ts";

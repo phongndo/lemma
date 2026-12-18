@@ -1,9 +1,8 @@
-import { createEffect, createMemo, createSignal, on, untrack } from "solid-js";
-import type { Accessor } from "solid-js";
+import { effect, memo, on, signal, untrack } from "@lemma/web";
+import type { Accessor, SlotsService } from "@lemma/web";
 import type { SessionInfo, TurnEndReason } from "@lemma/sessions";
 import { attentionOf, isUnseenEnd, tells, ThreadWaits, waitingOn } from "@lemma/threads";
 import type { ThreadAttention, ThreadsService, UnseenEnd } from "@lemma/threads";
-import type { SlotsService } from "@lemma/web";
 import { recordOf } from "@lemma/web/storage";
 import { sharedRecord } from "./shared.ts";
 import type { Handle } from "./shared.ts";
@@ -41,13 +40,13 @@ export const createAttention = (
 ): AttentionStore => {
   /** The person is looking at this window: the page shows, and its window has focus. */
   const looking = () => document.visibilityState === "visible" && document.hasFocus();
-  const [attending, setAttending] = createSignal(looking());
+  const [attending, setAttending] = signal(looking());
   const lookAgain = () => setAttending(looking());
   plugin.listen(document, "visibilitychange", lookAgain);
   plugin.listen(window, "focus", lookAgain);
   plugin.listen(window, "blur", lookAgain);
 
-  const [unseen, setUnseen] = createSignal<Readonly<Record<string, UnseenEnd>>>({});
+  const [unseen, setUnseen] = signal<Readonly<Record<string, UnseenEnd>>>({});
   const listed = () => new Set(untrack(threads.list).map((session) => session.id));
   const stored = sharedRecord(plugin, UNSEEN_KEY, isUnseen, (after, before) => {
     const mine = listed();
@@ -76,7 +75,7 @@ export const createAttention = (
       );
     });
   // Once the list is in, the ends kept for its threads are this page's.
-  createEffect(
+  effect(
     on(threads.loaded, (ready) => {
       if (!ready) return;
       const mine = listed();
@@ -113,19 +112,19 @@ export const createAttention = (
   };
   // The thread shown, to a person looking, is seen (an end kept from before a reload, or another tab's, too); one that
   // is gone has nothing to see.
-  createEffect(() => {
+  effect(() => {
     const id = threads.activeId();
     if (id !== undefined && attending() && id in unseen()) markSeen(id);
   });
-  createEffect(() => {
+  effect(() => {
     if (!threads.loaded()) return;
     const known = new Set(threads.list().map((session) => session.id));
     const gone = Object.keys(untrack(unseen)).filter((id) => !known.has(id));
     for (const id of gone) markSeen(id);
   });
   /** When this page saw each turn start, and each thread begin waiting: what attention counts from. */
-  const [startedAt, setStartedAt] = createSignal<Readonly<Record<string, number>>>({});
-  createEffect(
+  const [startedAt, setStartedAt] = signal<Readonly<Record<string, number>>>({});
+  effect(
     on(threads.running, (now, before) => {
       const started = now.filter((id) => !(before ?? []).includes(id));
       // A turn that stopped with no end heard (the agent's activity fell behind): it ended, unseen.
@@ -134,7 +133,7 @@ export const createAttention = (
       setStartedAt(Object.fromEntries([...Object.entries(at).filter(([id]) => now.includes(id)), ...started.map((id) => [id, at[id] ?? Date.now()] as const)]));
     }),
   );
-  const waits = createMemo(() => {
+  const waits = memo(() => {
     const items = slots.list(ThreadWaits);
     const waiting = new Map<string, string>();
     for (const session of threads.list()) {
@@ -145,11 +144,13 @@ export const createAttention = (
   });
   // Derived with the waits rather than after them, so a thread begins waiting once, at one time: an effect would set
   // it a moment later, and a reader in between would see a wait begin twice.
-  const waitingSince = createMemo<Readonly<Record<string, number>>>((at) => {
+  let since: Readonly<Record<string, number>> = {};
+  const waitingSince = memo(() => {
     const now = Date.now();
-    return Object.fromEntries([...waits().keys()].map((id) => [id, at[id] ?? now] as const));
-  }, {});
-  const attention = createMemo((): ReadonlyMap<string, ThreadAttention> => {
+    since = Object.fromEntries([...waits().keys()].map((id) => [id, since[id] ?? now] as const));
+    return since;
+  });
+  const attention = memo((): ReadonlyMap<string, ThreadAttention> => {
     const ends = unseen();
     const turns = threads.running();
     const ids = new Set([...turns, ...waits().keys(), ...Object.keys(ends)]);

@@ -1,4 +1,4 @@
-import { createSignal } from "solid-js";
+import { get, set, state } from "@lemma/web/reactive";
 import { describeError } from "@lemma/client";
 import type { ClientService, NotifyService, Toast } from "@lemma/web";
 
@@ -11,8 +11,10 @@ const KEPT = 50;
  * draws them (`toasts`) does, dismissing each when its time is up.
  */
 export function createNotify(client: ClientService): { readonly notify: NotifyService; readonly dispose: () => void } {
-  const [toasts, setToasts] = createSignal<readonly Toast[]>([]);
-  const [claims, setClaims] = createSignal<readonly ((toast: Toast) => boolean)[]>([]);
+  const toasts = state<readonly Toast[]>([]);
+  const setToasts = (next: (all: readonly Toast[]) => readonly Toast[]) => set(toasts, next);
+  const claims = state<readonly ((toast: Toast) => boolean)[]>([]);
+  const setClaims = (next: (all: readonly ((toast: Toast) => boolean)[]) => readonly ((toast: Toast) => boolean)[]) => set(claims, next);
   let seq = 0;
   const toast = (notice: Omit<Toast, "id">): number => {
     const id = ++seq;
@@ -32,7 +34,7 @@ export function createNotify(client: ClientService): { readonly notify: NotifySe
   });
   return {
     notify: {
-      toasts,
+      toasts: () => get(toasts),
       toast,
       dismiss: (id: number) => setToasts((all) => all.filter((toast) => toast.id !== id)),
       dismissWhere: (drop: (toast: Toast) => boolean) => setToasts((all) => all.filter((item) => !drop(item))),
@@ -44,7 +46,7 @@ export function createNotify(client: ClientService): { readonly notify: NotifySe
         setClaims((all) => [...all, claim]);
         return () => setClaims((all) => all.filter((other) => other !== claim));
       },
-      claimed: (toast: Toast) => claims().some((claim) => claim(toast)),
+      claimed: (toast: Toast) => get(claims).some((claim) => claim(toast)),
     },
     dispose,
   };

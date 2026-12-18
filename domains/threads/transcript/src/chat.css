@@ -278,24 +278,38 @@
   pointer-events: auto;
 }
 
+/*
+ * The ticks spaced evenly from the strip's top to its bottom (`tickAt`), the first and last at its ends: each takes no
+ * room (its margins take back its height), so its middle is where it is placed, however many share the strip.
+ */
 .prompt-ticks {
   position: absolute;
   inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
 }
 
-/* A button for the keys; the strip's target takes the pointer. Only transform and opacity change, so neither restyles any layout. */
+/*
+ * A button for the keys; the strip's target takes the pointer. A tick has no style of its own but its length near the
+ * one pointed at (`--scale`), so a long thread's ticks are styled as one. Only transform and colour change, so
+ * neither restyles any layout.
+ */
 .prompt-tick {
-  position: absolute;
-  left: 0;
+  --scale: 0.333;
+  flex: none;
   width: 24px;
   height: 2px;
+  margin-block: -1px;
   padding: 0;
   border: 0;
   border-radius: var(--radius-2xs);
-  background: color-mix(in srgb, var(--text-3) 55%, transparent);
-  transform: translateY(-50%) scaleX(var(--scale));
+  background-color: color-mix(in srgb, var(--text-3) 55%, transparent);
+  transform: scaleX(var(--scale));
   transform-origin: left;
-  transition: transform 0.15s ease-out;
+  transition:
+    transform 0.15s ease-out,
+    background-color 0.15s ease-out;
   pointer-events: none;
 }
 
@@ -303,22 +317,13 @@
   outline-offset: 3px;
 }
 
+/* Lit: the text's colour at 90% over the tick's own. */
+.prompt-tick.seen {
+  background-color: color-mix(in srgb, var(--text) 90%, color-mix(in srgb, var(--text-3) 55%, transparent));
+}
+
 .prompt-tick.pointed {
-  background: var(--text);
-}
-
-.prompt-tick::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: var(--text);
-  opacity: 0;
-  transition: opacity 0.15s ease-out;
-}
-
-.prompt-tick.seen::after {
-  opacity: 0.9;
+  background-color: var(--text);
 }
 
 /* Previous and next: shown while the rail is pointed at, and reached from its target (they start where it ends), so they never cover the text unasked. */
@@ -414,13 +419,11 @@
 }
 
 /*
- * Once the thread has been laid out whole (`data-drawn`), a turn out of view is not styled, laid out, or painted
- * (`content-visibility`), so each frame of a streaming answer costs the turns on screen, however long the thread. It
- * holds the place of the size it was last drawn at, so the places in the thread stay put (a turn added out of view
- * holds an average turn's until it is drawn). A turn so contained clips what it paints to its box: the box reaches
- * past the column by `--turn-bleed` into the margin, where rows hang (`.row-head`) and a page's buttons sit beside it
- * (`tools.html`, which measures the room there), and the line between turns is drawn within the column. Where the
- * margin is narrower, the chat clips the rest of the box, as it would anything wider than it.
+ * A long thread draws only the turns near the view (`createTurnWindow`); the rest stand in as space of their sizes
+ * (`.transcript-space`), each turn's measured as its border box, so a turn has no margin of its own: the gap between
+ * turns is padding, with the line between them drawn 8px into it. The box reaches past the column by `--turn-bleed`
+ * into the margin, where rows hang (`.row-head`) and a page's buttons sit beside it (`tools.html`, which measures the
+ * room there), and the line is drawn within the column.
  */
 .turn {
   --turn-bleed: 48px;
@@ -429,17 +432,18 @@
   gap: 10px;
   margin-inline: calc(-1 * var(--turn-bleed));
   padding: 14px var(--turn-bleed) 6px;
-  contain-intrinsic-block-size: auto 480px;
 }
 
-.content[data-drawn] > .transcript > .turn {
-  content-visibility: auto;
+/* Out of scroll anchoring, so the browser anchors on a turn: a space resized as turns are drawn or measured above the view moves nothing on screen. */
+.transcript-space {
+  flex: none;
+  overflow-anchor: none;
 }
 
-.turn + .turn {
-  margin-top: 8px;
-  padding-top: 23px;
-  background: linear-gradient(var(--border), var(--border)) var(--turn-bleed) 0 / calc(100% - 2 * var(--turn-bleed)) 1px no-repeat;
+.turn + .turn,
+.transcript-space + .turn {
+  padding-top: 31px;
+  background: linear-gradient(var(--border), var(--border)) var(--turn-bleed) 8px / calc(100% - 2 * var(--turn-bleed)) 1px no-repeat;
 }
 
 /*
@@ -992,8 +996,8 @@
   height: 14px;
 }
 
-.turn[data-end="cancelled"] + .turn {
-  margin-top: 0;
+.turn[data-end="cancelled"] + .turn,
+.transcript-space[data-end="cancelled"] + .turn {
   padding-top: 22px;
   background: none;
 }

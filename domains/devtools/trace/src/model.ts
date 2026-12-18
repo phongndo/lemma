@@ -1,5 +1,5 @@
 import { formatDuration } from "@lemma/client/format";
-import { batch, createSignal, onCleanup } from "solid-js";
+import { batch, currentOwner, get, onCleanup, set, stateOf } from "@lemma/web";
 import type { CompositionChange, SpanRecord } from "@lemma/contracts";
 import { TraceChannels } from "@lemma/devtools";
 import type { ClientService, PageTraceService } from "@lemma/web";
@@ -44,13 +44,21 @@ export const pageTrace = (trace: PageTraceService): TraceSource => ({
 });
 
 /**
- * A trace while a view shows it: the spans kept, then those that end, and the composition's changes. Made in a
- * component (its follow ends with it); `refresh` reads both again.
+ * A trace while a view shows it: the spans kept, then those that end, and the composition's changes. Made in an
+ * owner (a `root`, or a view instance's `owned`), whose end ends its follow; `refresh` reads both again.
  */
 export function createTrace(source: TraceSource) {
-  const [spans, setSpans] = createSignal<readonly SpanRecord[]>([]);
-  const [changes, setChanges] = createSignal<readonly CompositionChange[]>([]);
-  const [error, setError] = createSignal<string>();
+  // The owner's, so they go when it ends.
+  const owner = currentOwner()!;
+  const spansState = stateOf<readonly SpanRecord[]>(owner, []);
+  const changesState = stateOf<readonly CompositionChange[]>(owner, []);
+  const errorState = stateOf<string | undefined>(owner, undefined);
+  const spans = () => get(spansState);
+  const changes = () => get(changesState);
+  const error = () => get(errorState);
+  const setSpans = (next: readonly SpanRecord[]) => set(spansState, next);
+  const setChanges = (next: readonly CompositionChange[]) => set(changesState, next);
+  const setError = (next: string | undefined) => set(errorState, next);
   // The ids of the spans held, kept beside them, so a batch is checked against them without building a set each time.
   let ids = new Set<string>();
   const replace = (next: readonly SpanRecord[]) => {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { startHost } from "./hosts.ts";
-import { boot, checkPlugin } from "./shared.ts";
-import type { Channel, Contracts } from "./shared.ts";
+import { boot, checkPlugin, drawn } from "./shared.ts";
+import type { Api, Channel, Contracts } from "./shared.ts";
 
 // 6: what plugins add to the places the defaults use: the extension slots, the palette, and the composer's completions.
 export const slots = async (): Promise<string> => {
@@ -18,14 +18,10 @@ export const slots = async (): Promise<string> => {
   const marker = (slot: string, extra: Record<string, unknown> = {}) =>
     page.evaluate(
       async ({ slot, extra }) => {
-        const contracts = (await import("/src/ui/api.ts" as string)).api.contracts;
-        const component = () => {
-          const element = document.createElement("span");
-          element.className = `check-marker check-${slot}`;
-          element.textContent = slot;
-          return element;
-        };
-        const remove = window.checkSlots.add(contracts[slot], { id: `check.${slot}`, order: 1_000, component, ...extra });
+        const { api } = (await import("/src/ui/api.ts" as string)) as { readonly api: Api };
+        const contracts = api.contracts as unknown as Record<string, Parameters<typeof window.checkSlots.add>[0]>;
+        const component = api.view(`CheckMarker:${slot}`, (h) => h.span.class(`check-marker check-${slot}`).children(slot));
+        const remove = window.checkSlots.add(contracts[slot]!, { id: `check.${slot}`, order: 1_000, component, ...extra } as never);
         (window.removals ??= []).push(remove);
       },
       { slot, extra },
@@ -90,10 +86,13 @@ export const slots = async (): Promise<string> => {
   await page.waitForSelector(".palette", { state: "detached", timeout: 5_000 }).catch(() => assert.fail("the palette's key did not close it"));
   // Completions: the bundled `@` finds the project's files, and Enter writes the pick in place of the word.
   await page.click("textarea");
-  await page.keyboard.type("see @compo");
+  // A word only the file matches: fff ranks by its scan and by what was opened lately, so `compo` may put the folder
+  // `src/components` first. While a word's answers are on their way the list shows the last word's (busy), and Enter
+  // picks the row marked then: the file is picked once this word's answers are in and mark it.
+  await page.keyboard.type("see @composer");
   await page
-    .waitForSelector(".completions .completion >> text=Composer.tsx", { timeout: 5_000 })
-    .catch(() => assert.fail("typing @ does not offer the project's files"));
+    .waitForSelector('.completions [role=listbox][aria-busy="false"] .completion[aria-selected="true"] >> text=Composer.tsx', { timeout: 5_000 })
+    .catch(() => assert.fail("typing @ does not offer the project's files, first"));
   // Its rows draw the `file-icon` part, which the `file-icons` plugin fills by type.
   assert.equal(
     await page.locator('.completion:has-text("Composer.tsx") .file-type[data-type="react"]').count(),
@@ -105,7 +104,8 @@ export const slots = async (): Promise<string> => {
   await page.waitForSelector(".completions", { state: "detached" });
   // A plugin's source answers its own trigger; Escape closes the menu until the word is left, and Tab picks.
   await page.evaluate(async () => {
-    const { ComposerCompletions, ComposerSuggestionPart } = (await import("/src/ui/api.ts" as string)).api.contracts as Contracts;
+    const { api } = (await import("/src/ui/api.ts" as string)) as { readonly api: Api };
+    const { ComposerCompletions, ComposerSuggestionPart } = api.contracts;
     const slots = window.checkSlots;
     (window.removals ??= []).push(
       slots.add(ComposerCompletions, {
@@ -119,12 +119,9 @@ export const slots = async (): Promise<string> => {
     // Its rows draw through the `composer.suggestion` part, which a plugin replaces.
     window.removeSuggestion = slots.add(ComposerSuggestionPart, {
       id: "check.suggestion",
-      component: (props: { suggestion: { label: string } }) => {
-        const element = document.createElement("span");
-        element.className = "replaced-suggestion";
-        element.textContent = props.suggestion.label;
-        return element;
-      },
+      component: api.view<{ readonly suggestion: { readonly label: string } }>("CheckSuggestion", (h, props) =>
+        h.span.class("replaced-suggestion").children(props.suggestion.label),
+      ),
     });
   });
   await page.keyboard.type("#x");
@@ -134,6 +131,7 @@ export const slots = async (): Promise<string> => {
   await page.keyboard.press("Escape");
   await page.waitForSelector(".completions", { state: "detached" });
   await page.keyboard.type("y");
+  await drawn(page);
   assert.equal(await page.locator(".completions").count(), 0, "a dismissed word reopens its menu while it is typed on");
   await page.keyboard.type(" #z");
   await page.evaluate(() => window.removeSuggestion!());
@@ -175,13 +173,29 @@ export const slots = async (): Promise<string> => {
     .first()
     .click({ timeout: 5_000 });
   assert.equal(await page.inputValue("textarea"), "@README.md @src/", "picking a folder does not leave it open to type on");
-  await page.waitForSelector('.completions [role="listbox"][aria-busy="false"]', { timeout: 5_000 });
-  const outside: string[] = await page.evaluate(() =>
-    [...document.querySelectorAll(".completion")]
-      .map((row) => `${row.querySelector(".menu-hint")?.textContent ?? ""}/${row.querySelector(".menu-label")?.textContent ?? ""}`)
-      .filter((path) => !path.startsWith("src/") || path === "src/src"),
-  );
-  assert.deepEqual(outside, [], "inside a picked folder, the menu offers what is outside it");
+  // The page draws the pick a moment after the click, still showing the last answer until then: the menu is read once
+  // it has settled on only what is inside the folder, or, failing that, as it is after a while.
+  const outside = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll(".completion")]
+        .map((row) => `${row.querySelector(".menu-hint")?.textContent ?? ""}/${row.querySelector(".menu-label")?.textContent ?? ""}`)
+        .filter((path) => !path.startsWith("src/") || path === "src/src"),
+    );
+  await page
+    .waitForFunction(
+      () => {
+        const rows = [...document.querySelectorAll(".completion")];
+        const inside = (row: Element) => {
+          const path = `${row.querySelector(".menu-hint")?.textContent ?? ""}/${row.querySelector(".menu-label")?.textContent ?? ""}`;
+          return path.startsWith("src/") && path !== "src/src";
+        };
+        return document.querySelector('.completions [role="listbox"][aria-busy="false"]') !== null && rows.length > 0 && rows.every(inside);
+      },
+      undefined,
+      { timeout: 5_000 },
+    )
+    .catch(() => {});
+  assert.deepEqual(await outside(), [], "inside a picked folder, the menu offers what is outside it");
   await page.fill("textarea", "");
   // `/` completes a command, then its arguments, across the space: Tab only completes, and Enter on the last runs it.
   // A plugin's command (`PromptCommands`) shows beside the bundled ones; it runs here rather than being sent.
@@ -207,7 +221,11 @@ export const slots = async (): Promise<string> => {
   }
   await page.keyboard.type("checkp");
   await menuRow("/checkpick").waitFor({ timeout: 5_000 });
-  // The ghost after the cursor: the rest of the active command, and what it takes.
+  // The ghost after the cursor: the rest of the active command, and what it takes. The row was there for `/` already,
+  // and the page draws the word typed since a moment later, so the ghost is waited for before it is read.
+  await page
+    .waitForFunction(() => document.querySelector(".composer-ghost-text")?.textContent === "ick <speed>", undefined, { timeout: 5_000 })
+    .catch(() => {});
   assert.equal(
     await page.locator(".composer-ghost-text").textContent({ timeout: 5_000 }),
     "ick <speed>",
@@ -257,7 +275,8 @@ export const slots = async (): Promise<string> => {
   expectNoErrors("completing in the composer");
   // An inspector tab: it lists for the selected plugin. Over a thread with requests, whose latest one the Cost tab reads.
   await page.evaluate(async () => {
-    const { PluginTabs, Settings, Threads } = (await import("/src/ui/api.ts" as string)).api.contracts as Contracts;
+    const { api } = (await import("/src/ui/api.ts" as string)) as { readonly api: Api };
+    const { PluginTabs, Settings, Threads } = api.contracts;
     const lemma = window.lemma;
     const threads = (await lemma.service(Threads))!;
     window.threadBefore = threads.activeId();
@@ -266,7 +285,7 @@ export const slots = async (): Promise<string> => {
       id: "check.tab",
       order: 1_000,
       label: () => "Checked",
-      component: () => document.createElement("span"),
+      component: api.view("CheckTab", (h) => h.span()),
     });
     (window.removals ??= []).push(remove);
     (await lemma.service(Settings))!.open("plugins");

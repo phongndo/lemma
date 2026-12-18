@@ -21,6 +21,8 @@ const fakeConnection = () => {
   const statusListeners = new Set<(status: ConnectionStatus) => void>();
   const eventListeners = new Set<(event: RuntimeEvent) => void>();
   const opened: Opened[] = [];
+  /** What the host does with a stream before its opening returns, if anything. */
+  let answer: ((stream: Opened) => void) | undefined;
   const connection: Followable = {
     status: () => status,
     onStatus: (listener) => {
@@ -46,6 +48,7 @@ const fakeConnection = () => {
           closed: false,
         };
         opened.push(stream);
+        answer?.(stream);
         return () => void (stream.closed = true);
       }) as Followable["channel"]["open"],
     },
@@ -54,13 +57,15 @@ const fakeConnection = () => {
     connection,
     opened,
     setStatus: (next: Partial<ConnectionStatus>) => {
-      status = { ...status, ...next };
+      // A fake's statuses are what each test says, whichever fields they mix.
+      status = { ...status, ...next } as ConnectionStatus;
       for (const listener of statusListeners) listener(status);
     },
     emit: (event: RuntimeEvent) => {
       for (const listener of eventListeners) listener(event);
     },
     listeners: () => statusListeners.size + eventListeners.size,
+    answerAtOnce: (then: ((stream: Opened) => void) | undefined) => void (answer = then),
   };
 };
 
@@ -133,6 +138,61 @@ describe("follow", () => {
     fake.emit(listing);
     expect(fake.opened).toHaveLength(4);
     close();
+  });
+
+  it("follows a stream that sends or ends before its opening returns", () => {
+    const fake = fakeConnection();
+    fake.answerAtOnce((stream) => stream.send("subscribed"));
+    const elements: unknown[] = [];
+    const close = follow(fake.connection, "test.feed", undefined, (element) => void elements.push(element));
+    expect(elements).toEqual(["subscribed"]);
+    // It has sent: a listing, then an ending, says nothing about the ending, and it waits for the next listing.
+    fake.answerAtOnce(undefined);
+    fake.emit(listing);
+    fake.opened[0]!.end(notFound);
+    expect(fake.opened).toHaveLength(1);
+    // An opening that ends at once, nothing serving it, waits too.
+    fake.answerAtOnce((stream) => stream.end(notFound));
+    fake.emit(listing);
+    expect(fake.opened).toHaveLength(2);
+    fake.answerAtOnce(undefined);
+    fake.emit(listing);
+    expect(fake.opened).toHaveLength(3);
+    close();
+    expect(fake.opened[2]!.closed).toBe(true);
+  });
+
+  it("stays stopped when closed from an element or an ending heard before its opening returns", () => {
+    const fake = fakeConnection();
+    fake.setStatus({ state: "reconnecting" });
+    // Closed from the first element, which comes before `open` returns: the stream closes, and nothing opens again.
+    const closeOnElement = follow(fake.connection, "test.feed", undefined, () => closeOnElement());
+    fake.answerAtOnce((stream) => stream.send("subscribed"));
+    fake.setStatus({ state: "connected", generation: 2 });
+    expect(fake.opened).toHaveLength(1);
+    expect(fake.opened[0]!.closed).toBe(true);
+    fake.answerAtOnce(undefined);
+    fake.setStatus({ state: "connected", generation: 3 });
+    fake.emit(listing);
+    expect(fake.opened).toHaveLength(1);
+    expect(fake.listeners()).toBe(0);
+    // Closed from an ending heard before `open` returns: it stays closed, though that ending (`Withdrawn`) opens again.
+    fake.setStatus({ state: "reconnecting" });
+    const closeOnEnd = follow(
+      fake.connection,
+      "test.feed",
+      undefined,
+      () => {},
+      () => closeOnEnd(),
+    );
+    fake.answerAtOnce((stream) => stream.end(withdrawn));
+    fake.setStatus({ state: "connected", generation: 4 });
+    expect(fake.opened).toHaveLength(2);
+    fake.answerAtOnce(undefined);
+    fake.setStatus({ state: "connected", generation: 5 });
+    fake.emit(listing);
+    expect(fake.opened).toHaveLength(2);
+    expect(fake.listeners()).toBe(0);
   });
 
   it("stops following when closed from its onEnd, as one that gives up on an ending does", () => {

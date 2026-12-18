@@ -1,7 +1,7 @@
 /*
  * An SVG file of a person's own as an image (an MCP server's icon, a custom provider's logo): checked, and drawn from
  * a `data:` URL in an `<img>`, never inline, so scripts and handlers in it do not run and its ids cannot clash with the
- * page's. `SvgDrop` (a part, `parts.tsx`) takes one picked or dropped.
+ * page's. `SvgDrop` (a part, `parts.ts`) takes one picked or dropped.
  */
 
 /** The largest SVG file taken: it is written into a config file. */

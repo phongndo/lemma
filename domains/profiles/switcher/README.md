@@ -32,6 +32,13 @@ which renames it in place, stops its host, copies its command or folder, and
 deletes it, after a dialog that says all its data goes with it. New profile, in
 the section's head, makes one. A profile deleted in the desktop app also closes
 its windows and clears what their pages kept (`lemmaDesktop.profileRemoved`).
+A profile being opened or stopped is neither opened nor stopped again until
+that ends, whichever profile's ends first. Its row says Starting… or
+Stopping… meanwhile. The delete dialog closes when its profile is no longer
+listed, as when another client deleted it. The list shows the answer to the
+listing asked for last, so an earlier one answering late is dropped. A listing
+that fails keeps the profiles shown and reports why, so an open dialog and a
+name being typed stay. A host that serves no `profiles.list` shows none.
 
 The web half joins the settings button's menu (`SettingsMenu` in
 [`@lemma/settings`](../../settings/contract/src/index.ts)) only once there is

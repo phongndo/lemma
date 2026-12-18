@@ -6,13 +6,14 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./web": "./src/web.tsx"
+    "./web": "./src/web.ts"
   },
   "scripts": {
     "check": "tsrs --noEmit",
     "test": "vitest run"
   },
   "dependencies": {
+    "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830",
     "@lemma/agent": "workspace:*",
     "@lemma/commands": "workspace:*",
     "@lemma/core": "workspace:*",
@@ -21,8 +22,7 @@
     "@lemma/sessions": "workspace:*",
     "@lemma/threads": "workspace:*",
     "@lemma/web": "workspace:*",
-    "effect": "4.1.6",
-    "solid-js": "1.9.20"
+    "effect": "4.1.6"
   },
   "devDependencies": {
     "@lemma/agent-loop": "workspace:*",
@@ -32,11 +32,12 @@
     "@lemma/sessions-files": "workspace:*",
     "@lemma/tools-registry": "workspace:*",
     "@types/node": "24.19.4",
+    "happy-dom": "21.0.4",
     "tsrs": "7.1.0-beta.tsrs5",
     "vitest": "5.1.2"
   },
   "lemma": {
     "host": "./src/index.ts",
-    "web": "./src/web.tsx"
+    "web": "./src/web.ts"
   }
 }

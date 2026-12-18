@@ -207,7 +207,10 @@ export const sidebar = async (): Promise<string> => {
   await atBackground("forward");
   // The palette's Go back and Go forward, which the desktop app binds to keys: forward is offered only with somewhere ahead.
   const palette = async (title: string) => {
+    // One that is closing goes a frame on: typed into, it would take the text with it.
+    await page.waitForSelector(".palette-input", { state: "detached", timeout: 5_000 });
     await page.keyboard.press("ControlOrMeta+k");
+    await page.waitForSelector(".palette-input input", { timeout: 5_000 });
     await page.fill(".palette-input input", title);
   };
   await palette("Go forward");
@@ -215,11 +218,14 @@ export const sidebar = async (): Promise<string> => {
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await palette("Go back");
-  await page.waitForSelector(".palette-row >> text=Go back", { timeout: 5_000 });
+  // Enter picks the active row: the one meant, once the filtered rows have drawn.
+  await page.waitForSelector(".palette-row[data-active=true] >> text=Go back", { timeout: 5_000 });
   await page.keyboard.press("Enter");
   await atThread("Go back");
   await palette("Go forward");
-  await page.waitForSelector(".palette-row >> text=Go forward", { timeout: 5_000 }).catch(() => assert.fail("Go forward is not offered after going back"));
+  await page
+    .waitForSelector(".palette-row[data-active=true] >> text=Go forward", { timeout: 5_000 })
+    .catch(() => assert.fail("Go forward is not offered after going back"));
   await page.keyboard.press("Enter");
   await atBackground("Go forward");
   await page.keyboard.press("ControlOrMeta+Alt+KeyA");

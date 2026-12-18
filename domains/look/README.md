@@ -1,6 +1,6 @@
 # look
 
-How everything looks: the scheme, themes, accents, fonts, and sizes, and the shared parts every view draws with. Its contract is [`@lemma/look`](contract/src/look.ts), with the parts in [`parts.tsx`](contract/src/parts.tsx).
+How everything looks: the scheme, themes, accents, fonts, and sizes, and the shared parts every view draws with. Its contract is [`@lemma/look`](contract/src/look.ts), with the parts in [`parts.ts`](contract/src/parts.ts).
 
 | Plugin                                     | Halves | What it does                                                                          |
 | ------------------------------------------ | ------ | ------------------------------------------------------------------------------------- |

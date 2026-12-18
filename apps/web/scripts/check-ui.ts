@@ -15,6 +15,7 @@ import { sidebar } from "./check-ui/sidebar.ts";
 import { slots } from "./check-ui/slots.ts";
 import { toggling } from "./check-ui/toggling.ts";
 import { turns } from "./check-ui/turns.ts";
+import { windowing } from "./check-ui/windowing.ts";
 
 /**
  * The web app's replaceability, checked on the real composition: the dev
@@ -79,6 +80,11 @@ import { turns } from "./check-ui/turns.ts";
  *    one; a profile made in its dialog gets a row, renames in place, and goes
  *    once its dialog asks; while there are two, the settings button shows the
  *    profile the page is.
+ * 14. A long thread draws the turns near the view, the rest as space, and
+ *    keeps what shows in place as it scrolls up; its rail's ticks, a place
+ *    in the history, a prompt's link, and a find's match each draw the turn
+ *    they go to, the turn holding the focus stays drawn, and a streaming turn
+ *    keeps the view at the end.
  *
  * Run it in the browser shell: `nix develop .#browser -c pnpm --filter @lemma/web-app ui:check`.
  * `--lane=<name>` runs that lane alone (given again, those lanes). `--shard=i/n`
@@ -162,7 +168,7 @@ const attempt = async (lane: () => Promise<string>): Promise<string> => {
 try {
   // In this order, every other lane makes two shares that end about together: the longest lane, toggling, with the
   // shortest five; and the longest first, as AT_ONCE start.
-  const all = [toggling, sidebar, examples, addresses, pages, turns, parts, separate, devtools, pane, slots, rail];
+  const all = [toggling, sidebar, examples, addresses, pages, turns, parts, separate, devtools, pane, slots, rail, windowing];
   const unknown = (only ?? []).filter((name) => !all.some((lane) => lane.name === name));
   if (unknown.length > 0) throw new Error(`UI check: no lane ${unknown.join(", ")}; the lanes are ${all.map((lane) => lane.name).join(", ")}`);
   const lanes = all.filter((lane) => only === undefined || only.includes(lane.name)).filter((_, at) => at % shards === shard - 1);

@@ -55,6 +55,12 @@ const commit = async (root: string, file: string, content: string, message: stri
   });
 };
 
+/**
+ * The tests that run git start a process per step, up to a dozen in a test: well under a second on a laptop, but past
+ * vitest's 5 s when the whole suite loads the machine.
+ */
+const GIT_TIMEOUT = 60_000;
+
 const ws = makeWorkspace({ home: "/nonexistent-home", worktrees: "/nonexistent-home/worktrees" });
 const run = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(effect);
 const failure = async <A>(effect: Effect.Effect<A, WorkspaceError>): Promise<WorkspaceError> => {
@@ -63,7 +69,7 @@ const failure = async <A>(effect: Effect.Effect<A, WorkspaceError>): Promise<Wor
   return result.failure;
 };
 
-describe("status", () => {
+describe("status", { timeout: GIT_TIMEOUT }, () => {
   it("expands ~ and treats relative paths as missing", async () => {
     expect(await run(ws.status("relative/dir"))).toEqual({ path: "relative/dir", exists: false });
     expect(await run(makeWorkspace({ home: dir, worktrees: path.join(dir, "trees") }).status("~"))).toEqual({ path: dir, exists: true });
@@ -152,7 +158,7 @@ const withRemote = async () => {
   return root;
 };
 
-describe("branches", () => {
+describe("branches", { timeout: GIT_TIMEOUT }, () => {
   it("lists local branches by recency, then remote-tracking ones without a local branch", async () => {
     const root = await withRemote();
     const listed = await run(ws.branches(root));
@@ -172,7 +178,7 @@ describe("branches", () => {
   });
 });
 
-describe("checkout", () => {
+describe("checkout", { timeout: GIT_TIMEOUT }, () => {
   it("switches to an existing branch and returns the new status", async () => {
     const root = await withRemote();
     expect(await run(ws.checkout(root, "old"))).toMatchObject({ path: root, git: { branch: "old", changes: 0 } });
@@ -213,7 +219,7 @@ describe("checkout", () => {
   });
 });
 
-describe("plugin", () => {
+describe("plugin", { timeout: GIT_TIMEOUT }, () => {
   it("provides Workspace", async () => {
     const state = await Effect.runPromise(
       Effect.scoped(
@@ -293,7 +299,7 @@ const fakeSearcher = () => {
   return { plugin, asked, remove: () => Effect.runPromise(remove) };
 };
 
-describe("channels", () => {
+describe("channels", { timeout: GIT_TIMEOUT }, () => {
   it("serves every workspace call and file search, each with what it does", () =>
     served(async (client) => {
       const listed = (await client.channel.list()).filter((channel) => channel.source === "workspace.local");
@@ -383,7 +389,7 @@ describe("channels", () => {
   });
 });
 
-describe("browse", () => {
+describe("browse", { timeout: GIT_TIMEOUT }, () => {
   const names = (listing: { entries: readonly { name: string }[] }) => listing.entries.map((entry) => entry.name);
 
   it("lists child directories of a path ending in a slash, marking repositories", async () => {
@@ -430,7 +436,7 @@ describe("matchName", () => {
   });
 });
 
-describe("createDirectory", () => {
+describe("createDirectory", { timeout: GIT_TIMEOUT }, () => {
   it("creates missing parents, returns the new status, and refuses existing paths", async () => {
     const target = path.join(dir, "new", "project");
     const status = await run(ws.createDirectory(target));
@@ -442,7 +448,7 @@ describe("createDirectory", () => {
   });
 });
 
-describe("worktrees", () => {
+describe("worktrees", { timeout: GIT_TIMEOUT }, () => {
   it("creates a worktree under the worktree root on a new branch from the base", async () => {
     const root = await repo();
     await commit(root, "b.txt", "two\n", "second");
@@ -496,7 +502,7 @@ describe("worktrees", () => {
   });
 });
 
-describe("places", () => {
+describe("places", { timeout: GIT_TIMEOUT }, () => {
   it("files a worktree, and a folder inside one, under its repository's main work tree", async () => {
     const root = await repo();
     await fs.mkdir(path.join(root, "pkg"));
@@ -570,7 +576,7 @@ describe("places", () => {
   });
 });
 
-describe("worktree lifecycle", () => {
+describe("worktree lifecycle", { timeout: GIT_TIMEOUT }, () => {
   it("lists a repository's linked worktrees, from it or from one of them", async () => {
     const root = await repo();
     const ws2 = makeWorkspace({ home: dir, worktrees: path.join(dir, "trees") });

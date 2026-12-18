@@ -278,7 +278,7 @@
   font-size: var(--font-size-xs);
 }
 
-/* table: it takes the room it has, as the columns it leaves out when narrow (`NARROW` in table.tsx) keep the rest legible. */
+/* table: it takes the room it has, as the columns it leaves out when narrow (`NARROW` in table.ts) keep the rest legible. */
 .trj-table {
   width: 100%;
   border-spacing: 0;

@@ -48,6 +48,8 @@ export interface HostOptions {
   readonly plugins?: (provider: string) => Readonly<Record<string, unknown>>;
   /** Plugin files in its plugins directory when it starts, by name. */
   readonly files?: Readonly<Record<string, string>>;
+  /** Writes more into its home once it is seeded, before it starts: a lane's own threads. */
+  readonly prepare?: (home: string) => Promise<void>;
 }
 
 /** The provider the check's hosts use: the scripted one, with a model that reasons, so the composer offers its levels. */
@@ -141,6 +143,7 @@ export const startHost = async (options: HostOptions = {}): Promise<Host> => {
     prepare: async (home) => {
       await seedHome(home, { threads: options.threads ?? true });
       for (const [name, source] of Object.entries(options.files ?? {})) await put(join(home, "plugins", name), source);
+      await options.prepare?.(home);
     },
   });
   const { url, token } = JSON.parse(await readFile(join(lemma.home, "transport.json"), "utf8")) as { url: string; token: string };

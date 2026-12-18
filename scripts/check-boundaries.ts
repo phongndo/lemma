@@ -51,7 +51,7 @@ for (const file of walk(join(core, "src")).filter((path) => /\.(ts|tsx|mts)$/.te
 
 report("Kernel boundary violations", problems, "kernel boundary: ok");
 
-// The router and its Solid bindings are libraries others could use: each depends only on what it lists here,
+// The router and its view bindings are libraries others could use: each depends only on what it lists here,
 // imports nothing else from this workspace (not even the core: entries come and go through `setEntries`), and names
 // no harness concept.
 const checkLibrary = (name: string, dir: string, allowed: readonly string[]) => {
@@ -78,7 +78,7 @@ const checkLibrary = (name: string, dir: string, allowed: readonly string[]) => 
   report(`${name} boundary violations`, problems, `${name} boundary: ok`);
 };
 checkLibrary("router", "packages/router", ["effect"]);
-checkLibrary("router-solid", "packages/router-solid", ["@lemma/router", "solid-js"]);
+checkLibrary("router-ui", "packages/router-ui", ["@lemma/router", "@lemma/web", "@effect/ui", "effect"]);
 
 // Each domain is a folder under domains/: its contract (`domains/<domain>/contract`, the package `@lemma/<domain>`) and
 // its plugins (`domains/<domain>/<name>`). A contract declares and implements no plugin: of this workspace it depends
@@ -184,7 +184,7 @@ for (const file of walk(join(root, "packages/contracts/src")).filter((path) => /
 // Plugin files resolve bare imports through the host's packages (packages/host/src/local.ts), so a domain's contract
 // the host's own plugins are written against, but the host does not list, is one a plugin file cannot import.
 const hostDependencies = dependenciesOf(JSON.parse(readFileSync(join(root, "packages/host/package.json"), "utf8")));
-/** Whether a contract's main entry draws (imports Solid, or the web's plugin API): one only a web half could import. */
+/** Whether a contract's main entry draws (imports Effect UI, or the web's plugin API): one only a web half could import. */
 const draws = (pkg: { readonly dir: string; readonly manifest: { readonly exports?: unknown } }) => {
   const exports = pkg.manifest.exports as string | Readonly<Record<string, string>> | undefined;
   const main = typeof exports === "string" ? exports : exports?.["."];
@@ -195,7 +195,7 @@ const draws = (pkg: { readonly dir: string; readonly manifest: { readonly export
     seen.add(file);
     for (const match of readFileSync(file, "utf8").matchAll(importPattern)) {
       const specifier = match[1]!;
-      if (/^solid-js(\/|$)/.test(specifier) || /^@lemma\/(ui|web)(\/|$)/.test(specifier)) return true;
+      if (/^@effect\/ui(\/|$)/.test(specifier) || /^@lemma\/(ui|web)(\/|$)/.test(specifier)) return true;
       if (specifier.startsWith(".") && visit(resolve(dirname(file), specifier))) return true;
     }
     return false;
@@ -246,7 +246,7 @@ const runtimeCode = [
   ...walk(join(root, "packages/host/src")).filter((path) => path !== bundledList),
   ...walk(join(root, "packages/composition/src")),
   ...walk(join(root, "apps/web/src/runtime")),
-  ...["boot.tsx", "files.ts"].map((name) => join(root, "apps/web/src/ui", name)),
+  ...["boot.ts", "files.ts"].map((name) => join(root, "apps/web/src/ui", name)),
   ...walk(join(root, "packages/web/src")),
   ...walk(contracts),
 ].filter(isCode);
@@ -394,7 +394,7 @@ for (const file of walk(web).filter((path) => /\.(ts|tsx)$/.test(path))) {
       continue;
     }
     const to = relative(web, resolve(dirname(file), specifier));
-    if (to.startsWith("runtime/") && !inRuntime && name !== "ui/boot.tsx") {
+    if (to.startsWith("runtime/") && !inRuntime && name !== "ui/boot.ts") {
       uiProblems.push(`apps/web/src/${name}: imports the runtime "${specifier}" (require its capability from @lemma/web)`);
     } else if (inRuntime && !to.startsWith("runtime/")) {
       uiProblems.push(`apps/web/src/${name}: imports "${specifier}" (the runtime uses its own files and the runtime's packages)`);
@@ -402,9 +402,9 @@ for (const file of walk(web).filter((path) => /\.(ts|tsx)$/.test(path))) {
   }
 }
 // A part's fallback is plain markup that draws while no plugin provides the part: it draws no part (their views sit
-// beside it, in the look contract's parts.tsx) and no component (`look.kit`'s, gone with it).
-const fallbacks = join(root, "domains/look/contract/src/fallbacks.tsx");
-for (const match of readFileSync(fallbacks, "utf8").matchAll(/^import\s+(?!type\b)[^;]*from\s+["']\.\/parts\.tsx["']/gm)) {
+// beside it, in the look contract's parts.ts) and no component (`look.kit`'s, gone with it).
+const fallbacks = join(root, "domains/look/contract/src/fallbacks.ts");
+for (const match of readFileSync(fallbacks, "utf8").matchAll(/^import\s+(?!type\b)[^;]*from\s+["']\.\/parts\.ts["']/gm)) {
   uiProblems.push(`${relative(root, fallbacks)}: ${match[0]} (a fallback is plain markup: it draws no part)`);
 }
 const webPackages = [...domainPackages.filter((pkg) => dependenciesOf(pkg.manifest).includes("@lemma/web")).map((pkg) => pkg.dir), join(root, "packages/web")];
@@ -424,27 +424,29 @@ for (const pkg of pluginPackages.filter((pkg) => webPackages.includes(pkg.dir)))
       if (pattern.test(text)) rule(why);
     }
     // What a slot holds is drawn contained (`Contained`, `Each`, `First` in @lemma/web), so a throw fails that item alone,
-    // named for its plugin, rather than freezing every view updated after it. `look.kit`'s components draw no slot's
-    // items: they are the parts' defaults, which `First` draws contained.
-    if (!file.startsWith(join(root, "domains/look/kit/src/components/")) && /import\s*\{[^}]*\bDynamic\b[^}]*\}\s*from\s*["']solid-js\/web["']/.test(text)) {
-      rule("draws with Dynamic (draw slot items with Contained, Each, or First from @lemma/web, so a throw fails alone)");
+    // named for its plugin, rather than failing the view that drew it. A plugin calls no item's component itself.
+    if (/\.component\)?\(\s*h\s*[,)]/.test(text)) {
+      rule("draws an item's component itself (draw slot items with Contained, Each, or First from @lemma/web, so a throw fails alone)");
     }
     // App keys are Actions, and an overlay handles keys on its own element.
     if (!ownsKeys.includes(pkg.dir) && /(?:\b(?:document|window)\.addEventListener\(|\blisten\(\s*(?:document|window)\s*,)\s*["']key/.test(text)) {
       rule("listens to keys page-wide (add an Action, or handle keys on your own element)");
     }
-    // What a plugin starts beyond its own elements goes through its handle (`plugin` in setup, `usePlugin()` in a
-    // component it draws): it ends when the plugin stops, and what throws in it is the plugin's fault, named for it,
+    // What a plugin starts beyond its own elements goes through its handle (`plugin`, which its setup hands the
+    // components it makes): it ends when the plugin stops, and what throws in it is the plugin's fault, named for it,
     // rather than an error nobody hears.
     for (const [pattern, why] of [
       [/\b(?:window|document)(?:\.fonts)?\.addEventListener\(/, "listens page-wide outside its plugin (plugin.listen)"],
       [/\bsetInterval\(/, "repeats on a timer outside its plugin (plugin.every)"],
-      [/\bon[A-Z]\w*=\{\s*(?:\([^()]*\)|\w+)\s*=>\s*void\b/, "drops what an event handler returns (plugin.action, so a rejection is its fault)"],
+      [
+        /\.on\(\s*["'][\w-]+["']\s*,\s*(?:\([^()]*\)|\w+)\s*=>\s*\(?\s*void\s+[\w.]+\s*\(/,
+        "drops a promise an event handler starts (plugin.action, so a rejection is its fault)",
+      ],
     ] as const) {
       if (pattern.test(text)) rule(why);
     }
     // And one whose body, in braces, drops a promise it starts (`void save()`).
-    for (const start of text.matchAll(/\bon[A-Z]\w*=\{\s*(?:\([^()]*\)|\w+)\s*=>\s*\{/g)) {
+    for (const start of text.matchAll(/\.on\(\s*["'][\w-]+["']\s*,\s*(?:\([^()]*\)|\w+)\s*=>\s*\{/g)) {
       let depth = 0;
       let end = start.index + start[0].length - 1;
       for (; end < text.length; end++) {

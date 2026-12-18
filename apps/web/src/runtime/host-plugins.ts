@@ -1,4 +1,4 @@
-import { createSignal } from "solid-js";
+import { get, set, state } from "@lemma/web/reactive";
 import type { PluginChange, PluginStatus } from "@lemma/contracts";
 import type { ClientService, HostPluginsService, NotifyService } from "@lemma/web";
 
@@ -10,9 +10,16 @@ const NONE: readonly string[] = [];
  * Changes throw; whoever asked reports how it went.
  */
 export function createHostPlugins(client: ClientService, notify: NotifyService): { readonly plugins: HostPluginsService; readonly dispose: () => void } {
-  const [list, setList] = createSignal<readonly PluginStatus[]>([]);
+  const list = state<readonly PluginStatus[]>([]);
+  const setList = (next: readonly PluginStatus[]) => set(list, next);
+  /** The connection a call goes over: answers and events arrive in order on one, but not across two. */
+  const connection = () => client.status().generation;
+  // A list applies only while the connection it was asked on is the current one. On that connection, whatever arrives
+  // last (the list, or a change it says) is the newest; an older connection's list arriving late is not.
   const refresh = async () => {
-    setList(await client.plugins());
+    const asked = connection();
+    const next = await client.plugins();
+    if (connection() === asked) setList(next);
   };
   const stops = [
     client.onConnect(() => void refresh().catch((error) => notify.report(error, "Sync failed"))),
@@ -22,7 +29,7 @@ export function createHostPlugins(client: ClientService, notify: NotifyService):
   ];
   return {
     plugins: {
-      list,
+      list: () => get(list),
       runtime: () => client.info()?.runtime ?? NONE,
       refresh,
       restart: async (target: PluginStatus, options?: { force?: boolean }) => {

@@ -55,7 +55,10 @@ All fields are optional.
 
 The web app's Providers page adds and removes these rows for you, through the
 host's `add`/`remove` config edits. A key typed there is stored as a login's,
-and the row reads `<ID>_API_KEY` instead of holding it.
+and the row reads `<ID>_API_KEY` instead of holding it. Removing a row
+(`Llm.removeCustom`) forgets its stored key first, so a provider added later
+under its id starts without one. When the key cannot be forgotten, the row
+stays.
 
 - A custom provider needs `id` (no `/`), `api`, `baseUrl`, and `models`.
 - `api` is one of pi-ai's wire APIs: `openai-completions`, `openai-responses`,

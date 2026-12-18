@@ -1,6 +1,6 @@
 import { vi } from "vitest";
-import { createRoot } from "solid-js";
 import type { SessionInfo } from "@lemma/sessions";
+import { root } from "@lemma/web";
 import type { ClientService } from "@lemma/web";
 import type { Handle } from "../src/shared.ts";
 
@@ -96,6 +96,7 @@ export const fakeClient = () => {
   const streams: Followed[] = [];
   const client = {
     connected: () => true,
+    onEvent: () => () => {},
     channel: {
       call: (channel: { readonly id: string } | string, payload: unknown) => {
         const id = typeof channel === "string" ? channel : channel.id;
@@ -137,7 +138,7 @@ export const fakeClient = () => {
 };
 
 /** Runs `make` in a reactive root, as a plugin's setup runs: its effects run, and `dispose` ends them. */
-export const rooted = <A>(make: () => A): A & { readonly dispose: () => void } => createRoot((dispose) => ({ ...make(), dispose }));
+export const rooted = <A>(make: () => A): A & { readonly dispose: () => void } => root((dispose) => ({ ...make(), dispose }));
 
 /** A session as the list holds one: empty (blank) unless `lastSeq` says. */
 export const info = (id: string, extra: Partial<SessionInfo> = {}): SessionInfo => ({ id, cwd: "/work", createdAt: 1, updatedAt: 1, lastSeq: 0, ...extra });

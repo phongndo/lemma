@@ -144,7 +144,9 @@ holds no more than its call made (the result's `details.emptyAt`).
 - **A finished background agent's notice** shows as the agent where its thread
   heard it (`ContextViews`).
 - **Stop** shows on an agent at work, or a queued background one. It calls
-  `delegate.stop`, or `agent.cancel` with no host half to serve it.
+  `delegate.stop`, or `agent.cancel` when the host serves no `delegate.stop`.
+  It is disabled while a stop of that agent runs. Any other failure is
+  reported, and cancels nothing.
 - **Above the composer**, while the thread's agents work: their pictures, and
   how long they have worked ("Waiting on 2 agents" once the thread is idle).
 - **An agent's thread's header** names the thread it works for, and goes back

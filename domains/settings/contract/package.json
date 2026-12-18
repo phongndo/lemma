@@ -12,14 +12,15 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@68707830",
     "@lemma/contracts": "workspace:*",
     "@lemma/router": "workspace:*",
     "@lemma/web": "workspace:*",
-    "effect": "4.1.6",
-    "solid-js": "1.9.20"
+    "effect": "4.1.6"
   },
   "devDependencies": {
     "@types/node": "24.19.4",
+    "happy-dom": "21.0.4",
     "tsrs": "7.1.0-beta.tsrs5",
     "vitest": "5.1.2"
   }

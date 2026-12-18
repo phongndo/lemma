@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createRoot, createSignal } from "solid-js";
+import { root as createRoot, signal as createSignal } from "@lemma/web/reactive";
 import type { PluginStatus } from "@lemma/contracts";
 import type { NotifyService, PluginsService } from "@lemma/web";
 import { configSetting } from "../src/config.ts";

@@ -21,7 +21,7 @@ plugin could serve:
 
 - **This machine's host and setup:** `serve`, `stop`, `restart`, `logs`,
   `service`, `env`, `token`, `config`, `trust`, `profile`, `doctor`,
-  `plugins check`. They need no host running.
+  `plugins check`, `plugins new`, `plugins add`. They need no host running.
 - **This lemma:** `version`, which says what installed it, and `update`, which
   installs another release that way: with the installer the release carries,
   or the package manager that installed it (`src/installers.ts`;

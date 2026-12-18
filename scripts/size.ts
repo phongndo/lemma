@@ -30,7 +30,23 @@ const BUDGET: Readonly<Record<string, number>> = {
   // runs.
   "packages/host": 23_000,
   "packages/composition": 7_500,
-  "packages/web": 14_500,
+  // Raised from 14,500 for Effect UI: what the web app's view library, SolidJS, gave as a dependency the runtime now
+  // holds itself, since Effect UI has none of it and every plugin draws with it. That is reactive state that plugins
+  // share (reactive.ts, over Effect's atoms) and views that follow it, keep an instance's own state, portal, and draw
+  // into a plugin's own DOM (live.ts), and text fields that keep fast typing, which Effect UI would write back over.
+  // Raised from 19,500 for actions (data.ts): what a view does, issued as an Effect UI Command, which every plugin
+  // declares and performs the same way and a test checks as data, so the runtime holds it. And views loaded on demand
+  // (lazyViews), which keep what the first paint does not show out of the page's first script. Raised from 20,500 for
+  // work kept per target (ops.ts): a run's or a read's end applies only while its target still holds its seq, which the
+  // Plugins page, the keys and appearance pages, the branch menu, the mode menu, and the MCP switches each got wrong on
+  // their own, in plugins of six domains. Raised from 21,500 for the guard on what a view makes as it draws: a view
+  // draws under no owner, and an effect, a computed, a root, or a cleanup its render makes under none is reported, as a
+  // state already was. Each is one per draw that nothing ends, which no plugin could see in another's view. Raised from
+  // 21,600 for owners that end what they hold: a root made under an owner that has ended ends at once, one ended early
+  // leaves its owner's list, and a throw in onMount is its owner's fault, not an error the page never catches. Raised
+  // from 21,650 for one message per draw: a view sends Effect UI one message for the changes before it draws, not one
+  // per change, which took a sixth off drawing a list whose rows each follow several atoms.
+  "packages/web": 21_700,
   "packages/client": 5_500,
 };
 

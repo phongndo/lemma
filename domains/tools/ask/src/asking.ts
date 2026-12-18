@@ -1,5 +1,5 @@
-import { createSignal } from "solid-js";
-import type { Accessor } from "solid-js";
+import { currentOwner, get, peek, set, state, stateOf } from "@lemma/web";
+import type { Accessor, Setter, State } from "@lemma/web";
 import type { OpenQuestions } from "./channels.ts";
 import { answerOf, answersOf, emptyDraft, pick } from "./draft.ts";
 import type { QuestionDraft } from "./draft.ts";
@@ -59,20 +59,32 @@ export const makeAsking = (
     readonly submit: (answers: readonly QuestionAnswer[]) => Promise<void>;
   },
 ): Asking => {
+  /** Its states are the owner it is made under (the call's), and go when it ends. */
+  const of = currentOwner();
+  const signal = <T>(initial: T): [Accessor<T>, Setter<T>] => {
+    const made: State<T> = of === undefined ? state(initial) : stateOf(of, initial);
+    return [
+      () => get(made),
+      (next) => {
+        set(made, next);
+        return peek(made);
+      },
+    ];
+  };
   const questions = open.questions;
   const several = questions.length > 1;
-  const [drafts, setDrafts] = createSignal<readonly QuestionDraft[]>(questions.map(() => emptyDraft));
-  const [tab, setTab] = createSignal(0);
+  const [drafts, setDrafts] = signal<readonly QuestionDraft[]>(questions.map(() => emptyDraft));
+  const [tab, setTab] = signal(0);
   /** Going out, or gone: the call leaves the open list a moment after it is answered, and must not be answered twice. */
-  const [sending, setSending] = createSignal(false);
-  const [sent, setSent] = createSignal(false);
+  const [sending, setSending] = signal(false);
+  const [sent, setSent] = signal(false);
   const question = () => questions[tab()];
   const draft = () => drafts()[tab()] ?? emptyDraft;
   const update = (change: (draft: QuestionDraft) => QuestionDraft) => {
     const at = tab();
     if (at < questions.length) setDrafts((all) => all.map((draft, index) => (index === at ? change(draft) : draft)));
   };
-  const [active, setActive] = createSignal<number | undefined>(undefined);
+  const [active, setActive] = signal<number | undefined>(undefined);
   /** Where a question shows from: its picked option highlighted, else none. */
   const landing = (at: number) => {
     const shown = questions[at];
@@ -186,3 +198,12 @@ export const dropped = (
   fresh: boolean,
   now: number,
 ): readonly string[] => [...kept].filter((key) => !listed.has(key) && !(fresh && now - (seen.get(key) ?? now) < KEEP_MS));
+
+/**
+ * Which calls to stop remembering when they were last listed (`seen`) once a list arrives: those neither in it
+ * (`listed`) nor with answers in progress kept (`kept`). `dropped` reads `seen` only for kept calls, and a call listed
+ * now is seen now. So `seen` holds no more than the open calls and the kept ones, however many other threads' questions
+ * came and went.
+ */
+export const forgotten = (seen: Iterable<string>, listed: ReadonlySet<string>, kept: { readonly has: (key: string) => boolean }): readonly string[] =>
+  [...seen].filter((key) => !listed.has(key) && !kept.has(key));

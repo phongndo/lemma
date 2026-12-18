@@ -12,6 +12,7 @@ import { anthropicProvider } from "@earendil-works/pi-ai/providers/anthropic";
 import { typesafeProvider } from "@earendil-works/pi-ai/providers/typesafe";
 import { Events, PluginContext, definePlugin, makeCore } from "@lemma/core";
 import { Llm, LlmError, LlmRequest, LlmRequestHook, ModelsChanged, Providers, StreamEvent } from "@lemma/llm";
+import { CredentialError, Credentials } from "@lemma/credentials";
 import type { Credential } from "@lemma/credentials";
 import { deviceId } from "../src/device.ts";
 import { credentialStore, runner } from "../src/auth.ts";
@@ -1182,6 +1183,37 @@ describe("custom providers", () => {
     );
     expect(listed.find((provider) => provider.id === "my-gateway")).toMatchObject({ custom: true, logo: "<svg/>" });
     expect(host.scopes).toEqual([undefined, undefined, undefined]);
+  });
+
+  it("forgets the key stored for a provider it removes, so a later one of the same name starts without it", async () => {
+    const host = fakeHost();
+    const { plugins, credentials } = setup({ providers: () => [] });
+    credentials.store.set("my-gateway", { type: "api_key", key: "sk-gateway" });
+    credentials.store.set("other", { type: "api_key", key: "sk-other" });
+    const gateway = { providers: [{ id: "my-gateway", name: "My Gateway", api: "openai-completions", baseUrl: "http://localhost:1", models: [{ id: "m" }] }] };
+    await runWith(
+      [...plugins, host.plugin],
+      Effect.flatMap(Llm, (llm) => llm.removeCustom("my-gateway")),
+      { "llm.pi-ai": gateway },
+    );
+    expect(credentials.store.has("my-gateway")).toBe(false);
+    expect(credentials.store.has("other")).toBe(true);
+    expect(host.saved).toEqual([{ "llm.pi-ai": { remove: { providers: ["my-gateway"] } } }]);
+  });
+
+  it("keeps a provider whose key it could not forget", async () => {
+    const host = fakeHost();
+    const { plugins, credentials } = setup({ providers: () => [] });
+    credentials.store.set("my-gateway", { type: "api_key", key: "sk-gateway" });
+    const failing = { ...credentials.service, remove: () => Effect.fail(new CredentialError({ reason: "Locked", message: "The store is locked" })) };
+    const gateway = { providers: [{ id: "my-gateway", name: "My Gateway", api: "openai-completions", baseUrl: "http://localhost:1", models: [{ id: "m" }] }] };
+    const failed = await runWith(
+      [definePlugin({ id: "credentials", provides: [Credentials], layer: Layer.succeed(Credentials, failing) }), ...plugins.slice(1), host.plugin],
+      Effect.flip(Effect.flatMap(Llm, (llm) => llm.removeCustom("my-gateway"))),
+      { "llm.pi-ai": gateway },
+    );
+    expect(failed).toMatchObject({ provider: "my-gateway", message: expect.stringContaining("The store is locked") });
+    expect(host.saved).toEqual([]);
   });
 
   it("saves the user's providers in the config file its config comes from", async () => {

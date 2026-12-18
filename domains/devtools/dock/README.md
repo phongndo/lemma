@@ -21,7 +21,7 @@ even while typing or with a dialog open) and `event-log.open`
 | `devtools.inspectors` | What host plugins add to `Inspectors`, read again every 2s while shown, as tables when a snapshot has their shape                                                                                                            |
 
 Its tabs show in that order; a panel of yours sits among them by `order`,
-whose values are in [its source](src/index.tsx). `devtools.trace` adds the
+whose values are in [its source](src/index.ts). `devtools.trace` adds the
 Trace panel ([its README](../trace/README.md#the-trace-panel)).
 
 ## Behavior
@@ -34,14 +34,19 @@ Trace panel ([its README](../trace/README.md#the-trace-panel)).
   Escape clears a filter being typed in. Any panel gets these by drawing its
   table and filter with `SelectableTable` and `FilterField`, or with `rowKeys`
   and `clearsOnEscape` on its own markup
-  ([`@lemma/devtools/web`](../contract/src/web/controls.tsx)). A click on a
+  ([`@lemma/devtools/web`](../contract/src/web/controls.ts)). A click on a
   button or link in a row is that control's, not the row's. While focus is in
   the dock, "/" and Ctrl/Cmd+F focus the panel's filter, its first
   `.dt-filter` input.
 - **Subjects.** `devtools.plugins` takes a plugin's id (see `show`), and
-  `devtools.inspectors` an inspector's id. The other panels take none.
+  `devtools.inspectors` an inspector's id. The other panels take none. Each
+  ask has a `seq` (`asked`), so a panel takes the same subject asked again.
+- **Lists that fail.** The Channels and Inspectors panels say when the host
+  could not list them, and show what the last list found while they list
+  them again.
 - **Host events.** A model's and a tool's streamed output are hidden until
-  **Deltas** is on.
+  **Deltas** is on. **Pause** holds the rows shown and counts every line
+  heard meanwhile, those past the 1000 kept included.
 
 ## Rationale
 

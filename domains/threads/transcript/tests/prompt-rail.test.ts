@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { cardTop, jumpOver, locate, tickAt, tickNear, tickScale } from "../src/prompt-rail.ts";
+import { cardTop, jumpOver, locate, tickAt, tickNear, tickScale, ticksChanged } from "../src/prompt-rail.ts";
+import type { TickState } from "../src/prompt-rail.ts";
 
 // Three turns starting at 0, 1000, and 2000 in a 3000px transcript, read through a 600px view.
 const tops = [0, 1000, 2000];
@@ -53,6 +54,18 @@ describe("ticks", () => {
     expect([0, 1, 2, 3, 4].map((index) => tickScale(index, 2))).toEqual([0.417, 0.667, 1, 0.667, 0.417]);
     expect(tickScale(9, 2)).toBe(0.333);
     expect(tickScale(0, undefined)).toBe(0.333);
+  });
+
+  it("finds the few ticks a scroll or a pointer's move changes, however many there are", () => {
+    const at: TickState = { pointed: undefined, seen: { first: 497, last: 499 }, current: 499, stop: 499 };
+    // A scroll up a prompt: the tick that leaves the view and the one that enters, the current one before and after.
+    const up: TickState = { ...at, seen: { first: 496, last: 498 }, current: 498, stop: 498 };
+    expect(ticksChanged(at, up, 500)).toEqual([496, 497, 498, 499]);
+    // The pointer comes onto the strip, then moves a tick: those near it before and after, not past the ends.
+    const pointed = { ...at, pointed: 1 };
+    expect(ticksChanged(at, pointed, 500)).toEqual([0, 1, 2, 3]);
+    expect(ticksChanged(pointed, { ...at, pointed: 2 }, 500)).toEqual([0, 1, 2, 3, 4]);
+    expect(ticksChanged(at, at, 500)).toEqual([]);
   });
 
   it("keeps the card level with its tick, inside the view", () => {

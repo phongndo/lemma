@@ -1,5 +1,5 @@
 export * from "./look.ts";
-export * from "./parts.tsx";
+export * from "./parts.ts";
 export * from "./identicon.ts";
 export * from "./markdown.ts";
 export * from "./config.ts";

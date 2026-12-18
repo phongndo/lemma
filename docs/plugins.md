@@ -70,6 +70,25 @@ skills or modes (`"resources"`, see
 [Configuration](configuration.md#your-plugins)). The bundled plugins are laid
 out the same way, one package each under `domains/`.
 
+Two commands start or fetch a folder plugin:
+
+- `lemma plugins new <id>` writes one with both halves into
+  `~/.lemma/plugins/<id>/`, where the host loads it at once: a host half that
+  gives the model a tool, a web half that adds a palette action, and a
+  README. `--dir` writes it elsewhere.
+- `lemma plugins add <source>` installs one from npm (`notes`, `@acme/notes@1`),
+  from git (`github:someone/notes#v1`, `https://example.com/notes.git`), or
+  from a folder. It fetches it with nothing of it run, npm's scripts
+  included, and says what its manifest says it is. Once you say yes (`--yes`
+  in a script), it installs what the plugin needs that the host does not
+  supply, with no install scripts, and a host of its own checks it, as
+  `lemma plugins check` does. Then it goes into `~/.lemma/plugins/`, named for
+  its plugin (a web half alone, for its package), with `.lemma-source.json`
+  saying where it came from. It goes in whole, by one rename, so a running host
+  never loads it half copied. It replaces a plugin already there only with
+  `--force`, which keeps the old one if the new one cannot go in. It runs with
+  the host's access to your files and accounts, as any plugin you add does.
+
 ## The five shapes
 
 A plugin meets the others in five ways. Every domain's contract offers its

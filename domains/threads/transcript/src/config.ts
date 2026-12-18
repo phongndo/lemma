@@ -1,6 +1,6 @@
 import { Effect, Schema } from "effect";
-import type { ContextView, ThreadsService, ToolView } from "@lemma/threads";
-import type { RouterService } from "@lemma/web";
+import type { ContextView, StepDraft, ThreadsService, ToolView, TurnView } from "@lemma/threads";
+import type { Accessor, RouterService } from "@lemma/web";
 
 /** The chat's settings. */
 export const ChatConfig = Schema.Struct({
@@ -19,11 +19,19 @@ export const ChatConfig = Schema.Struct({
   }),
 });
 
+/** A step streaming now, by its ids: what changes only when a step starts or ends, not with each delta. */
+export interface StreamingStep {
+  readonly turnId: string;
+  readonly stepId: string;
+}
+
 /** What the chat's pieces share. */
 export interface Chat {
   readonly threads: ThreadsService;
   readonly router: RouterService;
   readonly config: typeof ChatConfig.Type;
+  /** The open thread's turns, projected from its log. */
+  readonly turns: Accessor<readonly TurnView[]>;
   readonly isOpen: (key: string, fallback: boolean) => boolean;
   readonly toggle: (key: string, fallback: boolean) => void;
   readonly pending: () => ReadonlySet<string>;
@@ -35,6 +43,14 @@ export interface Chat {
   readonly seen: (id: string, before?: string) => number;
   /** The time, ticking each second while a turn runs, for elapsed-time labels. */
   readonly now: () => number;
+  /** The steps streaming now, in order. A view that reads this draws again when one starts or ends, not with each delta. */
+  readonly steps: Accessor<readonly StreamingStep[]>;
+  /** The streaming step with this id, as it is now: a view that reads it draws again with each of its deltas. */
+  readonly draft: (stepId: string) => StepDraft | undefined;
+  /** Withdraws a steer the running turn has not placed yet, as the plugin's action. */
+  readonly withdraw: (requestId: string) => void;
+  /** Runs `run` once after `ms`, as the plugin's timer; returns its cancel. */
+  readonly after: (ms: number, run: () => void) => () => void;
   /** How calls to a tool show, when its plugin says (`ToolViews`). */
   readonly toolView: (name: string) => ToolView | undefined;
   /** How a plugin's `context` events show (`ContextViews`), by the plugin's id. */

@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createSignal } from "solid-js";
+import { memo, signal } from "@lemma/web";
 import { AgentChannels } from "@lemma/agent";
 import type { QueuedPrompt } from "@lemma/agent";
 import { SessionChannels } from "@lemma/sessions";
 import type { EventData, SessionEvent, SessionInfo } from "@lemma/sessions";
-import { LEAVING_MS } from "@lemma/threads";
-import { followOpen, PRELOAD_MS, QUEUE_LIMIT } from "../src/follow.ts";
+import { LEAVING_MS, upsertSession } from "@lemma/threads";
+import { followOpen, PRELOAD_MS, QUEUE_LIMIT, RECENT_BYTES, RECENT_THREADS } from "../src/follow.ts";
 import { browser, fakeClient, handle, info, rooted, settle } from "./fakes.ts";
 
 const event = (seq: number, data: EventData): SessionEvent => ({ seq, id: `e${seq}`, parent: seq === 1 ? null : `e${seq - 1}`, at: seq, data });
@@ -25,8 +25,8 @@ const setup = () => {
   browser();
   const plugin = handle();
   const host = fakeClient();
-  const [activeId, setActiveId] = createSignal<string>();
-  const [active, setActive] = createSignal<SessionInfo>();
+  const [activeId, setActiveId] = signal<string>();
+  const [active, setActive] = signal<SessionInfo>();
   const open = rooted(() => followOpen(plugin.plugin, host.client, { activeId, active }));
   /** Opens thread `id`, as the address naming it does. */
   const show = (id: string | undefined, extra: Partial<SessionInfo> = {}) => {
@@ -34,6 +34,18 @@ const setup = () => {
     setActiveId(id);
   };
   return { plugin, host, open, show };
+};
+
+/** The open thread followed as the client follows it: the active thread is the one `activeId` names in `list`. */
+const listed = (sessions: readonly SessionInfo[]) => {
+  browser();
+  const plugin = handle();
+  const host = fakeClient();
+  const [list, setList] = signal<readonly SessionInfo[]>(sessions);
+  const [activeId, setActiveId] = signal<string>();
+  const active = memo(() => list().find((session) => session.id === activeId()));
+  const open = rooted(() => followOpen(plugin.plugin, host.client, { activeId, active }));
+  return { host, open, list, setList, setActiveId };
 };
 
 afterEach(() => {
@@ -55,6 +67,10 @@ describe("the open thread", () => {
     await open.opened();
     // Opened again (a reconnect), it asks for what came after the last event it has.
     expect(log!.payload()).toEqual({ sessionId: "s1", after: 2 });
+    // Its answer leaves the log's state as it was: what follows it (a linked prompt gone to) is not done again.
+    const state = open.log();
+    log!.push({ type: "subscribed", events: [] });
+    expect(open.log()).toBe(state);
     show("s2");
     expect(log!.closed).toBe(true);
     expect(open.branch()).toEqual([]);
@@ -86,6 +102,124 @@ describe("the open thread", () => {
     show("s2");
     await settle();
     expect(open.branch()).toEqual([]);
+  });
+
+  it("opens a thread left lately with its log at once, and follows on from its last event", () => {
+    const { host, open, show } = setup();
+    show("s1", { lastSeq: 2 });
+    host
+      .open(SessionChannels.log.id)[0]!
+      .push({ type: "subscribed", events: [event(1, { type: "title", title: "a" }), event(2, { type: "title", title: "b" })] });
+    show("s2");
+    host.open(SessionChannels.log.id)[0]!.push({ type: "subscribed", events: [event(1, { type: "title", title: "other" })] });
+    // Back: shown in the same task, with no wait on the host, and asked only for what came after.
+    show("s1", { lastSeq: 3 });
+    expect(open.log()).toEqual({ loaded: true });
+    expect(open.branch().map((each) => each.id)).toEqual(["e1", "e2"]);
+    // The fake lists the streams still open: the thread's own, now.
+    const again = host.open(SessionChannels.log.id)[0]!;
+    expect(again.payload()).toEqual({ sessionId: "s1", after: 2 });
+    again.push({ type: "subscribed", events: [event(3, { type: "title", title: "c" })] });
+    expect(open.branch().map((each) => each.id)).toEqual(["e1", "e2", "e3"]);
+  });
+
+  it("reads a thread left lately whole when the host's log is behind what was kept, or damaged", () => {
+    const { host, open, show } = setup();
+    const visit = (id: string) => {
+      show(id, { lastSeq: 2 });
+      host
+        .open(SessionChannels.log.id)[0]!
+        .push({ type: "subscribed", events: [event(1, { type: "title", title: "a" }), event(2, { type: "title", title: "b" })] });
+    };
+    visit("s1");
+    visit("s2");
+    visit("s3");
+    // Its log reads shorter on the host: what was kept is not it.
+    show("s1", { lastSeq: 1 });
+    expect(open.log()).toEqual({ loaded: false });
+    expect(host.open(SessionChannels.log.id)[0]!.payload()).toEqual({ sessionId: "s1", after: 0 });
+    // Damaged: the host reads it up to the damage, which may be before what was kept.
+    show("s2", { lastSeq: 2, damaged: { line: 2, reason: "unreadable" } });
+    expect(open.log()).toEqual({ loaded: false });
+    expect(host.open(SessionChannels.log.id)[0]!.payload()).toEqual({ sessionId: "s2", after: 0 });
+    // `s3`, kept as it was left and still current, opens at once.
+    show("s3", { lastSeq: 2 });
+    expect(open.log()).toEqual({ loaded: true });
+  });
+
+  it("reads a thread left lately whole once the host says it found it damaged, though it reads less than listed", () => {
+    const { host, open, list, setList, setActiveId } = listed([info("s1", { lastSeq: 5, updatedAt: 5 }), info("s2", { lastSeq: 1, updatedAt: 1 })]);
+    setActiveId("s1");
+    host.open(SessionChannels.log.id)[0]!.push({ type: "subscribed", events: [1, 2, 3, 4, 5].map((seq) => event(seq, { type: "title", title: `t${seq}` })) });
+    setActiveId("s2");
+    // Meanwhile the host opens s1 and finds it damaged after its second event: it reads, and serves, two.
+    setList((all) => upsertSession(all, { ...all[0]!, lastSeq: 2, updatedAt: 2, damaged: { line: 3, reason: "unknown parent" } }));
+    expect(list()[0]!.damaged).toBeDefined();
+    setActiveId("s1");
+    expect(open.log()).toEqual({ loaded: false });
+    expect(host.open(SessionChannels.log.id)[0]!.payload()).toEqual({ sessionId: "s1", after: 0 });
+  });
+
+  it("reads the thread shown whole once the host says it found it damaged before what it shows", () => {
+    const { host, open, setList, setActiveId } = listed([info("s1", { lastSeq: 5, updatedAt: 5 })]);
+    setActiveId("s1");
+    host.open(SessionChannels.log.id)[0]!.push({ type: "subscribed", events: [1, 2, 3, 4, 5].map((seq) => event(seq, { type: "title", title: `t${seq}` })) });
+    expect(open.branch()).toHaveLength(5);
+    setList((all) => upsertSession(all, { ...all[0]!, lastSeq: 2, updatedAt: 2, damaged: { line: 3, reason: "unknown parent" } }));
+    // What it showed past the damage is no longer the host's: read again from the start.
+    const again = host.open(SessionChannels.log.id);
+    expect(again.map((stream) => stream.payload())).toEqual([{ sessionId: "s1", after: 0 }]);
+    again[0]!.push({ type: "subscribed", events: [1, 2].map((seq) => event(seq, { type: "title", title: `t${seq}` })) });
+    expect(open.branch().map((each) => each.id)).toEqual(["e1", "e2"]);
+    expect(open.log()).toEqual({ loaded: true });
+  });
+
+  it("keeps the logs of threads left lately within a size, the oldest left going first", () => {
+    const { host, open, show } = setup();
+    /** A prompt with an image of `size` characters of base64, as a screenshot is. */
+    const shot = (seq: number, size: number) =>
+      event(seq, {
+        type: "message",
+        turnId: "turn",
+        message: { role: "user", content: [{ type: "image", data: "A".repeat(size), mimeType: "image/png" }], timestamp: 0 },
+      });
+    const visit = (id: string, size: number) => {
+      show(id, { lastSeq: 1 });
+      host
+        .open(SessionChannels.log.id)
+        .at(-1)!
+        .push({ type: "subscribed", events: [shot(1, size)] });
+    };
+    // Each about 60% of what is kept: the second left pushes the first out.
+    visit("s1", RECENT_BYTES * 0.6);
+    visit("s2", RECENT_BYTES * 0.6);
+    visit("s3", 10);
+    show("s1", { lastSeq: 1 });
+    expect(open.log()).toEqual({ loaded: false });
+    show("s2", { lastSeq: 1 });
+    expect(open.log()).toEqual({ loaded: true });
+    // One past what is kept, all told, is not kept at all.
+    visit("s4", RECENT_BYTES + 1);
+    show("s5");
+    show("s4", { lastSeq: 1 });
+    expect(open.log()).toEqual({ loaded: false });
+  });
+
+  it("keeps the logs of a few threads left lately, the latest", () => {
+    const { host, open, show } = setup();
+    const visit = (id: string) => {
+      show(id, { lastSeq: 1 });
+      host
+        .open(SessionChannels.log.id)
+        .at(-1)!
+        .push({ type: "subscribed", events: [event(1, { type: "title", title: id })] });
+    };
+    for (let n = 0; n <= RECENT_THREADS + 1; n++) visit(`s${n}`);
+    // The first left has gone from what is kept; the latest left is there.
+    show("s0", { lastSeq: 1 });
+    expect(open.log()).toEqual({ loaded: false });
+    show(`s${RECENT_THREADS}`, { lastSeq: 1 });
+    expect(open.log()).toEqual({ loaded: true });
   });
 
   it("applies the model's output once a frame, at once past the queue limit, and goes on from the agent's view", () => {

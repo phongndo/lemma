@@ -39,7 +39,7 @@ of the threads, searched the same way.
   a running command waits on them. Escape dismisses a question, which cancels
   its command.
 - **Keys** in the list are `SearchListPart`'s
-  ([`@lemma/look`](../../look/contract/src/parts.tsx)): ↑ and ↓ move, PgUp and
+  ([`@lemma/look`](../../look/contract/src/parts.ts)): ↑ and ↓ move, PgUp and
   PgDn move by eight, and mod+1 … mod+9 pick. `mod+k` closes the palette, since
   with Ctrl as the modifier the list would read Ctrl+K as up.
 - **Opening.** `palette.open` does nothing while the host waits on a question:

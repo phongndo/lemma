@@ -64,7 +64,7 @@ export const pages = async (): Promise<string> => {
     "a page is not drawn after the turn's work and above its answer",
   );
   assert.equal(
-    await page.locator(".tool-display").count(),
+    await page.locator(".tool-display:not([hidden])").count(),
     frames.length,
     "a call that draws nothing outside the fold (a script that showed no page) leaves an empty box in the turn",
   );
@@ -96,7 +96,7 @@ export const pages = async (): Promise<string> => {
     ["Commits", "Summary"],
     "opening the work draws a page again",
   );
-  assert.equal(await page.locator(".tool-display").count(), 2, "opening the work leaves an empty box under a script that showed no page");
+  assert.equal(await page.locator(".tool-display:not([hidden])").count(), 2, "opening the work leaves an empty box under a script that showed no page");
 
   // The look changes: the page follows it without loading again.
   const theme = await page.evaluate(() => document.documentElement.dataset.theme);
@@ -284,10 +284,16 @@ export const pages = async (): Promise<string> => {
     .catch(async () => assert.fail(`full screen puts focus on ${await focused()}, not the page`));
   content = await contentOf(viewer);
   await content.waitForFunction(() => document.readyState === "complete" && document.title === "Summary", undefined, { timeout: 5_000 });
+  // Focus leaving a page in a process of its own (a sandboxed page's, on Linux) reaches the app after the key press
+  // returns, so each move is waited for.
+  const focusComes = (to: string, message: string) =>
+    page
+      .waitForFunction((to) => (document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.tagName) === to, to, { timeout: 3_000 })
+      .catch(async () => assert.fail(`${message}: focus is on ${await focused()}`));
   await page.keyboard.press("Tab");
-  assert.equal(await focused(), "Close", "Tab out of a page full screen does not come round to the dialog's close button");
+  await focusComes("Close", "Tab out of a page full screen does not come round to the dialog's close button");
   await page.keyboard.press("Shift+Tab");
-  assert.equal(await focused(), "IFRAME", "Shift+Tab from the dialog's close button does not go back into the page");
+  await focusComes("IFRAME", "Shift+Tab from the dialog's close button does not go back into the page");
 
   // Escape the page has a use for (leaving a field, closing its own dialog) keeps it open; then Escape closes it.
   // Each Escape, once the page's bootstrap has had it, the page says so after anything the bootstrap said: once the app

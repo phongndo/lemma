@@ -20,7 +20,7 @@ has the settings for both.
 
 ## Customize
 
-[`ui/boot.tsx`](src/ui/boot.tsx) plans the composition from three inputs:
+[`ui/boot.ts`](src/ui/boot.ts) plans the composition from three inputs:
 
 1. The bundled plugins, listed in [`bundled.ts`](src/bundled.ts): each a package in its domain's folder
    (`domains/<domain>/<name>`, id `<domain>.<name>`), as `frame.shell` is `domains/frame/shell`.
@@ -28,7 +28,9 @@ has the settings for both.
    project, `<project>/.lemma/plugins/` (laid out as
    [Configuration](../../docs/configuration.md#your-plugins) says): a web half
    (`notes.web.js`, a folder plugin's `lemma.web`) loads as a plugin, and a
-   stylesheet applies over the app's styles. Every color, radius, width, and
+   stylesheet applies over the app's styles. A folder plugin's stylesheet
+   (`lemma.styles`) applies while its plugin runs. A stylesheet is linked once
+   the plan it goes with lands, so a plan refused restyles nothing. Every color, radius, width, and
    stacking level is a `--` token in [`styles.css`](src/styles.css), and a
    stylesheet's rules win over the app's own.
 3. The rows of `config.jsonc`, the host's too: one row decides both halves of
@@ -128,7 +130,7 @@ A web half's markup can use Tailwind utilities, prefixed `tw:`, as the bundled
 plugins do:
 
 ```js
-html`<div class="tw:flex tw:gap-2 tw:bg-bg-raised tw:rounded">${label}</div>`;
+h.div.class("tw:flex tw:gap-2 tw:bg-bg-raised tw:rounded").children(label);
 ```
 
 Each is named for its token, not Tailwind's palette: `--x` is the value `x`
@@ -169,8 +171,10 @@ The devtools' Registries panel (`mod+shift+d`) lists every slot and who fills
 it.
 
 A web half needs no build step: its default export may be a function that
-receives [the api](src/ui/api.ts), including Solid, the contracts,
-`defineWebPlugin`, and `html` (Solid's JSX without a compiler). It may be
+receives [the api](src/ui/api.ts): the contracts, `defineWebPlugin`, `view`
+and the rest of [the view helpers](../../docs/views.md), the page's atoms
+(`reactive`), and Effect UI (`ui`, `html`). A view is Effect UI's element
+builder, plain function calls, so nothing needs compiling. It may be
 TypeScript (`.ts`, its types stripped as it is served), and a folder plugin's
 web half may import the folder's other modules by relative path (`./model.ts`),
 which the host serves beside it, versioned with the folder; one with no
@@ -178,25 +182,29 @@ runtime imports of its own (types only) can be shared with the host half.
 
 ```js
 // ~/.lemma/plugins/tool-count.web.js
-export default ({ defineWebPlugin, contracts: { Slots, Threads, SidebarFooter }, html }) =>
+export default ({ defineWebPlugin, view, contracts: { Slots, Threads, SidebarFooter } }) =>
   defineWebPlugin({
     id: "tool-count",
     requires: { slots: Slots, threads: Threads },
     setup: ({ slots, threads }) => {
       const calls = () => threads.branch().filter((event) => event.data.type === "message" && event.data.message.role === "toolResult").length;
-      slots.add(SidebarFooter, { id: "tool-count", order: 50, component: () => html`<span class="muted small">${calls} tool calls</span>` });
+      slots.add(SidebarFooter, {
+        id: "tool-count",
+        order: 50,
+        component: view("ToolCount", (h) => h.span.class("muted small").children(`${calls()} tool calls`)),
+      });
     },
   });
 ```
 
 ```js
 // ~/.lemma/plugins/quiet-thoughts.web.js: thoughts as a single muted line
-export default ({ defineWebPlugin, contracts: { Slots, ChatThinkingPart }, html }) =>
+export default ({ defineWebPlugin, view, contracts: { Slots, ChatThinkingPart } }) =>
   defineWebPlugin({
     id: "quiet-thoughts",
     requires: { slots: Slots },
     setup: ({ slots }) => {
-      slots.add(ChatThinkingPart, { id: "quiet", component: () => html`<p class="muted small">thought for a moment</p>` });
+      slots.add(ChatThinkingPart, { id: "quiet", component: view("QuietThoughts", (h) => h.p.class("muted small").children("thought for a moment")) });
     },
   });
 ```
@@ -220,17 +228,17 @@ export default ({ defineWebPlugin, contracts: { Slots, Threads, ComposerCompleti
 
 `defineWebPlugin` is the kernel's promise-based `definePlugin`
 ([`@lemma/core/plain`](../../packages/core/README.md#plugins-written-with-promises))
-with the page's conventions. `setup` runs in its own Solid root. What it adds to slots leaves when it stops,
+with the page's conventions. `setup` runs as its own reactive owner. What it adds to slots leaves when it stops,
 and so does what it starts through its `plugin` handle: `plugin.listen(window, "resize", fn)`, `plugin.every(ms, fn)`,
 `plugin.after(ms, fn)`, and `plugin.action(name, fn)` for an event handler, whose throw or rejection is then the
-plugin's fault, named for it. A component it draws (its slot item, or the children it hands a part) reaches the same
-handle with `usePlugin()`; a listener a component adds while it shows is removed with it too
-(`onCleanup(plugin.listen(…))`). Release anything else it holds with `plugin.onCleanup`. Its `Client` is its own:
+plugin's fault, named for it. A component it makes in `setup` keeps the same handle; a listener a component adds while
+it shows is removed with it too (`return plugin.listen(…)` from a `ref`). Release anything else it holds with
+`plugin.onCleanup`. Its `Client` is its own:
 what it follows or subscribes to ends when it stops, and a call it made rejects with `PluginStopped` then, rather than
 answer into a plugin that is gone. A
 `config` Schema (from `api.Schema`, which is Effect's Schema as it is) becomes
 the plugin's settings form. `styles` apply while it runs.
-`api: 5` says which version of
+`api: 6` says which version of
 the contracts it is written for (`contracts.WEB_API`), so a later incompatible
 version leaves it out, saying so, rather than letting it fail at a call;
 `routes` lists the routes it shows pages at, so their addresses name it while

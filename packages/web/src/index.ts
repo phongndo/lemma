@@ -18,6 +18,9 @@
  *   own; the `appearance` plugin sets them (through `@lemma/web/paint`), and
  *   stylesheets and renderers (diagrams) read them. A `data-theme` on another
  *   element gives it that scheme's own tokens, for a preview (see "the look").
+ * - `data-portal` marks a `Portal`'s
+ *   container at the end of `<body>`, which holds a menu or a dialog drawn
+ *   outside its caller's markup.
  * - `aria-expanded` on a button marks a disclosure: the chat keeps it in place
  *   when it opens instead of following new output.
  * - `data-motion` on an element keeps its animation when the person asks for
@@ -57,6 +60,8 @@
 export * from "./runtime.ts";
 export * from "./slots.ts";
 export * from "./define.ts";
-export * from "./draw.tsx";
-export { usePlugin } from "./owner.ts";
-export * from "./parts.tsx";
+export * from "./parts.ts";
+export { pluginById } from "./owner.ts";
+export * from "./reactive.ts";
+export * from "./live.ts";
+export * from "./data.ts";

@@ -533,7 +533,31 @@ export function makeLlmPlugin(options: Options = {}) {
             return entry.id;
           }),
 
-        removeCustom: (providerId) => Effect.andThen(customOf(providerId), saveProviders(providerId, { remove: [providerId] })),
+        // Its stored key goes first: a provider added later under the same id would otherwise start signed in with it.
+        // A key it cannot forget keeps the provider, so removing it again tries again.
+        removeCustom: (providerId) =>
+          customOf(providerId).pipe(
+            Effect.andThen(
+              credentials.remove(providerId).pipe(
+                Effect.mapError(
+                  (error) =>
+                    new LlmError({
+                      reason: "SaveFailed",
+                      provider: providerId,
+                      message: `Could not forget the ${providerId} key: ${error.message}`,
+                      cause: error,
+                    }),
+                ),
+              ),
+            ),
+            Effect.andThen(
+              Effect.sync(() => {
+                accounts.delete(providerId);
+                expired.delete(providerId);
+              }),
+            ),
+            Effect.andThen(saveProviders(providerId, { remove: [providerId] })),
+          ),
 
         setLogo: (providerId, svg) =>
           Effect.flatMap(customOf(providerId), ({ logo: _logo, ...entry }) =>

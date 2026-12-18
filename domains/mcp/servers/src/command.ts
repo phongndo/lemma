@@ -1,10 +1,9 @@
-import { createEffect } from "solid-js";
-import type { Accessor } from "solid-js";
 import { McpChannels } from "@lemma/mcp";
 import type { Exposure, McpServerChange, McpServerStatus, McpState } from "@lemma/mcp";
-import { HammerIcon } from "@lemma/look";
+import { iconView } from "@lemma/look";
 import { PromptCommands } from "@lemma/threads";
-import type { ClientService, NotifyService, SlotsService } from "@lemma/web";
+import { effect } from "@lemma/web";
+import type { Accessor, ClientService, NotifyService, SlotsService } from "@lemma/web";
 import { EXPOSURES, LABELS, TOOL_EXPOSURES } from "./exposures.ts";
 import { statusOf } from "./items.ts";
 
@@ -18,7 +17,7 @@ export const addMcpCommand = (slots: SlotsService, client: ClientService, notify
   const configure = (server: string, change: McpServerChange) => client.channel.call(McpChannels.configure, { server, change });
   // The message `/mcp login` leaves with the page to open, by server: gone once that sign-in is.
   const signInToasts = new Map<string, number>();
-  createEffect(() => {
+  effect(() => {
     // Read first, whether any message waits or not, so a later change runs this again.
     const servers = state()?.servers ?? [];
     for (const [name, id] of signInToasts) {
@@ -49,7 +48,7 @@ export const addMcpCommand = (slots: SlotsService, client: ClientService, notify
     id: "mcp",
     order: 50,
     description: "See and change the MCP servers",
-    icon: HammerIcon,
+    icon: iconView("hammer"),
     subcommands: [
       {
         name: "list",

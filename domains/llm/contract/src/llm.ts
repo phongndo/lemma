@@ -645,7 +645,10 @@ export class Llm extends Context.Service<
      * listed once `providers` does.
      */
     readonly addCustom: (spec: CustomProviderSpec) => Effect.Effect<string, LlmError>;
-    /** Removes a provider `addCustom` added, with its logo. */
+    /**
+     * Removes a provider `addCustom` added, with its logo and the key stored for it, so a provider added later under
+     * its id starts without a key. Fails, keeping the provider, when its key cannot be forgotten.
+     */
     readonly removeCustom: (provider: string) => Effect.Effect<void, LlmError>;
     /** Sets or clears a custom provider's logo (SVG markup; the caller checks it is safe to show). */
     readonly setLogo: (provider: string, svg: string | undefined) => Effect.Effect<void, LlmError>;
@@ -768,7 +771,7 @@ export const LlmChannels = {
     id: "llm.remove-custom",
     access: "change",
     title: "Remove a provider",
-    description: "Removes a provider the user added, with its logo",
+    description: "Removes a provider the user added, with its logo and its stored key",
     payload: Schema.Struct(providerField),
     success: Schema.Void,
   }),

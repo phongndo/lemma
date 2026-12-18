@@ -225,8 +225,16 @@ export interface Checked {
   readonly warnings: readonly string[];
 }
 
+/** What `plugins add` knows of a plugin that its folder does not say, so the check leaves those problems out. */
+export interface CheckOptions {
+  /** It is installed under its plugin's id, so the name of the folder it is checked in is no problem. */
+  readonly renamed?: boolean;
+  /** It is a web half alone, which no host loads, so no host half loading is no problem. */
+  readonly webOnly?: boolean;
+}
+
 /** `lemma plugins check [path]`: a host of its own with the plugin in it, then what it made of it, and stopped. */
-export const checkPlugin = (path: string | undefined, io: Io, run: Runner): Effect.Effect<Output, Failure, Scope.Scope> => {
+export const checkPlugin = (path: string | undefined, io: Io, run: Runner, options: CheckOptions = {}): Effect.Effect<Output, Failure, Scope.Scope> => {
   const plugin = resolve(io.cwd, path ?? ".");
   return Effect.gen(function* () {
     if (!existsSync(plugin)) return yield* fail("NotFound", `${plugin} does not exist`);
@@ -290,9 +298,9 @@ export const checkPlugin = (path: string | undefined, io: Io, run: Runner): Effe
     const problems = [
       ...(read?.problem === undefined ? [] : [read.problem]),
       ...(read?.manifest?.lemma?.web !== undefined && web === undefined ? ["Its package.json's lemma.web is not a path"] : []),
-      ...(own.length === 0 ? [`No host half loaded from ${plugin}: see the host's output`] : []),
+      ...(own.length === 0 && options.webOnly !== true ? [`No host half loaded from ${plugin}: see the host's output`] : []),
       ...(web !== undefined && !existsSync(join(plugin, web)) ? [`Its web half ${web} does not exist`] : []),
-      ...(web !== undefined && own.length > 0 && !own.some((status) => status.id === name)
+      ...(web !== undefined && own.length > 0 && options.renamed !== true && !own.some((status) => status.id === name)
         ? [
             `Its folder is named ${name}, its plugin ${own.map((status) => status.id).join(", ")}: name the folder for its plugin, so the host knows its web half's id`,
           ]

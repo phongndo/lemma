@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { safeReturn, signInPage } from "../src/page.ts";
-import { browserPlace } from "../src/web.tsx";
+import { browserPlace } from "../src/web.ts";
 
 describe("the page a sign-in's browser lands on", () => {
   it("says how it went, escaping what a callback's URL can put on it, with a way back only to http(s) or Lemma", () => {

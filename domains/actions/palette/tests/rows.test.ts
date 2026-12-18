@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { RECENT_SHOWN, RESULTS, listRows, optionRows } from "../src/rows.ts";
+import { RECENT_SHOWN, RESULTS, listRows, optionRows, searchAnswered } from "../src/rows.ts";
 import type { Found, Item, ItemSource, Row } from "../src/rows.ts";
 
 const item = (key: string, title = key): Item => ({ key, title });
@@ -45,23 +45,33 @@ describe("searching", () => {
 
   it("adds what the sources' search found, but for what is listed already, under each source's label", () => {
     const found: Found = {
+      _tag: "Answered",
       text: "docs",
       labels: ["messages", "files"],
       groups: [
         { label: "messages", items: [item("t2", "Write the docs"), item("t9", "Old docs talk")] },
         { label: "files", items: [], error: "The index is not built" },
       ],
-      pending: false,
     };
     const rows = listRows({ query: "docs ", sources: [threads], recent: [], found });
     expect(rows.map(line)).toEqual(["0:t2", "heading:In messages", "1:t9", "heading:In files", "note:The index is not built"]);
   });
 
   it("says a search is on its way, and leaves out what was found for other words", () => {
-    const pending: Found = { text: "docs", labels: ["messages"], groups: [], pending: true };
+    const pending: Found = { _tag: "Searching", seq: 1, text: "docs", labels: ["messages"] };
     expect(listRows({ query: "docs", sources: [threads], recent: [], found: pending }).map(line)).toEqual(["0:t2", "note:Searching messages…"]);
-    const stale: Found = { text: "doc", labels: ["messages"], groups: [{ label: "messages", items: [item("t9")] }], pending: false };
+    const stale: Found = { _tag: "Answered", text: "doc", labels: ["messages"], groups: [{ label: "messages", items: [item("t9")] }] };
     expect(listRows({ query: "docs", sources: [threads], recent: [], found: stale }).map(line)).toEqual(["0:t2"]);
+  });
+});
+
+describe("a search's answer", () => {
+  it("shows only while its search is the latest", () => {
+    const searching: Found = { _tag: "Searching", seq: 2, text: "docs", labels: ["messages"] };
+    const groups = [{ label: "messages", items: [item("t9")] }];
+    expect(searchAnswered(searching, 2, groups)).toEqual({ _tag: "Answered", text: "docs", labels: ["messages"], groups });
+    expect(searchAnswered(searching, 1, groups)).toBe(searching);
+    expect(searchAnswered(undefined, 2, groups)).toBeUndefined();
   });
 });
 

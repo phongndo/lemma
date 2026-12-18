@@ -2,7 +2,7 @@
 
 Shows each file as its type's icon (TypeScript, Rust, Nix, a Dockerfile, …),
 in that type's color, wherever the app names a file. Adds to `FileIconPart`
-([`@lemma/look`](../contract/src/parts.tsx)) first among the defaults (the
+([`@lemma/look`](../contract/src/parts.ts)) first among the defaults (the
 phase `default`, at order -1), over `look.kit`'s plain icons, which return when
 it is turned off. A folder keeps the `folder` icon (`IconPart`).
 

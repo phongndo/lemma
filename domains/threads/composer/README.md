@@ -19,6 +19,8 @@ Its own pieces go through the same slots and parts:
   transcript;
 - `composer.answer` in `ComposerNotices`: what a plugin that handled or refused
   the last prompt said (`Threads.answer`);
+- `composer.sending` in `ThreadHolds`: a thread with a prompt of the
+  composer's on its way;
 - the defaults of `ComposerQueuedPart` and `ComposerSuggestionPart`.
 
 It adds `composer.focus` (`ThreadsActionIds.focusComposer`, key `/`) to
@@ -43,11 +45,26 @@ General › Composer (`SettingsGroups`).
   meant for the completion menu never stops it.
 - **New threads.** A blank thread's first prompt goes in the directory
   `Workspace.newChatDir` gives. Every prompt goes with `Models.turnOptions()`.
+- **Where a prompt goes is fixed when it is sent.** It goes to the thread it
+  was written in (`Threads.send`'s `to`), with the turn options chosen then.
+  Opening another thread while a worktree is made for it does not move it.
+  While it goes out, it holds its thread (`ThreadHolds`), so leaving a blank
+  thread does not delete it. On a thread's page before the list of threads has
+  loaded (a reload), the box holds that thread's draft and sends nothing until
+  the thread shows.
+- **One prompt at a time in each thread.** A prompt going out in one thread
+  leaves another's send button, Enter, and takeovers alone. Sending again in
+  the same thread meanwhile sends the box's prompt once the first is taken, if
+  the box still holds it.
 - **Drafts.** `Threads` keeps an unsent prompt per thread across switches and
   reloads (`Threads.setDraft`). Closing the tab asks first only for what a
   reload would lose, such as a draft's images.
 - **Sending again.** A prompt that did not get through comes back with its
   request id, so sending it again unchanged cannot place it twice.
+- **Refused prompts come back to their thread.** That is the thread the
+  prompt went to: for a new thread, the one made for it; for one sent in the
+  background, the thread it was sent from. It goes ahead of what was written
+  there since. It comes back whether or not the composer is still on the page.
 - **Earlier prompts.** Up in an empty box brings back the prompts sent on the
   thread's branch, with their images. Down goes newer.
 - **Edit from here** checks the thread out to before that prompt's turn

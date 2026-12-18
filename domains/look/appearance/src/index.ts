@@ -1,10 +1,11 @@
-import { createEffect, createMemo, createSignal, createUniqueId } from "solid-js";
 import { paint, unpaint } from "@lemma/web/paint";
 import { Accents, APPEARANCE_PLUGIN, AppearanceConfig, Fonts, LOOK_CONTRACT, resolveLook, Themes } from "@lemma/look";
-import { Slots, defineWebPlugin } from "@lemma/web";
+import { Slots, defineWebPlugin, effect, memo, signal } from "@lemma/web";
 import { ACCENTS, FONTS, THEMES } from "./presets.ts";
 
 const isColor = (value: string) => CSS.supports("color", value);
+/** Tells each instance's paint apart: a replacement paints before this one stops. */
+let instances = 0;
 
 /**
  * The look: its config (its row's `config`) chooses a scheme, a theme for each
@@ -27,14 +28,14 @@ export default defineWebPlugin({
     for (const [index, font] of FONTS.entries()) slots.add(Fonts, { ...font, order: 10 * (index + 1) });
 
     const dark = window.matchMedia("(prefers-color-scheme: dark)");
-    const [prefersDark, setPrefersDark] = createSignal(dark.matches);
+    const [prefersDark, setPrefersDark] = signal(dark.matches);
     const onScheme = () => setPrefersDark(dark.matches);
     plugin.listen(dark, "change", onScheme);
 
     const choices = () => ({ themes: slots.list(Themes), accents: slots.list(Accents), fonts: slots.list(Fonts) });
-    const look = createMemo(() => resolveLook(plugin.config, choices(), prefersDark(), isColor));
-    const owner = `appearance-${createUniqueId()}`;
-    createEffect(() => paint({ theme: look().scheme, tokens: look().tokens }, owner));
+    const look = memo(() => resolveLook(plugin.config, choices(), prefersDark(), isColor));
+    const owner = `appearance-${++instances}`;
+    effect(() => paint({ theme: look().scheme, tokens: look().tokens }, owner));
     // A replacement paints before this instance stops; `unpaint` leaves its look alone.
     plugin.onCleanup(() => unpaint(owner));
   },

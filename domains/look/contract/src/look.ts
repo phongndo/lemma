@@ -8,7 +8,7 @@ import type { CodeBlock } from "./markdown.ts";
  * away for a `preview`.
  */
 export interface CodeBlockRenderer {
-  /** Takes blocks in this fence language (lowercased; "" for none). */
+  /** Takes blocks in this fence language (lowercased; "" for none). A throw is its plugin's fault (`slots.fail`): the renderer leaves the slot. */
   readonly match: (lang: string) => boolean;
   /**
    * Fills `target` (an empty element) for the block, now or when the promise

@@ -1,5 +1,5 @@
-import { batch, createEffect, createMemo, createSignal, on, untrack } from "solid-js";
-import type { Accessor } from "solid-js";
+import { batch, effect, memo, on, signal, untrack } from "@lemma/web";
+import type { Accessor, ClientService } from "@lemma/web";
 import { HostError } from "@lemma/contracts";
 import { AgentChannels } from "@lemma/agent";
 import type { AgentActivity, QueuedPrompt } from "@lemma/agent";
@@ -25,13 +25,32 @@ import {
   waitingPrompts,
 } from "@lemma/threads";
 import type { Finished, KnownQueue, LiveState, LogState, ThreadsService, WalkedBranch } from "@lemma/threads";
-import type { ClientService } from "@lemma/web";
 import type { Handle } from "./shared.ts";
 
 /** How long a preloaded log stays fresh enough to open with (ms). */
 export const PRELOAD_MS = 15_000;
+/** How many threads left lately keep their logs, to open again at once. */
+export const RECENT_THREADS = 4;
+/**
+ * About how many bytes those logs keep at most, all told (`sizeOf`): the oldest left goes first past it, and a log
+ * larger alone is not kept. Images and screenshots in a log make most of it.
+ */
+export const RECENT_BYTES = 32 * 1024 * 1024;
 /** Deltas and tool output waiting for a frame past this many are applied at once: a hidden tab gets no frames. */
 export const QUEUE_LIMIT = 256;
+
+/**
+ * About how many bytes `value` holds: its strings' lengths, and a little for each other value and each object. Cheap:
+ * a string's length is not read char by char. Read once for each event, as it is appended to the open thread's log.
+ */
+export const sizeOf = (value: unknown): number => {
+  if (typeof value === "string") return value.length;
+  if (typeof value !== "object" || value === null) return 8;
+  let total = 32;
+  if (Array.isArray(value)) for (const each of value) total += sizeOf(each);
+  else for (const [key, each] of Object.entries(value)) total += key.length + sizeOf(each);
+  return total;
+};
 
 /** The open thread as it is followed (`followOpen`): what `Threads` shows of it, and what the agent's activity tells it. */
 export interface OpenThread extends Pick<ThreadsService, "branch" | "log" | "live" | "queue" | "preload"> {
@@ -59,20 +78,21 @@ export const followOpen = (
   threads: { readonly activeId: Accessor<string | undefined>; readonly active: Accessor<SessionInfo | undefined> },
 ): OpenThread => {
   // Event arrays and streaming drafts change often and are replaced wholesale.
-  const [events, setEvents] = createSignal<readonly SessionEvent[]>([], { equals: false });
-  const [log, setLog] = createSignal<LogState>({ loaded: true });
+  const [events, setEvents] = signal<readonly SessionEvent[]>([], { equals: false });
+  // Set again on every `subscribed` (a reconnect, a plugin withdrawn): a state that says the same is no change.
+  const [log, setLog] = signal<LogState>({ loaded: true }, { equals: (a, b) => a.loaded === b.loaded && a.error === b.error });
   /** The open thread's drafts and running tools' output: only the thread shown keeps them, and opening one asks the agent for its own. */
-  const [live, setLive] = createSignal<LiveState>(emptyLive);
+  const [live, setLive] = signal<LiveState>(emptyLive);
   /** What is over of the open thread's live output: its log's events noted as they are appended, and the turns the agent ended. */
   let finished: Finished = createFinished();
   /** The open thread's queue as the agent last reported it, with its revision: an older report never replaces a newer. */
-  const [queue, setQueue] = createSignal<KnownQueue>();
+  const [queue, setQueue] = signal<KnownQueue>();
   /**
    * Prompts that left the open thread's queue and may not be in its log yet, which reaches the page on a channel of
    * its own: they still wait (`waitingPrompts`) until the log has them, or for `LEAVING_MS`. Not the ones withdrawn
    * here (`withdrawn`), which are gone.
    */
-  const [leaving, setLeaving] = createSignal<readonly QueuedPrompt[]>([]);
+  const [leaving, setLeaving] = signal<readonly QueuedPrompt[]>([]);
   let withdrawn = new Set<string>();
   const reportQueue = (report: KnownQueue) => {
     const known = queue();
@@ -89,14 +109,14 @@ export const followOpen = (
     });
   };
 
-  const leaf = createMemo(() => resolveLeaf(events(), threads.active()?.leaf, threads.active()?.lastSeq));
+  const leaf = memo(() => resolveLeaf(events(), threads.active()?.leaf, threads.active()?.lastSeq));
   /** The log and leaf the branch was last read from, to go on from as the log grows. */
   let walked: WalkedBranch | undefined;
   /**
    * The branch shown, root to leaf. A log grown at its end along the branch (a turn appending) extends the last one
    * (`growBranch`): `branchOf` maps the whole log, and this runs on every event appended.
    */
-  const branch = createMemo(() => {
+  const branch = memo(() => {
     const all = events();
     const at = leaf();
     const last = walked;
@@ -104,10 +124,11 @@ export const followOpen = (
     walked = { events: all, leaf: at, branch: next };
     return next;
   });
-  const waiting = createMemo<readonly QueuedPrompt[]>((previous) => waitingPrompts(queue()?.queue ?? [], leaving(), branch(), previous), []);
+  let previous: readonly QueuedPrompt[] = [];
+  const waiting = memo(() => (previous = waitingPrompts(queue()?.queue ?? [], leaving(), branch(), previous)));
   // One the log has placed leaves for good, as it arrives: `waitingPrompts` reads only the log's last turns, which
   // move on past it.
-  createEffect(() => {
+  effect(() => {
     const left = leaving();
     if (left.length === 0) return;
     const placed = recentRequests(branch());
@@ -131,6 +152,41 @@ export const followOpen = (
     fetched.catch(() => preloaded.delete(sessionId));
     preloaded.set(sessionId, { at: Date.now(), events: fetched });
   };
+
+  /**
+   * The logs of the threads left lately, by id, the latest left last. Opening one again shows it in the same task, with
+   * no wait on the host, and follows on from its last event, as a preloaded log does. A log is kept only once it has
+   * loaded whole and without a fault, with its size (`sizeOf`), within `RECENT_BYTES` all told. It is read whole again
+   * instead when the thread is damaged (`SessionInfo.damaged`: the host reads it only up to the damage) or its `lastSeq`
+   * is behind what was kept.
+   */
+  interface Kept {
+    readonly events: readonly SessionEvent[];
+    readonly bytes: number;
+  }
+  const recent = new Map<string, Kept>();
+  const keepRecent = (sessionId: string, kept: Kept) => {
+    recent.delete(sessionId);
+    recent.set(sessionId, kept);
+    let total = 0;
+    for (const each of recent.values()) total += each.bytes;
+    for (const [id, each] of recent) {
+      if (recent.size <= RECENT_THREADS && total <= RECENT_BYTES) break;
+      recent.delete(id);
+      total -= each.bytes;
+    }
+  };
+  const takeRecent = (sessionId: string): Kept | undefined => {
+    const kept = recent.get(sessionId);
+    recent.delete(sessionId);
+    const listed = untrack(threads.active);
+    const last = kept?.events.at(-1)?.seq ?? 0;
+    if (kept === undefined || listed?.id !== sessionId || listed.damaged !== undefined || listed.lastSeq < last) return undefined;
+    return kept;
+  };
+  /** The thread whose log `events` holds now, and about how many bytes it holds (`sizeOf`), added up as it is appended. */
+  let shown: string | undefined;
+  let shownBytes = 0;
 
   // Deltas and tool output arrive many times a frame; they are applied together, once per frame, in order.
   let deltas: Extract<AgentActivity, { type: "delta" | "tool-output" }>[] = [];
@@ -189,6 +245,12 @@ export const followOpen = (
     stopLog?.();
     stopOutput?.();
     stopLog = stopOutput = undefined;
+    const left = untrack(log);
+    if (shown !== undefined && shown !== sessionId && left.loaded && left.error === undefined && untrack(events).length > 0) {
+      keepRecent(shown, { events: untrack(events), bytes: shownBytes });
+    }
+    shown = sessionId;
+    shownBytes = 0;
     // What streamed belongs to the thread left.
     deltas = [];
     batch(() => {
@@ -206,26 +268,29 @@ export const followOpen = (
     }
     let first!: () => void;
     opened = new Promise((resolve) => (first = resolve));
-    const append = (incoming: readonly SessionEvent[]) => {
+    /** Appends what follows the log's last event: `bytes`, what it holds when known (a kept log's), else read. */
+    const append = (incoming: readonly SessionEvent[], bytes?: number) => {
       const before = untrack(events);
       const next = appendLog(before, incoming);
       if (next === before) return;
+      if (bytes !== undefined && next.length === incoming.length) shownBytes += bytes;
+      else for (let at = before.length; at < next.length; at++) shownBytes += sizeOf(next[at]);
       setEvents(next);
       // Only what was appended is read: what is over of the rest was noted as it came.
       noteLogged(finished, next, before.length);
       updateLive((state) => reconcileLive(state, finished));
     };
     // Leaving the thread settles `opened` too, so a `select` of it never waits on a log no longer read.
-    let left = false;
+    let gone = false;
     stopLog = () => {
-      left = true;
+      gone = true;
       first();
     };
-    const follow = (head: readonly SessionEvent[]) => {
-      if (left) return;
+    const follow = (head: readonly SessionEvent[], bytes?: number) => {
+      if (gone) return;
       if (head.length > 0) {
         batch(() => {
-          append(head);
+          append(head, bytes);
           setLog({ loaded: true });
         });
         first();
@@ -258,11 +323,26 @@ export const followOpen = (
     };
     const warm = preloaded.get(sessionId);
     preloaded.delete(sessionId);
-    if (fresh(warm)) warm!.events.then(follow, () => follow([]));
+    const kept = takeRecent(sessionId);
+    if (kept !== undefined) follow(kept.events, kept.bytes);
+    else if (fresh(warm)) warm!.events.then(follow, () => follow([]));
     else follow([]);
     stopOutput = followOutput(sessionId);
   };
-  createEffect(on(threads.activeId, open));
+  effect(on(threads.activeId, open));
+  // The thread shown, found damaged since its log was read (opening it again found what its listing missed, or it was
+  // changed on disk): the host reads it up to the damage now, so a log shown past that is read whole again.
+  const damage = memo(() => {
+    const listed = threads.active();
+    return listed?.damaged === undefined ? undefined : `${listed.id}:${listed.damaged.line}`;
+  });
+  effect(
+    on(damage, (now) => {
+      const listed = untrack(threads.active);
+      if (now === undefined || listed === undefined || listed.id !== shown) return;
+      if ((untrack(events).at(-1)?.seq ?? 0) > listed.lastSeq) open(listed.id);
+    }),
+  );
 
   return {
     branch,

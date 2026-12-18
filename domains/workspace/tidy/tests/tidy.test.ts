@@ -53,20 +53,31 @@ const exists = (where: string) =>
     () => false,
   );
 
+/** What git lists of the worktree at `tree`, if it lists it: asked without blocking, as the plugin's own git calls are answered meanwhile. */
+const listing = async (root: string, tree: string) => {
+  const { stdout } = await promisify(execFile)("git", ["worktree", "list", "--porcelain"], { cwd: root, encoding: "utf8" });
+  return stdout
+    .trim()
+    .split("\n\n")
+    .find((block) => block.split("\n")[0] === `worktree ${tree}`);
+};
+
 /**
  * Whether git has finished making the worktree at `tree` again: listed, and no longer locked. `git worktree add` locks
  * a worktree ("initializing") before making its folder and unlocks it last, so a test that ended once the folder showed
  * would delete it under a git still writing there (`ENOTEMPTY`, on a slow runner).
  */
 const made = async (root: string, tree: string) => {
-  // Asked without blocking, as the plugin's own git calls are answered meanwhile.
-  const { stdout } = await promisify(execFile)("git", ["worktree", "list", "--porcelain"], { cwd: root, encoding: "utf8" });
-  const listed = stdout
-    .trim()
-    .split("\n\n")
-    .find((block) => block.split("\n")[0] === `worktree ${tree}`);
+  const listed = await listing(root, tree);
   return listed !== undefined && !/^locked/m.test(listed);
 };
+
+/**
+ * Whether git has finished removing the worktree at `tree`: its folder gone, and no longer listed. `git worktree remove`
+ * deletes the folder first and what lists it last, so a test that went on once the folder was gone would take the
+ * listing it still had for the worktree made again (`made`), and run ahead of the plugin's jobs.
+ */
+const removed = async (root: string, tree: string) => !(await exists(tree)) && (await listing(root, tree)) === undefined;
 
 /**
  * Each test makes and removes worktrees with git, a process at a time, and the plugin's tests wait up to 10 s for each
@@ -168,7 +179,7 @@ describe("the plugin", { timeout: GIT_TIMEOUT }, () => {
 
           // Archived, the last thread in it: gone, its branch kept. Unarchived: made again.
           yield* sessions.mark(c.id, { archived: true });
-          yield* until("the second worktree is removed", async () => !(await exists(second.path)));
+          yield* until("the second worktree is removed", () => removed(root, second.path));
           expect(sh(root, "branch", "--list", "second")).toContain("second");
           yield* sessions.mark(c.id, { archived: false });
           yield* until("the second worktree is made again", () => made(root, second.path));
@@ -185,11 +196,11 @@ describe("the plugin", { timeout: GIT_TIMEOUT }, () => {
           yield* sessions.mark(b.id, { archived: true });
           // A later job, done in order, shows those two were: the first worktree is still there.
           yield* sessions.mark(c.id, { archived: true });
-          yield* until("the second worktree is removed again", async () => !(await exists(second.path)));
+          yield* until("the second worktree is removed again", () => removed(root, second.path));
           expect(yield* Effect.promise(() => exists(first.path))).toBe(true);
           running = [];
           yield* turn(b.id, "end");
-          yield* until("the first worktree is removed once the turn ends", async () => !(await exists(first.path)));
+          yield* until("the first worktree is removed once the turn ends", () => removed(root, first.path));
 
           // Made again to work in an archived thread, it is not removed when that thread's turn ends: only archiving does.
           yield* workspace.restoreWorktree(first.path);
@@ -199,13 +210,13 @@ describe("the plugin", { timeout: GIT_TIMEOUT }, () => {
           yield* until("the second worktree is made again, after", () => made(root, second.path));
           expect(yield* Effect.promise(() => exists(first.path))).toBe(true);
           yield* sessions.mark(c.id, { archived: true });
-          yield* until("the second worktree is removed again, after", async () => !(await exists(second.path)));
+          yield* until("the second worktree is removed again, after", () => removed(root, second.path));
 
           // Deleting the last thread of a worktree removes it too.
           yield* sessions.mark(c.id, { archived: false });
           yield* until("the second worktree is made again", () => made(root, second.path));
           yield* sessions.remove(c.id);
-          yield* until("the second worktree is removed with its last thread", async () => !(await exists(second.path)));
+          yield* until("the second worktree is removed with its last thread", () => removed(root, second.path));
         }),
       ),
     );

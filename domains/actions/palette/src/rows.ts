@@ -11,13 +11,24 @@ export type Row =
   | { readonly type: "note"; readonly label: string }
   | { readonly type: "item"; readonly item: Item; readonly matches: readonly number[]; readonly index: number };
 
-/** What the sources' `search` found for `text`, by source; `pending` until each has answered. */
-export interface Found {
-  readonly text: string;
-  readonly labels: readonly string[];
-  readonly groups: readonly { readonly label: string; readonly items: readonly Item[]; readonly error?: string }[];
-  readonly pending: boolean;
+/** What one source's `search` answered: its items, or why it failed. */
+export interface FoundGroup {
+  readonly label: string;
+  readonly items: readonly Item[];
+  readonly error?: string;
 }
+
+/**
+ * The sources' `search` for `text`: `Searching` (`seq`, the search's own) until each has answered, then `Answered` with
+ * what each found. Only the search that still holds `seq` answers.
+ */
+export type Found =
+  | { readonly _tag: "Searching"; readonly seq: number; readonly text: string; readonly labels: readonly string[] }
+  | { readonly _tag: "Answered"; readonly text: string; readonly labels: readonly string[]; readonly groups: readonly FoundGroup[] };
+
+/** `found` once search `seq` answered with `groups`: unchanged when a later search has started since. */
+export const searchAnswered = (found: Found | undefined, seq: number, groups: readonly FoundGroup[]): Found | undefined =>
+  found?._tag === "Searching" && found.seq === seq ? { _tag: "Answered", text: found.text, labels: found.labels, groups } : found;
 
 /** Where items come from: a source at the top level, or the page shown. Its items are read only when the list needs them. */
 export interface ItemSource {
@@ -63,7 +74,7 @@ export const listRows = (input: {
       .map(item);
     // Then what the sources found elsewhere (`search`), but for what is listed already.
     if (found === undefined || found.text !== query.trim()) return ranked;
-    if (found.pending) return [...ranked, { type: "note", label: `Searching ${found.labels.join(" and ")}…` }];
+    if (found._tag === "Searching") return [...ranked, { type: "note", label: `Searching ${found.labels.join(" and ")}…` }];
     const listed = new Set(ranked.flatMap((row) => (row.type === "item" ? [row.item.key] : [])));
     return [
       ...ranked,

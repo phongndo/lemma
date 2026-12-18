@@ -88,6 +88,9 @@ it changes.
 | `theme.css`                            | A stylesheet the web app applies after its own                                                                                            |
 | `ticker/`                              | A folder plugin. Its `package.json` names its halves: `"lemma": { "host": "./ticker.ts", "web": "./web.js", "styles": ["./ticker.css"] }` |
 
+A folder plugin's `styles` apply while the plugin runs, and go when it is
+turned off.
+
 A folder plugin's manifest can also name folders of things other plugins read,
 by kind: `"resources": { "skills": "./skills", "modes": "./modes" }`.
 

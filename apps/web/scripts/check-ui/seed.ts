@@ -77,6 +77,13 @@ export const seedHome = async (home: string, { threads }: { readonly threads: bo
   if (threads) await seedThreads(home);
 };
 
+/**
+ * A core on `home` running the sessions store the host runs, to write threads with. Its sweep of empty sessions is
+ * off: it runs as the store starts, and would delete a thread written as days old between its `create` and its first
+ * event.
+ */
+const seedCore = (home: string, cwd: string) => makeCore([pathsPlugin(home, { cwd }), sessions], { configs: { "sessions.files": { emptyAfter: 0 } } });
+
 /** A clock whose wall time is set, for events written as long ago as the threads say; the rest is the system's. */
 const setClock = () => {
   const system = Clock.Clock.defaultValue();
@@ -600,8 +607,64 @@ export const seedThreads = (home: string) => {
   return Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
-        const core = yield* makeCore([pathsPlugin(home, { cwd: lemma }), sessions]);
+        const core = yield* seedCore(home, lemma);
         return yield* core.run(body.pipe(Effect.provideService(Clock.Clock, clock)));
+      }),
+    ),
+  );
+};
+
+/** A long answer's paragraph: every third runs to several lines, and every fifth has a code block, so turns differ in height. */
+const longAnswer = (n: number) =>
+  `Turn ${n}: the session log reader keeps the file's offset.` +
+  (n % 3 === 0 ? `\n\n${"A longer paragraph that wraps onto more lines. ".repeat(12)}` : "") +
+  (n % 5 === 0 ? "\n\n```ts\nconst read = (offset: number) => log.slice(offset);\nconst more = 1;\n```" : "");
+
+/**
+ * Threads for the long-thread lane (`window`), in `code/lemma`: "Short thread", one turn, and "Long thread", the
+ * newest, of `turns` turns, each prompt `Question <n>: …` and its answer `longAnswer`, the last ending "The end of the
+ * long thread.". Their ids, short then long.
+ */
+export const seedLongThread = (home: string, turns: number) => {
+  const { lemma } = projectsOf(home);
+  const thread = (title: string, count: number, last: string) =>
+    Effect.gen(function* () {
+      const store = yield* Sessions;
+      const { id } = yield* store.create({ cwd: lemma });
+      const append = (data: EventData) => store.append(id, data);
+      yield* append({ type: "title", title });
+      for (let n = 1; n <= count; n++) {
+        const turnId = `t${n}`;
+        yield* append({ type: "turn-start", turnId, model: "scripted/scripted" });
+        yield* append({
+          type: "message",
+          turnId,
+          message: { role: "user", content: [{ type: "text", text: `Question ${n}: why does the reader skip a line?` }], timestamp: n },
+        });
+        yield* append({ type: "step-start", turnId, stepId: `${turnId}.1` });
+        const text = n === count ? `${longAnswer(n)}\n\n${last}` : longAnswer(n);
+        yield* append({
+          type: "message",
+          turnId,
+          stepId: `${turnId}.1`,
+          message: assistant([{ type: "text", text }], usage(100, 20), n, "stop", undefined, {
+            api: "openai-completions",
+            provider: "scripted",
+            id: "scripted",
+          }),
+        });
+        yield* append({ type: "step-end", turnId, stepId: `${turnId}.1` });
+        yield* append({ type: "turn-end", turnId, reason: "done" });
+      }
+      return id;
+    });
+  return Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const core = yield* seedCore(home, lemma);
+        const short = yield* core.run(thread("Short thread", 1, "The end of the short thread."));
+        const long = yield* core.run(thread("Long thread", turns, "The end of the long thread."));
+        return { short, long };
       }),
     ),
   );

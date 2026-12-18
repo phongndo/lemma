@@ -1,8 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { registry, root } from "@lemma/web";
 import { answerOf, answersOf, describeAnswer, emptyDraft, pick } from "../src/draft.ts";
 import { answerProblem, displayLabel, inputProblem } from "../src/questions.ts";
-import { askView } from "../src/view.tsx";
-import { KEEP_MS, dropped, makeAsking } from "../src/asking.ts";
+import { askView } from "../src/view.ts";
+import { KEEP_MS, dropped, forgotten, makeAsking } from "../src/asking.ts";
 
 const one = { header: "Storage", question: "Where?", options: [{ label: "SQLite (Recommended)" }, { label: "JSON files" }] };
 const many = { header: "Tests", question: "Which tests?", options: [{ label: "Unit" }, { label: "E2E" }, { label: "Fuzz" }], multiSelect: true };
@@ -162,6 +163,24 @@ describe("answering a call", () => {
 describe("a call's answers, once asked", () => {
   const open = (questions: readonly (typeof one)[]) => ({ sessionId: "s", toolCallId: "c1", questions, at: 0 });
 
+  it("are kept as long as what they were made under: the call's root, ended as the call leaves the list", async () => {
+    const nodes = () => registry.getNodes().size;
+    /** A call's answers made, written in, and read, then let go. */
+    const askAndDrop = () =>
+      root((dispose) => {
+        const asking = makeAsking(open([one, many]), { submit: async () => {} });
+        asking.setText("Redis");
+        asking.choose(0);
+        asking.goTo(1);
+        void [asking.draft(), asking.canSubmit(), asking.submitLabel(), asking.active()];
+        dispose();
+      });
+    askAndDrop();
+    const before = nodes();
+    for (let call = 0; call < 5; call++) askAndDrop();
+    await vi.waitFor(() => expect(nodes()).toBeLessThanOrEqual(before));
+  });
+
   it("are not sent for a lone question before it has an answer, and are sent once", async () => {
     let sent = 0;
     const asking = makeAsking(open([one]), { submit: async () => void sent++ });
@@ -188,5 +207,12 @@ describe("a call's answers, once asked", () => {
     expect(dropped(["gone", "open"], new Set(["open"]), seen, false, 1)).toEqual(["gone"]);
     expect(dropped(["gone", "open"], new Set(["open"]), seen, true, 1)).toEqual([]);
     expect(dropped(["gone"], new Set(), seen, true, KEEP_MS + 1)).toEqual(["gone"]);
+  });
+
+  it("are seen only while their call is listed, or answers to it are kept", () => {
+    // Another thread's question, never opened here, and one opened here missing from a fresh list.
+    const seen = ["elsewhere", "kept", "open"];
+    expect(forgotten(seen, new Set(["open"]), new Set(["kept"]))).toEqual(["elsewhere"]);
+    expect(forgotten(seen, new Set(), new Set())).toEqual(seen);
   });
 });
