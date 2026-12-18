@@ -50,6 +50,8 @@ export default defineWebPlugin({
       const generation = client.status().generation;
       let settle!: (applied: boolean) => void;
       const done = new Promise<boolean>((resolve) => (settle = resolve));
+      // The page's timer, not the plugin's (`plugin.after`): the reload goes on if the host's reload stops this plugin
+      // meanwhile, and the page reloads as asked rather than waiting on a timer that ended with it.
       const timer = setTimeout(() => settle(false), APPLY_MS);
       const stop = client.onConnect(() => {
         if (client.status().generation > generation) settle(true);
