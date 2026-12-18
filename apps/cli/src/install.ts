@@ -1,8 +1,8 @@
 import { execFile } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { cp, mkdir, mkdtemp, readdir, rename, rm, writeFile } from "node:fs/promises";
-import { homedir, tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { cp, lstat, mkdir, mkdtemp, readdir, realpath, rename, rm, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import { dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { Effect } from "effect";
 import type { Scope } from "effect";
@@ -132,12 +132,14 @@ const installDependencies = (folder: string, own: Readonly<Record<string, string
 const describe = (source: Source) =>
   source.kind === "path" ? source.path : source.kind === "git" ? `${source.url}${source.ref === undefined ? "" : `#${source.ref}`}` : source.spec;
 
+const exists = (target: string) => fail("Exists", `${target} is there already: add --force to replace it, or remove it first`);
+
 /**
  * `lemma plugins add <source>`: fetched into a folder of its own with nothing of it run, then, once the person says yes
  * to what its manifest says it is (`--yes` for a script), its own dependencies installed without their scripts, checked
  * by a host of its own (`plugins check`), and moved into the home's plugins folder, named for its plugin, where the
- * running host loads it. `.lemma-source.json` beside it says where it came from. A plugin already there is replaced
- * only with `--force`. A web half alone is named for its package.
+ * running host loads it. `.lemma-source.json` beside it says where it came from. A plugin already there, under its
+ * package's name or its plugin's id, is replaced only with `--force`. A web half alone is named for its package.
  */
 export const addPlugin = (
   input: string,
@@ -147,8 +149,14 @@ export const addPlugin = (
 ): Effect.Effect<Output, Failure, Scope.Scope> =>
   Effect.gen(function* () {
     const source = parseSource(input, io.cwd);
+    const pluginsDir = join(homeOf(io), "plugins");
+    // Fetched beside the plugins folder, which the host watches, so it goes in with one rename and is never seen half
+    // there. Its depth there is the same, so a relative link npm made, in it or out of it, still resolves.
     const stage = yield* Effect.acquireRelease(
-      Effect.promise(() => mkdtemp(join(tmpdir(), "lemma-add-"))),
+      Effect.promise(async () => {
+        await mkdir(pluginsDir, { recursive: true });
+        return mkdtemp(join(dirname(await realpath(pluginsDir)), ".lemma-add-"));
+      }),
       (dir) => Effect.promise(() => rm(dir, { recursive: true, force: true })),
     );
     const { folder, resolved } = yield* fetchInto(source, stage);
@@ -159,6 +167,9 @@ export const addPlugin = (
         "NotAPlugin",
         `${describe(source)} is not a Lemma plugin: its package.json names no halves ("lemma": { "host": "./plugin.ts", "web": "./web.js" })`,
       );
+    // Its package's name, unscoped, is its plugin's id unless the check says otherwise, and a web half alone's always.
+    const named = manifest.name?.replace(/^@[^/]+\//, "");
+    if (!options.force && named !== undefined && ID.test(named) && existsSync(join(pluginsDir, named))) return yield* exists(join(pluginsDir, named));
     // Asked before anything of it runs, from what its manifest says it is.
     const own = ownDependencies(manifest);
     const halves = [
@@ -183,39 +194,40 @@ export const addPlugin = (
       if (!yes) return { json: { installed: false }, text: "Not installed.", exit: ExitCode.failed } satisfies Output;
     }
     yield* installDependencies(folder, own);
-    const checked = (yield* checkPlugin(folder, io, rerun)).json as {
+    // A web half alone loads in no host: it is named for its package, which names its folder too.
+    const webOnly = lemma.host === undefined;
+    // Its folder here is named `plugin`, and it is installed under its plugin's id, so that name is no problem.
+    const checked = (yield* checkPlugin(folder, io, rerun, { renamed: true, webOnly })).json as {
       readonly plugins?: readonly { readonly id: string; readonly state: string; readonly provides: readonly string[]; readonly adds: readonly string[] }[];
       readonly problems?: readonly string[];
     };
     const plugins = checked.plugins ?? [];
-    // A web half alone loads in no host: it is named for its package, unscoped, which names its folder too.
-    const webOnly = lemma.host === undefined;
-    const id = webOnly ? manifest.name?.replace(/^@[^/]+\//, "") : plugins[0]?.id;
-    // Its folder here is named `plugin`; it is installed under its plugin's id, so that problem is the check's alone, as
-    // is a web half alone having no host half to load.
-    const problems = [
-      ...(id === undefined || ID.test(id) ? [] : [`${id} is not a plugin id: name the package for its plugin`]),
-      ...(checked.problems ?? []).filter(
-        (problem) => !problem.startsWith("Its folder is named plugin,") && !(webOnly && problem.startsWith("No host half loaded")),
-      ),
-    ];
+    const id = webOnly ? named : plugins[0]?.id;
+    const problems = [...(id === undefined || ID.test(id) ? [] : [`${id} is not a plugin id: name the package for its plugin`]), ...(checked.problems ?? [])];
     if (id === undefined || problems.length > 0)
       return {
         json: { source: describe(source), installed: false, ...checked, problems },
         text: [`${describe(source)} did not pass the check, so it was not installed:`, ...problems.map((problem) => `  ${problem}`)].join("\n"),
         exit: ExitCode.failed,
       } satisfies Output;
-    const target = join(homeOf(io), "plugins", id);
-    if (existsSync(target) && !options.force) return yield* fail("Exists", `${target} is there already: add --force to replace it, or remove it first`);
-    yield* Effect.promise(async () => {
-      await writeFile(
-        join(folder, ".lemma-source.json"),
-        `${JSON.stringify({ source: source.kind === "path" ? { kind: "path", path: source.path } : source, resolved, at: new Date().toISOString() }, null, 2)}\n`,
-      );
-      await mkdir(join(homeOf(io), "plugins"), { recursive: true });
-      await rm(target, { recursive: true, force: true });
-      // The stage may be on another volume than the home: copied, then the stage goes with its scope.
-      await cp(folder, target, { recursive: true });
+    const target = join(pluginsDir, id);
+    if (!options.force && existsSync(target)) return yield* exists(target);
+    yield* Effect.tryPromise({
+      try: async () => {
+        await writeFile(
+          join(folder, ".lemma-source.json"),
+          `${JSON.stringify({ source: source.kind === "path" ? { kind: "path", path: source.path } : source, resolved, at: new Date().toISOString() }, null, 2)}\n`,
+        );
+        // One there already (`--force`) is moved aside first, back if the new one cannot go in, and goes with the stage.
+        const aside = join(stage, "replaced");
+        const replacing = options.force && (await lstat(target).catch(() => undefined)) !== undefined;
+        if (replacing) await rename(target, aside);
+        await rename(folder, target).catch(async (error: unknown) => {
+          if (replacing) await rename(aside, target);
+          throw error;
+        });
+      },
+      catch: (error) => fail("InstallFailed", `could not put it in ${target}: ${errorMessage(error)}`),
     });
     return {
       json: { id, installed: true, path: target, source: describe(source), resolved, plugins },

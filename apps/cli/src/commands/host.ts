@@ -219,9 +219,9 @@ const check = defineBuiltin({
 const add = defineBuiltin({
   path: ["plugins", "add"],
   group: PLUGINS,
-  summary: "Install a plugin from npm, git, or a folder: checked by a host of its own first, then asked",
+  summary: "Install a plugin from npm, git, or a folder: asked first, then checked by a host of its own",
   description:
-    "Fetches it (npm pack, a shallow git clone, or a copy), installs what it needs that the host does not supply with no install scripts, and checks it as plugins check does. Once you say yes, it goes into the plugins folder, named for its plugin, where the running host loads it. It runs with the host's access to your files and accounts.",
+    "Fetches it (npm pack, a shallow git clone, or a copy) with nothing of it run, and says what its manifest says it is. Once you say yes, it installs what it needs that the host does not supply with no install scripts, and checks it as plugins check does. Then it goes into the plugins folder, named for its plugin, where the running host loads it. It runs with the host's access to your files and accounts.",
   args: [
     {
       name: "source",
@@ -230,7 +230,7 @@ const add = defineBuiltin({
     },
   ],
   flags: {
-    yes: { type: "boolean", description: "Install it without asking, once it passes the check" },
+    yes: { type: "boolean", description: "Install it without asking, if it passes the check" },
     force: { type: "boolean", description: "Replace a plugin of that id already there" },
   },
   examples: ["lemma plugins add lemma-plugin-notes", "lemma plugins add github:someone/lemma-ticker#v1", "lemma plugins add ./my-plugin --yes"],

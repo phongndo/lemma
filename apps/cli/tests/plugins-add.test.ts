@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -47,11 +47,13 @@ describe("lemma plugins new and add", () => {
     expect(added.code).toBe(0);
     expect(existsSync(join(home, "plugins", "hello", "host.ts"))).toBe(true);
     expect(JSON.parse(readFileSync(join(home, "plugins", "hello", ".lemma-source.json"), "utf8"))).toMatchObject({ source: { kind: "path", path: folder } });
-    // Not over one already there, unless forced; and not without a yes when there is no one to ask.
+    // Not over one already there, unless forced, which it says before it asks; and not without a yes, with no one to ask.
     expect(answer(await invoke(["plugins", "add", folder, "--yes", "--json"], home))).toMatchObject({ error: { code: "Exists" } });
+    expect(answer(await invoke(["plugins", "add", folder, "--json"], home))).toMatchObject({ error: { code: "Exists" } });
     expect(answer(await invoke(["plugins", "add", folder, "--json"], join(root, "home-2")))).toMatchObject({ error: { code: "NotConfirmed" } });
 
-    // From git: a repository's head, its commit kept.
+    // From git: a repository's head, its commit kept, in place of the one there, which is gone.
+    await writeFile(join(home, "plugins", "hello", "OLD"), "");
     await sh(folder, "git", "init", "-q");
     await sh(folder, "git", "-c", "user.name=t", "-c", "user.email=t@t", "add", ".");
     await sh(folder, "git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "hello");
@@ -60,6 +62,9 @@ describe("lemma plugins new and add", () => {
     expect(fromGit.code).toBe(0);
     expect(JSON.parse(fromGit.out)).toMatchObject({ id: "hello", installed: true, resolved: commit });
     expect(existsSync(join(home, "plugins", "hello", ".git"))).toBe(false);
+    expect(existsSync(join(home, "plugins", "hello", "OLD"))).toBe(false);
+    // Fetched beside the plugins folder, and gone once it is in.
+    expect((await readdir(home)).filter((name) => name.startsWith(".lemma-add-"))).toEqual([]);
 
     // From npm: what it packs, its version kept.
     const fromNpm = await invoke(["plugins", "add", `file:${folder}`, "--yes", "--force", "--json"], home);

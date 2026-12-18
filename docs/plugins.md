@@ -84,8 +84,10 @@ Two commands start or fetch a folder plugin:
   supply, with no install scripts, and a host of its own checks it, as
   `lemma plugins check` does. Then it goes into `~/.lemma/plugins/`, named for
   its plugin (a web half alone, for its package), with `.lemma-source.json`
-  saying where it came from. It runs with the host's access to your files and
-  accounts, as any plugin you add does.
+  saying where it came from. It goes in whole, by one rename, so a running host
+  never loads it half copied. It replaces a plugin already there only with
+  `--force`, which keeps the old one if the new one cannot go in. It runs with
+  the host's access to your files and accounts, as any plugin you add does.
 
 ## The five shapes
 
