@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { extendWebPlugin, get, island, providePageSlots, set, state } from "@lemma/web";
+import { extendWebPlugin, get, island, pageState, providePageSlots, set, state } from "@lemma/web";
 import type { Slot, SlotItem, SlotsService, WebPluginDefinition } from "@lemma/web";
 import { ComposerControls } from "@lemma/threads";
 import { Actions } from "@lemma/actions";
@@ -26,7 +26,7 @@ const fakeSlots = () => {
   const items = new Map<string, ReturnType<typeof state<readonly SlotItem<any>[]>>>();
   const atomOf = (slot: Slot<any>) => {
     let found = items.get(slot.name);
-    if (found === undefined) items.set(slot.name, (found = state<readonly SlotItem<any>[]>([])));
+    if (found === undefined) items.set(slot.name, (found = pageState<readonly SlotItem<any>[]>([])));
     return found;
   };
   return {

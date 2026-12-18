@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { ComposerCompletions, ComposerRegion, ComposerTakeovers, ThreadHolds, written } from "@lemma/threads";
 import type { ComposerTakeover, ThreadDraft } from "@lemma/threads";
-import { First, afterDraw, extendWebPlugin, get, island, providePageSlots, root, set, signal, state, view } from "@lemma/web";
+import { First, afterDraw, extendWebPlugin, get, island, pageState, providePageSlots, root, set, signal, state, view } from "@lemma/web";
 import type { Island, Slot, SlotItem, SlotsService, WebPluginContext, WebPluginDefinition } from "@lemma/web";
 import composer from "../src/index.ts";
 
@@ -11,7 +11,7 @@ const fakeSlots = () => {
   const atoms = new Map<string, ReturnType<typeof state<readonly SlotItem<any>[]>>>();
   const atomOf = (slot: Slot<any>) => {
     let found = atoms.get(slot.name);
-    if (found === undefined) atoms.set(slot.name, (found = state<readonly SlotItem<any>[]>([])));
+    if (found === undefined) atoms.set(slot.name, (found = pageState<readonly SlotItem<any>[]>([])));
     return found;
   };
   return {

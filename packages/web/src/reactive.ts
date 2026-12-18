@@ -134,14 +134,48 @@ export interface StateOptions<T> {
   readonly equals?: false | ((a: T, b: T) => boolean);
 }
 
+/** What is drawing now, when a view is: a `state` it makes is reported (see `state`). Set by `live.ts`. */
+let drawing: string | undefined;
+
+/** Runs `run` as the draw of view `name`, for `live.ts`: a `state` made in it is reported. */
+export const whileDrawing = <A>(name: string, run: () => A): A => {
+  const before = drawing;
+  drawing = name;
+  try {
+    return run();
+  } finally {
+    drawing = before;
+  }
+};
+
+/** The views reported for a state made as they drew, each once. */
+const reported = new Set<string>();
+
 /**
  * A state starting at `initial`, which keeps its value while nothing reads it and lasts as long as the page. It belongs
  * to no owner, even where one is current: a cache makes its states under whichever code first asks (the router's state
  * per route, a slot's items), and tying them to that code's owner would reset them when it ends. A state that should
  * end with an instance or a plugin says so: `stateOf`, or `local` in a view.
+ *
+ * Made as a view draws (in its render, or an `owned` maker it runs), a state is one per draw or per instance that
+ * nothing frees, so it is reported, once per view, as an error. A cache that a view's read may make first is
+ * `pageState`, which says so.
  */
 export const state = <T>(initial: T, options: StateOptions<T> = {}): State<T> => {
-  const made = Atom.make(initial).pipe(Atom.keepAlive) as State<T>;
+  if (drawing !== undefined && !reported.has(drawing)) {
+    reported.add(drawing);
+    console.error(
+      `lemma web: "${drawing}" made a state as it drew, which lasts as long as the page and is never freed. ` +
+        "Its own state is local(model, name, initial); what an owned maker builds is ownState(initial); a cache made on first read is pageState(initial).",
+    );
+  }
+  return pageState(initial, options);
+};
+
+/** A state that lasts as long as the page, made wherever: for a cache whose states outlive whoever first reads them. */
+export const pageState = <T>(initial: T, options: StateOptions<T> = {}): State<T> => withEquals(Atom.make(initial).pipe(Atom.keepAlive) as State<T>, options);
+
+const withEquals = <T>(made: State<T>, options: StateOptions<T>): State<T> => {
   if (options.equals === undefined) return made;
   const equals = options.equals === false ? () => false : options.equals;
   return made.pipe(Atom.withEquality<T>(equals));
@@ -149,19 +183,18 @@ export const state = <T>(initial: T, options: StateOptions<T> = {}): State<T> =>
 
 /**
  * A state that lives as long as `of`: mounted until it ends, when the registry lets it go. For state whose lifetime is
- * an instance's or a plugin's. A `state` made where an owner happens to be current is not tied to it: a shared registry
- * makes its atoms lazily, under whichever plugin's code first asks, and must outlive that plugin.
+ * an instance's or a plugin's, such as what a constructor returns to the owner that called it (`createNow`).
  */
 export const stateOf = <T>(of: Owner, initial: T, options: StateOptions<T> = {}): State<T> => {
-  let made = Atom.make(initial) as State<T>;
-  if (options.equals !== undefined) {
-    const equals = options.equals === false ? () => false : options.equals;
-    made = made.pipe(Atom.withEquality<T>(equals));
-  }
+  const made = withEquals(Atom.make(initial) as State<T>, options);
   if (of.disposed) return made;
   of.cleanups.push(registry.mount(made));
   return made;
 };
+
+/** A state of the current owner's (`stateOf`), or of the page's where none is: what a constructor returns its caller. */
+export const ownState = <T>(initial: T, options: StateOptions<T> = {}): State<T> =>
+  owner === undefined ? state(initial, options) : stateOf(owner, initial, options);
 
 /**
  * A value made from other atoms: `run` reads them with `get`, and runs again when one changes. Inside an owner it is

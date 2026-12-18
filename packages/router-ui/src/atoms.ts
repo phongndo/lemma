@@ -1,4 +1,4 @@
-import { batch, registry, set, state } from "@lemma/web/reactive";
+import { batch, pageState, registry, set, state } from "@lemma/web/reactive";
 import type { Readable, State } from "@lemma/web/reactive";
 import type { AnyRoute, HistoryLocation, Match, ParamsOf, RouteEntry, Router, SearchOf } from "@lemma/router";
 
@@ -39,7 +39,8 @@ export const createRouteAtoms = <E extends RouteEntry>(router: Pick<Router<E>, "
   const atomOf = (id: string) => {
     let found = routes.get(id);
     if (found === undefined) {
-      found = state<Found>(foundIn(registry.get(match) as Match<RouteEntry>, id), { equals: sameFound });
+      // The page's: made by whichever view first asks about the route, and kept for every one after it.
+      found = pageState<Found>(foundIn(registry.get(match) as Match<RouteEntry>, id), { equals: sameFound });
       routes.set(id, found);
     }
     return found;

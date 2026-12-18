@@ -32,11 +32,26 @@ event handler or a timer is a plain read.
 
 What a plugin's `setup` makes with `computed`, `memo`, and `effect` ends when
 the plugin stops. An `effect` or a `memo` that throws is the plugin's fault,
-never its reader's. A `state` lasts as long as the page, wherever it is made,
-since a cache makes its states under whichever code first asks for them. A
-state that should end with a plugin or an instance is
-`stateOf(currentOwner()!, initial)`, `signalOf` for it as a getter and a
-setter, or `local` in a view. Both take `equals`, as `state` does.
+never its reader's.
+
+Which state to make depends on how long it should last:
+
+- A component's own state is `local(model, name, initial)`, and ends when
+  the instance unmounts.
+- What a plugin's setup or an `owned` maker builds for itself (a clock, a
+  store) makes its state with `ownState(initial)`. It belongs to the current
+  owner and ends with it. `createNow` and `createQuickHold` do this.
+  `stateOf(owner, initial)` names the owner, and `signalOf` is the same state
+  as a getter and a setter. Each takes `equals`, as `state` does.
+- A `state` lasts as long as the page, wherever it is made. It is for state
+  at a module's top level. A plugin's setup may use it too, at the cost of
+  one state per restart.
+- A cache that makes a state the first time anyone reads a key makes it with
+  `pageState(initial)`. Its states outlive whoever read first.
+
+A `state` made as a view draws, in its render or an `owned` maker, is one per
+draw or per instance that nothing frees. It is reported once per view as an
+error, which fails `ui:check`.
 
 ### State with cases
 

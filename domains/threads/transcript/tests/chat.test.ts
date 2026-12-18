@@ -7,7 +7,7 @@ import { Actions } from "@lemma/actions";
 import type { LiveState, StepDraft } from "@lemma/threads";
 import { assistant, branch, user } from "@lemma/threads/testing";
 import type { EventData, SessionEvent } from "@lemma/sessions";
-import { Contained, extendWebPlugin, get, island, providePageSlots, ref, root, set, signal, state, view } from "@lemma/web";
+import { Contained, extendWebPlugin, get, island, pageState, providePageSlots, ref, root, set, signal, state, view } from "@lemma/web";
 import type { Island, Slot, SlotItem, SlotsService, WebPluginContext, WebPluginDefinition } from "@lemma/web";
 import transcript from "../src/index.ts";
 
@@ -16,7 +16,7 @@ const fakeSlots = () => {
   const atoms = new Map<string, ReturnType<typeof state<readonly SlotItem<any>[]>>>();
   const atomOf = (slot: Slot<any>) => {
     let found = atoms.get(slot.name);
-    if (found === undefined) atoms.set(slot.name, (found = state<readonly SlotItem<any>[]>([])));
+    if (found === undefined) atoms.set(slot.name, (found = pageState<readonly SlotItem<any>[]>([])));
     return found;
   };
   return {

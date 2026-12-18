@@ -6,7 +6,7 @@ import type { SettingRowProps } from "@lemma/look";
 import { SettingsGroups } from "@lemma/settings";
 import type { ThreadAttention } from "@lemma/threads";
 import type { SessionInfo } from "@lemma/sessions";
-import { batch, extendWebPlugin, get, island, providePageSlots, root, set, state, view } from "@lemma/web";
+import { batch, extendWebPlugin, get, island, pageState, providePageSlots, root, set, state, view } from "@lemma/web";
 import type { Island, Slot, SlotItem, SlotsService, WebPluginContext, WebPluginDefinition } from "@lemma/web";
 import notifications from "../src/index.ts";
 
@@ -15,7 +15,7 @@ const fakeSlots = () => {
   const atoms = new Map<string, ReturnType<typeof state<readonly SlotItem<any>[]>>>();
   const atomOf = (slot: Slot<any>) => {
     let found = atoms.get(slot.name);
-    if (found === undefined) atoms.set(slot.name, (found = state<readonly SlotItem<any>[]>([])));
+    if (found === undefined) atoms.set(slot.name, (found = pageState<readonly SlotItem<any>[]>([])));
     return found;
   };
   return {

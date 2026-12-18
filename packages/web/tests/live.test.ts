@@ -4,7 +4,8 @@ import { BrowserHost, Html } from "@effect/ui/html";
 import { Effect, Fiber, Layer, Schema } from "effect";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { lazyViews, live, local, onUnmount, owned, Portal, ref, view } from "../src/live.ts";
-import { effect, get, registry, root, set, signal, state } from "../src/reactive.ts";
+import { effect, get, ownState, pageState, registry, root, set, state } from "../src/reactive.ts";
+import { createNow } from "../src/now.ts";
 
 /** Waits until `check` passes: a change is drawn once it has been taken in, not at once. */
 const until = (check: () => void) => vi.waitFor(check);
@@ -188,8 +189,9 @@ describe("an instance's own", () => {
     const events: string[] = [];
     const Clock = view("Clock", (h, _props, model) => {
       const ticks = owned(model, "ticks", () => {
-        const [count, setCount] = signal(0);
-        return { count, setCount };
+        // The instance's own, as what its maker returns is.
+        const count = ownState(0);
+        return { count: () => get(count) };
       });
       onUnmount(model, "log", () => events.push("unmounted"));
       return h.i(String(ticks.count()));
@@ -201,6 +203,46 @@ describe("an instance's own", () => {
     set(shown, false);
     await until(() => expect(events).toEqual(["unmounted"]));
     expect(element.querySelector("i")).toBeNull();
+  });
+});
+
+describe("state made as a view draws", () => {
+  test("is reported once per view, by name; an instance's own state and a cache's page state are not", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const tick = state(0);
+      const Leaky = view("Leaky", (h) => h.p(String(get(state(get(tick))))));
+      const cache = new Map<string, ReturnType<typeof pageState<number>>>();
+      const cached = (key: string) => cache.get(key) ?? cache.set(key, pageState(2)).get(key)!;
+      const Fine = view("Fine", (h, _props, model) => {
+        const mine = owned(model, "mine", () => ownState(3));
+        return h.p(`${get(local(model, "n", 1))} ${get(cached("two"))} ${get(mine)} ${get(tick)}`);
+      });
+      const element = mount(view("Both", (h) => h.div(Leaky(h, {}), Fine(h, {}))));
+      await until(() => expect(element.textContent).toBe("01 2 3 0"));
+      set(tick, 1);
+      await until(() => expect(element.textContent).toBe("11 2 3 1"));
+      const said = errors.mock.calls.map(([message]) => String(message));
+      expect(said.filter((message) => message.includes('"Leaky" made a state'))).toHaveLength(1);
+      expect(said.filter((message) => message.includes('"Fine"'))).toEqual([]);
+    } finally {
+      errors.mockRestore();
+    }
+  });
+
+  test("a clock an instance makes for itself goes from the registry with it", async () => {
+    const shown = state(true);
+    const Ticking = view("Ticking", (h, _props, model) => {
+      const now = owned(model, "now", () => createNow(60_000));
+      return h.i(String(now() > 0));
+    });
+    const Clocks = view("Clocks", (h) => h.div(...(get(shown) ? Array.from({ length: 100 }, (_, n) => Ticking(h, { key: String(n), props: {} })) : [])));
+    const element = mount(Clocks);
+    await until(() => expect(element.querySelectorAll("i")).toHaveLength(100));
+    const drawn = registry.getNodes().size;
+    set(shown, false);
+    await until(() => expect(element.querySelectorAll("i")).toHaveLength(0));
+    await until(() => expect(registry.getNodes().size).toBeLessThanOrEqual(drawn - 100));
   });
 });
 

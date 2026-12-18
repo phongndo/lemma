@@ -5,7 +5,7 @@ import { createDialogs, Layers } from "@lemma/frame";
 import type { DialogsService } from "@lemma/frame";
 import { SearchListPart } from "@lemma/look";
 import type { SearchListProps } from "@lemma/look";
-import { Each, extendWebPlugin, get, island, providePageSlots, root, set, state, view } from "@lemma/web";
+import { Each, extendWebPlugin, get, island, pageState, providePageSlots, root, set, state, view } from "@lemma/web";
 import type { Island, Slot, SlotItem, SlotsService, WebPluginContext, WebPluginDefinition } from "@lemma/web";
 import palette from "../src/index.ts";
 
@@ -14,7 +14,7 @@ const fakeSlots = () => {
   const atoms = new Map<string, ReturnType<typeof state<readonly SlotItem<any>[]>>>();
   const atomOf = (slot: Slot<any>) => {
     let found = atoms.get(slot.name);
-    if (found === undefined) atoms.set(slot.name, (found = state<readonly SlotItem<any>[]>([])));
+    if (found === undefined) atoms.set(slot.name, (found = pageState<readonly SlotItem<any>[]>([])));
     return found;
   };
   const service = {

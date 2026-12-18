@@ -2,7 +2,7 @@
 import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 import { Views } from "@lemma/threads";
 import { Layers } from "@lemma/frame";
-import { extendWebPlugin, get, island, providePageSlots, root, set, state, view } from "@lemma/web";
+import { extendWebPlugin, get, island, pageState, providePageSlots, root, set, state, view } from "@lemma/web";
 import type { Island, Slot, SlotItem, SlotsService, WebPluginContext, WebPluginDefinition } from "@lemma/web";
 
 /** The desktop app's bridge, as its preload gives it: pages are Chromium's `<webview>`s. */
@@ -85,7 +85,7 @@ const fakeSlots = () => {
   const atoms = new Map<string, ReturnType<typeof state<readonly SlotItem<any>[]>>>();
   const atomOf = (slot: Slot<any>) => {
     let found = atoms.get(slot.name);
-    if (found === undefined) atoms.set(slot.name, (found = state<readonly SlotItem<any>[]>([])));
+    if (found === undefined) atoms.set(slot.name, (found = pageState<readonly SlotItem<any>[]>([])));
     return found;
   };
   return {

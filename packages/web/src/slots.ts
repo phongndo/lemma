@@ -3,7 +3,7 @@ import { Registry } from "@lemma/core";
 import type { Contribution, PhaseOptions, PluginContext, Registries } from "@lemma/core";
 import { Cause, Effect } from "effect";
 import type { Context, Stream } from "effect";
-import { get, set, state } from "./reactive.ts";
+import { get, pageState, set, state } from "./reactive.ts";
 import type { State } from "./reactive.ts";
 
 /**
@@ -187,7 +187,8 @@ export function createSlots(
   const atomOf = <T>(slot: Slot<T>) => {
     let found = atoms.get(slot.name);
     if (found === undefined) {
-      const made = state<readonly Contribution<unknown>[]>(run(registries.items(slot)) as readonly Contribution<unknown>[], { equals: false });
+      // The page's: made by whichever view first reads the slot, and read by every plugin after it.
+      const made = pageState<readonly Contribution<unknown>[]>(run(registries.items(slot)) as readonly Contribution<unknown>[], { equals: false });
       atoms.set(slot.name, made);
       watch(slot.name, registries.changes(slot) as Stream.Stream<readonly Contribution<unknown>[]>, (items) => set(made, items));
       found = made;

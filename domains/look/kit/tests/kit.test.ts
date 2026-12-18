@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { get, island, providePageSlots, set, state, view } from "@lemma/web";
+import { get, island, pageState, providePageSlots, set, state, view } from "@lemma/web";
 import type { Island, Slot, SlotItem, SlotsService } from "@lemma/web";
 import { CodeBlocks, ConfigFormPart, DialogPart, IconPart, MarkdownPart, MenuItemPart, PopoverPart, SearchListPart, TogglePart } from "@lemma/look";
 import { Dialog, Icon, Markdown, MenuItem, Popover, SearchList, ConfigForm } from "@lemma/look";
@@ -26,7 +26,7 @@ const pageSlots = () => {
   const items = new Map<string, ReturnType<typeof state<readonly SlotItem<any>[]>>>();
   const atomOf = (slot: Slot<any>) => {
     let found = items.get(slot.name);
-    if (found === undefined) items.set(slot.name, (found = state<readonly SlotItem<any>[]>([])));
+    if (found === undefined) items.set(slot.name, (found = pageState<readonly SlotItem<any>[]>([])));
     return found;
   };
   const service = {

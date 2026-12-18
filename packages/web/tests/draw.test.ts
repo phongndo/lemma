@@ -6,7 +6,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { Each, partView, providePageSlots } from "../src/parts.ts";
 import { live, local, view } from "../src/live.ts";
 import type { Content } from "../src/live.ts";
-import { get, set, state } from "../src/reactive.ts";
+import { get, pageState, set, state } from "../src/reactive.ts";
 import { defineSlot, definePart } from "../src/slots.ts";
 import type { Region, Slot, SlotItem, SlotsService } from "../src/slots.ts";
 
@@ -31,7 +31,8 @@ const fakeSlots = () => {
   const failed: { readonly slot: string; readonly id: string; readonly error: unknown }[] = [];
   const atomOf = (slot: Slot<any>) => {
     let found = items.get(slot.name);
-    if (found === undefined) items.set(slot.name, (found = state<readonly SlotItem<any>[]>([])));
+    // The page's, as the real slots' are: made by whichever view reads the slot first.
+    if (found === undefined) items.set(slot.name, (found = pageState<readonly SlotItem<any>[]>([])));
     return found;
   };
   const visible = (slot: Slot<any>) => get(atomOf(slot)).filter((item) => !failed.some((f) => f.slot === slot.name && f.id === item.id));

@@ -2,7 +2,7 @@ import { Command, Component, Mount, Subscription, View } from "@effect/ui";
 import { BrowserHost, Html } from "@effect/ui/html";
 import { UiSchema } from "@effect/ui";
 import { Effect, Fiber, Schema, Stream } from "effect";
-import { currentOwner, onCleanup, registry, root, runWithOwner, state, stateOf, tracking } from "./reactive.ts";
+import { currentOwner, onCleanup, registry, root, runWithOwner, state, stateOf, tracking, untrack, whileDrawing } from "./reactive.ts";
 import type { Owner, Readable, State } from "./reactive.ts";
 
 /*
@@ -174,7 +174,8 @@ export const local = <T>(model: LiveModel, name: string, initial: T | (() => T))
   const instance = tracked(model.live);
   let found = instance.locals.get(name) as State<T> | undefined;
   if (found === undefined) {
-    const value = typeof initial === "function" ? (initial as () => T)() : initial;
+    // Made as the instance's, as `owned` makes what it makes: a state the initializer builds (`createQuickHold`) ends with it.
+    const value = typeof initial === "function" ? runWithOwner(instance.owner, () => untrack(initial as () => T)) : initial;
     // The instance's own, so the registry lets it go when the instance unmounts: a kept-alive atom it never removes.
     found = instance.owner === undefined ? state(value) : stateOf(instance.owner, value);
     instance.locals.set(name, found as State<unknown>);
@@ -265,7 +266,7 @@ export const view = <P extends object = {}, const Sl extends string = never>(
     subscriptions: live.subscriptions,
     view: (h: any, model: LiveModel) => {
       if (onError !== undefined && !instances.has(model.live)) onErrorOf.set(model.live, onError);
-      return drawTracked(model.live, () => one(render(h, h.props as P, model)));
+      return drawTracked(model.live, () => whileDrawing(name, () => one(render(h, h.props as P, model))));
     },
   } as never) as unknown as Component.Component<string, P, LiveModel, LiveMessage, never, never, Html.Elements, {}, Sl>;
 };
