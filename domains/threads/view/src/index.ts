@@ -27,29 +27,35 @@ import {
   Each,
   effect,
   First,
+  get,
   latest,
   local,
   memo,
   Notify,
   onCleanup,
+  owned,
   Pages,
   peek,
   ref,
   Router,
+  set,
   signal,
   Slots,
+  untrack,
   view,
+  watch,
   WebPlugins,
 } from "@lemma/web";
 import { Workspace } from "@lemma/workspace/web";
 import type { Action } from "@lemma/actions";
 import type { SlotComponent, SlotItem } from "@lemma/web";
-import type { SessionInfo } from "@lemma/sessions";
 import type { ThreadAction } from "@lemma/threads";
 import { CONFIRM_DELETE, iconView, LogIcon, SidebarIcon, Spinner } from "@lemma/look";
 import { copyAndTell } from "@lemma/web/clipboard";
 import { makeCostRow } from "./card.ts";
 import { createInspector } from "./inspector.ts";
+import { CLOSED, IDLE, SHOWING, cardAfter, cardOpenOn, edgeAfter, titleAfter } from "./page.ts";
+import type { Card, CardEvent, Edge, EdgeEvent, Title, TitleEvent } from "./page.ts";
 import { mostOf, shareOf } from "./pane.ts";
 import styles from "./thread-view.css?inline";
 
@@ -87,14 +93,18 @@ export default defineWebPlugin({
   provides: { pane: Pane },
   setup: ({ client, threads, workspace, slots, layout, notify, router, webPlugins, dialogs }, plugin) => {
     const views = () => slots.list(Views);
-    /** The header's title is being edited in place. */
-    const [renaming, setRenaming] = signal(false);
     /** The view filling the page: the first. */
     const main = () => views()[0];
     const keysOf = (id: string) => shownKeysOf(slots, webPlugins.list(), id);
-    /** The thread card (`ThreadCard`), over an open thread's chat: closed at first, so it covers none of it until asked. */
-    const [cardOpen, setCardOpen] = signal(false);
-    const toggleCard = () => setCardOpen(!cardOpen());
+    /**
+     * The thread card (`ThreadCard`), over an open thread's chat: closed at first, so it covers none of it until asked,
+     * and open over the thread it was asked on only (`Card`): another thread shown closes it.
+     */
+    const [card, setCard] = signal<Card>(CLOSED);
+    const moveCard = (event: CardEvent) => setCard(cardAfter(untrack(card), event));
+    watch(threads.activeId, (sessionId) => moveCard({ _tag: "ThreadShown", sessionId }), { defer: true });
+    const toggleCard = () => moveCard({ _tag: "Toggled", sessionId: untrack(threads.activeId) });
+    const cardOpen = () => cardOpenOn(card(), threads.activeId());
     const inspector = createInspector({
       threads,
       slots,
@@ -102,7 +112,7 @@ export default defineWebPlugin({
       keysOf,
       focusChat: () => slots.get(Actions, ThreadsActionIds.focusComposer)?.run(),
       // A menu of views opens over where the card is: one at a time.
-      menuOpened: () => setCardOpen(false),
+      menuOpened: () => moveCard({ _tag: "MenuOpened" }),
     });
     /** An open thread with something sent: what the card is of (a new one has its start line instead). */
     const started = () => threads.activeId() !== undefined && !threads.blank();
@@ -333,30 +343,31 @@ export default defineWebPlugin({
           : null,
       ),
     );
-    /** The header's title in place, for `session`: Enter or leaving it renames, Escape leaves it as it was. */
-    const RenameInput = view<{ readonly session: SessionInfo }>("RenameInput", (h, props, model) => {
+    const rename = plugin.action("rename the thread", (sessionId: string, title: string) => threads.rename(sessionId, title));
+    /**
+     * The header's title in place, starting at `draft`: each keystroke goes to `move`, Enter or leaving it renames, and
+     * Escape leaves it as it was.
+     */
+    const RenameInput = view<{ readonly draft: string; readonly move: (event: TitleEvent) => void }>("RenameInput", (h, props, model) => {
       const now = latest(model, "props", props);
       return h.input
         .class("main-rename")
         .attr("aria-label", "Thread title")
+        .on("input", ({ value }) => (props.move({ _tag: "Typed", draft: value }), undefined))
         .onMount(
           ref<HTMLInputElement>((input) => {
-            input.value = now().session.title ?? "";
+            input.value = now().draft;
             queueMicrotask(() => {
               input.focus();
               input.select();
             });
-            const commit = () => {
-              const session = now().session;
-              setRenaming(false);
-              if (input.value.trim() !== "" && input.value.trim() !== session.title) void threads.rename(session.id, input.value);
-            };
+            const commit = () => now().move({ _tag: "Committed" });
             const keydown = (event: KeyboardEvent) => {
               if (event.key === "Enter") commit();
               else if (event.key === "Escape") {
                 event.preventDefault();
                 event.stopPropagation();
-                setRenaming(false);
+                now().move({ _tag: "Cancelled" });
               }
             };
             input.addEventListener("keydown", keydown);
@@ -372,9 +383,24 @@ export default defineWebPlugin({
       "thread.title",
       10,
       "start",
-      view("ThreadTitle", (h) => {
+      view("ThreadTitle", (h, _props, model) => {
+        /**
+         * Edited in place for one thread (`Title`), with what was typed: another thread shown, or the page gone, commits
+         * it for the thread it was for, as leaving the field does, whatever events the browser sends as the field goes.
+         */
+        const title = local<Title>(model, "title", SHOWING);
+        const move = (event: TitleEvent) => {
+          const next = titleAfter(peek(title), event);
+          set(title, next.title);
+          if (next.rename !== undefined) rename(next.rename.sessionId, next.rename.title);
+        };
+        owned(model, "title", () => {
+          watch(threads.activeId, (sessionId) => move({ _tag: "ThreadShown", sessionId }), { defer: true });
+          onCleanup(() => move({ _tag: "Committed" }));
+        });
         const cwd = workspace.workingDir();
-        const session = renaming() ? threads.active() : undefined;
+        const shown = get(title);
+        const session = shown._tag === "Renaming" && shown.sessionId === threads.activeId() ? threads.active() : undefined;
         // The project by its folder's name, the full path on hover: `lemma / Fix the build`.
         return h.div.class("main-title").children(
           !workspace.isStandalone(cwd) && cwd
@@ -383,15 +409,16 @@ export default defineWebPlugin({
                 h.span.class("main-sep").attr("aria-hidden", "true").children("/"),
               ]
             : null,
-          session === undefined
+          session === undefined || shown._tag !== "Renaming"
             ? h.h1
                 .class("tw:truncate")
                 .on("dblclick", () => {
-                  if (threads.active() !== undefined) setRenaming(true);
+                  const active = threads.active();
+                  if (active !== undefined) move({ _tag: "Asked", sessionId: active.id, title: active.title ?? "" });
                   return undefined;
                 })
                 .children(unknown() !== undefined ? "No thread here" : threads.activeId() === undefined ? "Thread" : sessionTitle(threads.active()))
-            : RenameInput(h, { key: session.id, props: { session } }),
+            : RenameInput(h, { key: session.id, props: { draft: shown.draft, move } }),
         );
       }),
     );
@@ -437,33 +464,41 @@ export default defineWebPlugin({
       save(SHARE_KEY, undefined);
     };
 
-    /** The pane's edge is being dragged. */
-    const [resizing, setResizing] = signal(false);
-    // No edge, no drag: the pane closed or filling the page ends one under way.
-    effect(() => {
-      if (!inspector.open() || inspector.maximized()) setResizing(false);
-    });
-
     const Main = view("ThreadPage", (h, _props, model) => {
       /** The page's and the chat's elements, once placed. */
       const dom = peek(local<{ page?: HTMLElement; chat?: HTMLElement }>(model, "dom", () => ({})));
+      /** The pane's edge: this page's own, so a page drawn anew (back from Settings, left mid-drag) starts still. */
+      const edge = local<Edge>(model, "edge", IDLE);
+      /** Moves the edge; a drag that ends keeps the share it left. */
+      const moveEdge = (event: EdgeEvent) => {
+        const before = peek(edge);
+        const after = edgeAfter(before, event);
+        if (after === before) return;
+        set(edge, after);
+        if (after._tag === "Idle") save(SHARE_KEY, untrack(share)?.toString());
+      };
+      owned(model, "edge", () => {
+        // No edge, no drag: the pane closing or filling the page ends one under way, as its edge goes with no release.
+        effect(() => {
+          if (!inspector.open() || inspector.maximized()) untrack(() => moveEdge({ _tag: "Gone" }));
+        });
+        // Nor does the page going mid-drag (⌘, to Settings) release it: the drag ends with the page.
+        onCleanup(() => moveEdge({ _tag: "Gone" }));
+      });
       const pageWidth = () => dom.page?.getBoundingClientRect().width ?? 0;
       /** The pane `width` px wide, as its share of the page, leaving the chat its least. */
       const widen = (width: number) => {
         const next = shareOf(width, pageWidth());
         if (next !== undefined) setShare(next);
       };
-      /** Its edge's drag sets its share from the pointer. */
-      // The drag ends however the pointer is let go: released, cancelled, or the edge gone (the pane closed mid-drag).
+      /** Its edge's drag sets its share from the pointer, until its pointer is released, cancelled, or its capture lost. */
       const resize = (event: PointerEvent) => {
+        const { pointerId } = event;
         const started = dragEdge(event, {
           move: (moved) => widen((dom.page?.getBoundingClientRect().right ?? 0) - moved.clientX),
-          end: () => {
-            setResizing(false);
-            save(SHARE_KEY, share()?.toString());
-          },
+          end: () => moveEdge({ _tag: "Released", pointerId }),
         });
-        if (started) setResizing(true);
+        if (started) moveEdge({ _tag: "Pressed", pointerId });
       };
       const resizeTo = (width: number) => {
         widen(width);
@@ -475,7 +510,7 @@ export default defineWebPlugin({
       /** A new thread, nothing sent yet: its prompt in the middle of the page, over what it starts with (`ThreadStart`). */
       const starting = threads.blank() && unknownId === undefined && item?.composer === true;
       return h.main
-        .class("main", resizing() && "resizing", inspector.maximized() && "maximized")
+        .class("main", get(edge)._tag === "Dragging" && "resizing", inspector.maximized() && "maximized")
         .onMount(
           ref<HTMLElement>((element) => {
             dom.page = element;
