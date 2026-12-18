@@ -3,7 +3,7 @@ import { LlmChannels, ThinkingLevel } from "@lemma/llm";
 import type { AuthType, CustomProviderSpec, ModelInfo, ProviderInfo, SignIn } from "@lemma/llm";
 import { load, loadJson, loadStrings, recordOf, save } from "@lemma/web/storage";
 import { browserPlace } from "@lemma/credentials/web";
-import { clampThinking, DEFAULT_THINKING, LLM_CONTRACT, Models, resolveModel, signInReturn } from "@lemma/llm/web";
+import { clampThinking, DEFAULT_THINKING, LLM_CONTRACT, Models, ProviderPending, resolveModel, signInReturn } from "@lemma/llm/web";
 import { Client, Notify, currentOwner, defineWebPlugin, get, memo, set, signal, stateOf, untrack } from "@lemma/web";
 import { listingAnswered, unlisted } from "./listing.ts";
 import type { Listing } from "./listing.ts";
@@ -204,7 +204,8 @@ export default defineWebPlugin({
         addCustom: async (spec: CustomProviderSpec) => {
           const id = await client.channel.call(LlmChannels.addCustom, { spec });
           const provider = await settle(id, (found) => found !== undefined);
-          if (provider === undefined) throw new Error(`The host did not list ${spec.name} after saving it`);
+          // Saved all the same: it shows once the host lists it, and adding it again would add a second one.
+          if (provider === undefined) throw new ProviderPending(id, spec.name);
           return provider;
         },
         removeCustom: async (provider: ProviderInfo) => {

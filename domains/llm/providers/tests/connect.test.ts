@@ -3,7 +3,7 @@ import { BrowserHost } from "@effect/ui/html";
 import { Effect, Fiber, Layer } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ProviderInfo, SignIn } from "@lemma/llm";
-import { ProviderRowPart } from "@lemma/llm/web";
+import { ProviderPending, ProviderRowPart } from "@lemma/llm/web";
 import type { ModelsService } from "@lemma/llm/web";
 import { createDialogs, Layers } from "@lemma/frame";
 import type { DialogsService } from "@lemma/frame";
@@ -94,6 +94,7 @@ const start = (initial: readonly ProviderInfo[] = []) => {
   /** Answered steps, by provider and seq: a second answer to one is refused, as the host refuses it. */
   const answered = new Set<string>();
   const report = vi.fn();
+  const toast = vi.fn(() => 0);
   let refuseAnswers: Error | undefined;
   const models = {
     providers: () => get(providers),
@@ -137,7 +138,7 @@ const start = (initial: readonly ProviderInfo[] = []) => {
     models,
     settings: { section: () => "providers", open: () => {}, params: () => ({}), setParams: () => {} },
     slots: { add: (slot: Slot<any>, item: any) => (added.set(`${slot.name}:${item.id}`, item), () => {}) },
-    notify: { report, toast: vi.fn(() => 0), dismiss: () => {} },
+    notify: { report, toast, dismiss: () => {} },
     webPlugins: { list: () => [], setConfig: async () => {} },
   };
   const context = {
@@ -180,6 +181,7 @@ const start = (initial: readonly ProviderInfo[] = []) => {
     logins,
     models,
     report,
+    toast,
     rows,
     layer,
     signIn,
@@ -502,6 +504,20 @@ describe("focus after a sign-in", () => {
     set(page.signIns, [{ ...checking, ended: { outcome: "signed-in" } }]);
     // Its row is in Connected now: its first button is Manage, once the sign-in no longer runs.
     await vi.waitFor(() => expect(document.activeElement).toBe(rows.querySelector('[aria-label="Ollama options"]')));
+  });
+});
+
+describe("a custom provider the host lists late", () => {
+  it("counts as added: its dialog closes with no error, and nothing asks to add it again", async () => {
+    const page = start();
+    vi.mocked(page.models.addCustom).mockRejectedValueOnce(new ProviderPending("ollama", "Ollama"));
+    const dialog = await addCustom(page, "sk-typed");
+    await vi.waitFor(() => expect(page.current()).toBeUndefined());
+    expect(dialog.querySelector(".custom-provider-form")).toBeNull();
+    expect(page.report).not.toHaveBeenCalled();
+    // Its key waits for no sign-in: the toast says to connect it once it shows.
+    expect(page.logins).toEqual([]);
+    expect(page.toast).toHaveBeenCalledWith({ level: "info", message: "Saved Ollama. It shows once the host lists it: connect it with its key then." });
   });
 });
 

@@ -11,6 +11,7 @@ import {
   ProviderRowPart,
   LlmActionIds,
   ProviderLogo,
+  ProviderPending,
   ProviderRowView,
 } from "@lemma/llm/web";
 import type { AuthFilter, CustomProviderDraft, ProviderRowProps } from "@lemma/llm/web";
@@ -502,6 +503,17 @@ export default defineWebPlugin({
         if (logo !== undefined) await setLogo(provider, logo);
         return true;
       } catch (error) {
+        // Saved, but not listed yet: added all the same, so the form closes, as Add again would make a second one.
+        if (error instanceof ProviderPending) {
+          const then = [key === "" ? undefined : "connect it with its key", logo === undefined ? undefined : "set its logo"].filter(
+            (each) => each !== undefined,
+          );
+          notify.toast({
+            level: "info",
+            message: `Saved ${error.providerName}. It shows once the host lists it${then.length === 0 ? "" : `: ${then.join(" and ")} then`}.`,
+          });
+          return true;
+        }
         notify.report(error, `Could not add ${draft.name.trim()}`);
         return false;
       }

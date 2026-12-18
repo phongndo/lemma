@@ -35,7 +35,11 @@ export interface ModelsService {
   /** Stops the provider's running login, from this client or another; false when none was running. */
   readonly cancelLogin: (provider: ProviderInfo) => Promise<boolean>;
   readonly logout: (provider: ProviderInfo) => Promise<void>;
-  /** Adds a provider of the user's; resolves with it once the host lists it. Rejects when the host refuses. */
+  /**
+   * Adds a provider of the user's; resolves with it once the host lists it. Rejects when the host refuses. Rejects with
+   * `ProviderPending` when the host saved it but has not listed it within a few seconds: it is saved, and adding it
+   * again would add a second one.
+   */
   readonly addCustom: (spec: CustomProviderSpec) => Promise<ProviderInfo>;
   /**
    * Removes a provider `addCustom` added, with its logo and the key the host stored for it; resolves once the host no
@@ -48,6 +52,24 @@ export interface ModelsService {
 }
 
 export class Models extends Context.Service<Models, ModelsService>()("lemma-web/Models") {}
+
+/**
+ * Why `addCustom` rejected for a provider the host saved but has not listed yet. It is saved under `id`, and shows once
+ * the host lists it. Tell it apart with `instanceof`.
+ */
+export class ProviderPending extends Error {
+  readonly _tag = "ProviderPending";
+  /** The id the host saved it under. */
+  readonly id: string;
+  /** Its name, as the person typed it. */
+  readonly providerName: string;
+  constructor(id: string, providerName: string) {
+    super(`Saved ${providerName}, but the host has not listed it yet`);
+    this.name = "ProviderPending";
+    this.id = id;
+    this.providerName = providerName;
+  }
+}
 
 /** Actions other plugins run by id (`slots.get(Actions, id)?.run()`), so a replacement keeps the id and what calls it keeps working. */
 export const LlmActionIds = { providers: "providers.open" } as const;

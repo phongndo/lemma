@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ModelInfo, ProviderInfo } from "@lemma/llm";
+import { ProviderPending } from "@lemma/llm/web";
 import type { ModelsService } from "@lemma/llm/web";
 import { extendWebPlugin, root } from "@lemma/web";
 import plugin from "../src/index.ts";
@@ -148,7 +149,7 @@ describe("llm.client's wait for a custom provider to be listed", () => {
     expect(after).toHaveBeenCalledWith(5_000, expect.any(Function));
     stop();
     await vi.advanceTimersByTimeAsync(0);
-    expect(outcome).toHaveBeenCalledWith("The host did not list Ollama after saving it");
+    expect(outcome).toHaveBeenCalledWith("Saved Ollama, but the host has not listed it yet");
   });
 
   it("settles as the host lists it, and cancels its timer", async () => {
@@ -165,13 +166,14 @@ describe("llm.client's wait for a custom provider to be listed", () => {
     expect(cancelled).toHaveBeenCalledTimes(1);
   });
 
-  it("gives up once its time is out", async () => {
+  it("says it is saved but not listed once its time is out", async () => {
     vi.useFakeTimers();
     const { models, take } = start();
     const adding = models.addCustom({ name: "Ollama" } as never);
-    const failed = expect(adding).rejects.toThrow("The host did not list Ollama after saving it");
+    const failed = expect(adding).rejects.toBeInstanceOf(ProviderPending);
     take("llm.add-custom").reply.resolve("ollama");
     await vi.advanceTimersByTimeAsync(5_000);
     await failed;
+    await expect(adding).rejects.toMatchObject({ id: "ollama", providerName: "Ollama" });
   });
 });
