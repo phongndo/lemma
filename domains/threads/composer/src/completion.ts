@@ -1,9 +1,10 @@
 import { ComposerCompletions, findCommandLine, findTrigger } from "@lemma/threads";
 import type { ComposerCompletion, ComposerCompletionAnswer, ComposerSuggestion, TriggerMatch } from "@lemma/threads";
-import { effect, memo, onCleanup, signal, untrack } from "@lemma/web";
+import { effect, memo, onCleanup, untrack } from "@lemma/web";
 import type { SlotItem, SlotsService } from "@lemma/web";
 import { wrapStep } from "@lemma/web/keys";
 import { errorMessage } from "@lemma/contracts";
+import { own } from "./own.ts";
 
 /** What one completion source has for the word: its suggestions and note, or why it has none. */
 export interface CompletionGroup {
@@ -37,7 +38,8 @@ const failed = (error: unknown): Omit<CompletionGroup, "source"> => ({
 /**
  * The completion menu's state: the trigger word at the cursor, what every
  * source with that trigger suggests for it, and which suggestion is active.
- * Escape dismisses the word until the cursor leaves it. It looks for a word only while `asking`.
+ * Escape dismisses the word until the cursor leaves it. It looks for a word only while `asking`. Its state is its
+ * owner's (a composer instance's), and goes with it.
  */
 export function createCompletion(slots: SlotsService, text: () => string, cursor: () => number, asking: () => boolean) {
   const sources = () => slots.list(ComposerCompletions);
@@ -59,10 +61,10 @@ export function createCompletion(slots: SlotsService, text: () => string, cursor
   // The run of words starting at one place: the same object while the cursor stays in a word starting there, a new one
   // once it leaves (or there is none), so a dismissal of one run never covers the next word typed there.
   const run = memo(() => ({ start: word()?.start }), { equals: (a, b) => a.start === b.start });
-  const [dismissed, setDismissed] = signal<{ readonly start: number | undefined }>();
+  const [dismissed, setDismissed] = own<{ readonly start: number | undefined }>();
   const match = memo(() => (run() === dismissed() ? undefined : word()));
 
-  const [groups, setGroups] = signal<readonly CompletionGroup[]>([]);
+  const [groups, setGroups] = own<readonly CompletionGroup[]>([]);
   let shown: TriggerMatch | undefined;
   effect(() => {
     const current = match();
@@ -115,7 +117,7 @@ export function createCompletion(slots: SlotsService, text: () => string, cursor
       .map((group) => ({ group, items: items().filter((item) => item.group.source.id === group.source.id) })),
   );
   // The active suggestion by its key, so it stays put while answers arrive; a new word starts at the first.
-  const [chosenIn, setChosenIn] = signal<{ readonly word: TriggerMatch | undefined; readonly key: string | undefined }>();
+  const [chosenIn, setChosenIn] = own<{ readonly word: TriggerMatch | undefined; readonly key: string | undefined }>();
   const chosen = () => {
     const choice = chosenIn();
     return choice?.word === match() ? choice?.key : undefined;

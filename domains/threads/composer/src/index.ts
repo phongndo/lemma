@@ -76,6 +76,7 @@ import type { Drafts, Prompt } from "./drafts.ts";
 import { promptOf, recallTarget, sentPrompts } from "./history.ts";
 import type { SentPrompt } from "./history.ts";
 import { leftOutWarnings, readImage, sortFiles, unreadWarning } from "./images.ts";
+import { own } from "./own.ts";
 import { createSender } from "./sender.ts";
 import type { Rewrite, WhenBusy as SendWhenBusy } from "./sender.ts";
 import { noSends, Target, targetThread } from "./sends.ts";
@@ -184,20 +185,21 @@ function makeComposer(deps: Deps) {
   const { client, threads, models, notify, slots, drafts, sender, plugin } = deps;
   const draftKey = () => threads.activeId() ?? "";
   const saved = drafts.get(draftKey());
-  const [text, setText] = signal(saved?.text ?? "");
-  const [images, setImages] = signal<readonly ImageContent[]>(saved?.images ?? []);
-  const [dragging, setDragging] = signal(false);
+  // The instance's own (`own`): gone when it unmounts. What outlives it (drafts, sends) is the plugin's.
+  const [text, setText] = own(saved?.text ?? "");
+  const [images, setImages] = own<readonly ImageContent[]>(saved?.images ?? []);
+  const [dragging, setDragging] = own(false);
   let input: HTMLTextAreaElement | undefined;
   let attachments: HTMLElement | undefined;
   let suggestionList: HTMLElement | undefined;
-  const [cursor, setCursor] = signal(0);
-  const [focused, setFocused] = signal(false);
+  const [cursor, setCursor] = own(0);
+  const [focused, setFocused] = own(false);
   /** The takeover holding the open thread (`ComposerTakeovers`), whether or not the person keeps the box for now. */
   const holder = memo(() => {
     const id = threads.activeId();
     return id === undefined ? undefined : slots.list(ComposerTakeovers).find((item) => item.sessionId() === id);
   });
-  const [choices, setChoices] = signal(noChoices);
+  const [choices, setChoices] = own(noChoices);
   /** A prompt of this thread's is going out: only this thread's, as each draft sends on its own. */
   const sending = () => sender.sending(draftKey());
   /** The takeover the text box and the send button are given to (`holds`). */
@@ -221,10 +223,10 @@ function makeComposer(deps: Deps) {
    * unchanged: an edit (`edited`), a send, or another thread forgets it. Until then it is history being read, not a
    * draft, and opens no completion menu for a word in it.
    */
-  const [recalled, setRecalled] = signal<SentPrompt & { readonly at: number }>();
+  const [recalled, setRecalled] = own<SentPrompt & { readonly at: number }>();
   const completion = createCompletion(slots, boxText, cursor, () => focused() && recalled() === undefined && taken()?.readOnly?.() !== true);
   /** The box is at its tallest and scrolls: the ghost, drawn over it unscrolled, would be out of place, so none shows. */
-  const [scrolls, setScrolls] = signal(false);
+  const [scrolls, setScrolls] = own(false);
   /** Muted after the cursor while it ends the prompt (`ghostText`); Tab takes the suggestion. */
   const ghost = memo(() => {
     const word = completion.match();
@@ -457,7 +459,7 @@ function makeComposer(deps: Deps) {
   };
 
   /** A first Escape waiting for its second (`createStopKey`): another thread showing, or the turn ending, forgets it. */
-  const [stopping, setStopping] = signal(false);
+  const [stopping, setStopping] = own(false);
   const stopKey = createStopKey({
     mode: () => deps.config.stop,
     cancel: () => void threads.cancel(),
@@ -1176,8 +1178,8 @@ export default defineWebPlugin({
     const [queueOpen, setQueueOpen] = signal(true);
     const drafts = draftsOf(use.threads);
     // The plugin's, not a composer's: a send goes on, and a refused prompt comes back to its draft, while no composer shows.
-    const [sends, setSends] = signal(noSends);
-    const [rewritten, setRewritten] = signal<Rewritten>();
+    const [sends, setSends] = own(noSends);
+    const [rewritten, setRewritten] = own<Rewritten>();
     const { threads, workspace, models, slots, notify } = use;
     const sender = createSender({
       drafts,
