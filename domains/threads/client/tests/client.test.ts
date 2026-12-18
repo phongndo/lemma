@@ -1,0 +1,195 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { AgentChannels } from "@lemma/agent";
+import type { PromptOutcome } from "@lemma/agent";
+import { NewThreadRoute, SessionChannels, ThreadRoute } from "@lemma/sessions";
+import type { SessionInfo } from "@lemma/sessions";
+import { ThreadHolds, upsertSession } from "@lemma/threads";
+import type { ThreadHold, ThreadsService } from "@lemma/threads";
+import { extendWebPlugin, root, signal } from "@lemma/web";
+import type { SlotsService, WebPluginDefinition } from "@lemma/web";
+import threadsClient from "../src/index.ts";
+import { MADE_KEY } from "../src/blank.ts";
+import { browser, fakeClient, handle, info, settle } from "./fakes.ts";
+
+let definition: WebPluginDefinition<any, any, any> | undefined;
+extendWebPlugin(threadsClient, (found) => (definition = found));
+
+const ends: (() => void)[] = [];
+
+/** A promise the test settles. */
+const deferred = <T>() => {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => (resolve = done));
+  return { promise, resolve };
+};
+
+/** The address as a signal, with the two routes the client reads: a thread's (`/threads/<id>`) and the new-thread page's (`/`). */
+const fakeRouter = () => {
+  const [path, setPath] = signal("/settings");
+  const matchFor = (at: string) => {
+    const thread = /^\/threads\/([^/]+)/.exec(at);
+    if (thread !== null) return { status: "matched", route: ThreadRoute, params: { id: thread[1]! }, search: {} };
+    if (at === "/") return { status: "matched", route: NewThreadRoute, params: {}, search: {} };
+    return { status: "matched", route: { id: "settings" }, params: {}, search: {} };
+  };
+  const href = (route: { readonly id: string }, params: { readonly id?: string }) => (route.id === ThreadRoute.id ? `/threads/${params.id}` : "/");
+  const router = {
+    location: () => ({ pathname: path() }),
+    match: () => matchFor(path()),
+    matchOf: (route: { readonly id: string }) => {
+      const match = matchFor(path());
+      return match.route.id === route.id ? { params: match.params, search: {} } : undefined;
+    },
+    href,
+    navigate: (to: string | { readonly id: string }, params?: { readonly id?: string }) => {
+      setPath(typeof to === "string" ? to : href(to, params ?? {}));
+      return true;
+    },
+    block: () => () => {},
+  };
+  return { router, path, setPath };
+};
+
+/** A prompt `agent.prompt` was asked to place, and what answers it. */
+interface Placing {
+  readonly payload: { readonly sessionId: string; readonly requestId: string };
+  readonly answer: (outcome: PromptOutcome) => void;
+}
+
+/**
+ * The client plugin over a fake host that lists `threads`, makes, moves, marks, and deletes sessions, and holds each
+ * `agent.prompt` and `agent.running` call for the test to answer. `made`: the blank threads this tab made.
+ */
+const setup = async (threads: readonly SessionInfo[], options: { readonly made?: readonly string[] } = {}) => {
+  const page = browser();
+  if (options.made !== undefined) page.session.set(MADE_KEY, JSON.stringify(options.made));
+  const host = fakeClient();
+  let sessions = threads;
+  let made = 0;
+  host.answer(SessionChannels.list.id, () => sessions);
+  host.answer(SessionChannels.create.id, ({ cwd }: { cwd?: string }) => {
+    const created = info(`new${++made}`, { cwd: cwd ?? "/host", createdAt: 10 + made });
+    sessions = upsertSession(sessions, created);
+    return created;
+  });
+  host.answer(SessionChannels.relocate.id, ({ sessionId, cwd }: { sessionId: string; cwd: string }) => {
+    const moved = { ...sessions.find((session) => session.id === sessionId)!, cwd };
+    sessions = upsertSession(sessions, moved);
+    return moved;
+  });
+  host.answer(SessionChannels.mark.id, ({ sessionId }: { sessionId: string }) => sessions.find((session) => session.id === sessionId));
+  host.answer(SessionChannels.delete.id, () => null);
+  const placing: Placing[] = [];
+  host.answer(AgentChannels.prompt.id, (payload: Placing["payload"]) => {
+    const outcome = deferred<PromptOutcome>();
+    placing.push({ payload, answer: outcome.resolve });
+    return outcome.promise;
+  });
+  const asked: ((running: readonly string[]) => void)[] = [];
+  host.answer(AgentChannels.running.id, () => {
+    const running = deferred<readonly string[]>();
+    asked.push(running.resolve);
+    return running.promise;
+  });
+  const address = fakeRouter();
+  const [holds, setHolds] = signal<readonly ThreadHold[]>([]);
+  const slots = { list: (slot: unknown) => (slot === ThreadHolds ? holds() : []), add: () => () => {} } as unknown as SlotsService;
+  const notify = { report: vi.fn(), toast: vi.fn() };
+  const plugin = handle();
+  const client: ThreadsService = root((dispose) => {
+    ends.push(dispose, plugin.stop);
+    return (definition!.setup({ client: host.client, notify, router: address.router, slots }, plugin.plugin as never) as { threads: ThreadsService }).threads;
+  });
+  host.open(SessionChannels.changes.id)[0]!.push({ type: "subscribed" });
+  /** The client's own `agent.activity`: every thread's turns. */
+  const activity = host.open(AgentChannels.activity.id)[0]!;
+  activity.push({ type: "subscribed", running: [] });
+  await settle();
+  return {
+    host,
+    threads: client,
+    address,
+    activity,
+    placing,
+    asked,
+    notify,
+    setHolds,
+    /** Goes to `path`, and lets the thread there load. */
+    go: async (path: string) => {
+      address.setPath(path);
+      await settle();
+      for (const log of host.open(SessionChannels.log.id)) log.push({ type: "subscribed", events: [] });
+      await settle();
+    },
+    /** What sending waits for before it asks the agent: the prompt's own `agent.activity`, subscribed; and the new thread's log, loaded. */
+    open: async () => {
+      await settle();
+      for (const log of host.open(SessionChannels.log.id)) log.push({ type: "subscribed", events: [] });
+      await settle();
+      host.open(AgentChannels.activity.id).at(-1)!.push({ type: "subscribed", running: [] });
+      await settle();
+    },
+  };
+};
+
+const prompt = (text: string) => [{ type: "text" as const, text }];
+
+afterEach(() => {
+  for (const end of ends.splice(0)) end();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe("sending", () => {
+  it("sends a blank thread's first prompt to that thread, moved to its worktree, though another shows by then", async () => {
+    const h = await setup([info("A"), info("B", { lastSeq: 4 })], { made: ["A"] });
+    await h.go("/threads/A");
+    // The composer keeps it while its worktree is made.
+    h.setHolds([{ holds: (id) => id === "A" }]);
+    await h.go("/threads/B");
+    const sending = h.threads.send(prompt("start"), { to: "A", cwd: "/work/start" });
+    await h.open();
+    expect(h.host.made(SessionChannels.relocate.id)).toEqual([{ sessionId: "A", cwd: "/work/start" }]);
+    expect(h.placing.map((placed) => placed.payload.sessionId)).toEqual(["A"]);
+    expect(h.address.path()).toBe("/threads/B");
+    h.placing[0]!.answer({ kind: "placed" });
+    expect(await sending).toBe(true);
+  });
+
+  it("starts a thread for a prompt from the new-thread page, gone to unless another thread was opened since", async () => {
+    const h = await setup([info("B", { lastSeq: 4 })]);
+    await h.go("/");
+    const told: string[] = [];
+    const first = h.threads.send(prompt("one"), { to: "", onThread: (id) => void told.push(id) });
+    await h.open();
+    expect(h.placing.map((placed) => placed.payload.sessionId)).toEqual(["new1"]);
+    expect(h.address.path()).toBe("/threads/new1");
+    h.placing[0]!.answer({ kind: "placed" });
+    await first;
+
+    await h.go("/");
+    const second = h.threads.send(prompt("two"), { to: "" });
+    await h.go("/threads/B");
+    await h.open();
+    expect(h.placing.map((placed) => placed.payload.sessionId)).toEqual(["new1", "new2"]);
+    expect(h.address.path()).toBe("/threads/B");
+    h.placing[1]!.answer({ kind: "placed" });
+    await second;
+    expect(told).toEqual(["new1"]);
+  });
+
+  it("does not count a blank thread blank while its first prompt is on its way", async () => {
+    const h = await setup([info("A"), info("B", { lastSeq: 4 })], { made: ["A"] });
+    await h.go("/threads/A");
+    expect(h.threads.blank()).toBe(true);
+    const sending = h.threads.send(prompt("start"), { to: "A", cwd: "/work/start" });
+    // Not while it moves to its worktree either, when leaving it would delete it.
+    expect(h.threads.blank()).toBe(false);
+    await h.open();
+    h.placing[0]!.answer({ kind: "refused", by: "guard", reason: "no" });
+    expect(await sending).toBe(false);
+    h.asked[0]!([]);
+    await settle();
+    expect(h.threads.blank()).toBe(true);
+  });
+});

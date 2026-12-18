@@ -96,6 +96,7 @@ export const fakeClient = () => {
   const streams: Followed[] = [];
   const client = {
     connected: () => true,
+    onEvent: () => () => {},
     channel: {
       call: (channel: { readonly id: string } | string, payload: unknown) => {
         const id = typeof channel === "string" ? channel : channel.id;

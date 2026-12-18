@@ -87,21 +87,27 @@ export interface ThreadsService {
   /** Deletes it for good, leaving it first if it is open; failures (a running turn) are reported. */
   readonly remove: (sessionId: string) => Promise<void>;
   /**
-   * Sends a prompt to the shown thread: when none is shown, to one it creates (in `cwd`, else `pendingCwd`), and when
-   * a blank one is in another directory than `cwd`, to it once moved there (`sessions.relocate`; one made in another
+   * Sends a prompt to the thread `to`, else the shown thread. Pass `to` as the person sends: it is the thread the
+   * prompt was written in, so opening another while the prompt is prepared (its worktree made) does not move it.
+   * When there is no such thread (`to` is `""`, the new-thread page with none shown), it goes to one it creates (in
+   * `cwd`, else `pendingCwd`), which is gone to while the person is still where they sent it from. When that thread is
+   * blank and in another directory than `cwd`, it goes there once moved (`sessions.relocate`; one made in another
    * window stays, and a new thread there takes the prompt). With `background`, it goes to a new thread instead (in
-   * `cwd`, else the shown thread's directory), which is not gone to.
+   * `cwd`, else the directory of the thread it was sent from), which is not gone to. `onThread` is told the thread it
+   * goes to, once known, before it is placed. A thread with a prompt on its way is not blank.
    * Resolves false when it was refused. While a turn runs it steers that turn or follows it (`whenBusy`, default steer).
    * `requestId` makes it exactly-once: sending again with the same id (after a lost connection) cannot place it twice.
    */
   readonly send: (
     content: PromptContent,
     options?: {
+      readonly to?: string | undefined;
       readonly turn?: TurnOptions | undefined;
       readonly cwd?: string | undefined;
       readonly requestId?: string | undefined;
       readonly whenBusy?: "steer" | "follow-up" | undefined;
       readonly background?: boolean | undefined;
+      readonly onThread?: ((sessionId: string) => void) | undefined;
     },
   ) => Promise<boolean>;
   /**

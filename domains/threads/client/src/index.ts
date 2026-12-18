@@ -14,6 +14,7 @@ import { createAttention } from "./attention.ts";
 import { manageBlankThreads } from "./blank.ts";
 import { createDrafts } from "./drafts.ts";
 import { followOpen } from "./follow.ts";
+import { planSend } from "./send.ts";
 
 /** A thread's id in an address from before threads had paths (`/#<id>`), if any; a malformed one reads as none. */
 const hashThread = (): string | undefined => {
@@ -46,6 +47,16 @@ export default defineWebPlugin({
     const [running, setRunning] = signal<readonly string[]>([]);
     /** The last prompt a plugin answered instead of placing it, in whichever thread. */
     const [answered, setAnswered] = signal<PromptAnswer>();
+    /** The threads a prompt is on its way to, until the agent takes or refuses it: how many to each. */
+    const [placing, setPlacing] = signal<ReadonlyMap<string, number>>(new Map());
+    const place = (sessionId: string, by: 1 | -1) =>
+      setPlacing((all) => {
+        const next = new Map(all);
+        const count = (next.get(sessionId) ?? 0) + by;
+        if (count > 0) next.set(sessionId, count);
+        else next.delete(sessionId);
+        return next;
+      });
     const [pendingCwd, setPendingCwd] = signal<string>();
     const drafts = createDrafts(plugin, { list, loaded });
 
@@ -64,7 +75,7 @@ export default defineWebPlugin({
 
     const active = memo(() => list().find((session) => session.id === activeId()));
     /** Nothing sent to it: no prompt in its log, and none on its way. */
-    const unsent = (session: SessionInfo) => isBlank(session) && !running().includes(session.id);
+    const unsent = (session: SessionInfo) => isBlank(session) && !running().includes(session.id) && !placing().has(session.id);
     const blank = memo(() => {
       const session = active();
       return session === undefined || unsent(session);
@@ -239,85 +250,107 @@ export default defineWebPlugin({
     const send = async (
       content: PromptContent,
       options: {
+        readonly to?: string | undefined;
         readonly turn?: TurnOptions | undefined;
         readonly cwd?: string | undefined;
         readonly requestId?: string | undefined;
         readonly whenBusy?: "steer" | "follow-up" | undefined;
         readonly background?: boolean | undefined;
+        readonly onThread?: ((sessionId: string) => void) | undefined;
       } = {},
     ): Promise<boolean> => {
-      const shown = active();
-      let id: string;
-      if (options.background === true) {
-        const info = await create(options.cwd ?? shown?.cwd ?? pendingCwd());
-        if (info === undefined) return false;
-        id = info.id;
-      } else if (shown === undefined) {
-        const info = await create(options.cwd ?? pendingCwd());
-        if (info === undefined) return false;
-        await go(info.id);
-        id = info.id;
-      } else if (options.cwd !== undefined && options.cwd !== shown.cwd && unsent(shown)) {
-        // A first prompt for elsewhere (its own worktree): the blank thread moves there. One another window or a script
-        // made is not this one's to move: a new thread there takes the prompt, and is gone to.
-        if (blanks.madeHere(shown.id)) {
-          if (!(await relocate(shown.id, options.cwd))) return false;
-          id = shown.id;
-        } else {
-          const info = await create(options.cwd);
-          if (info === undefined) return false;
-          await go(info.id);
-          id = info.id;
-        }
-      } else id = shown.id;
-      setAnswered(undefined);
-      attention.sent(id);
-      if (!running().includes(id)) setRunning((current) => [...current, id]);
-      const prompt = startPrompt(client, id, content, options.turn, {
-        whenBusy: options.whenBusy ?? "steer",
-        ...(options.requestId === undefined ? {} : { requestId: options.requestId }),
+      // Where it was written, fixed now: a thread shown after an await (a thread made, or moved) does not move it.
+      const from = options.to ?? activeId() ?? "";
+      const written = from === "" ? undefined : list().find((session) => session.id === from);
+      const background = options.background === true;
+      const plan = planSend(written, {
+        cwd: options.cwd,
+        background,
+        pendingCwd: pendingCwd(),
+        unsent: written !== undefined && unsent(written),
+        madeHere: written !== undefined && blanks.madeHere(written.id),
       });
-      void prompt.done
-        .catch(() => {})
-        .finally(() => {
-          // turn-ended and turn-started normally keep this; the prompt settling is the fallback when they were lost (a
-          // page that falls behind loses the oldest activity). A queued prompt may already have started the next turn,
-          // so ask rather than assume.
-          void client.channel
-            .call(AgentChannels.running, undefined)
-            .then(setRunning)
-            .catch(() => {});
+      /** The person still shows where it was written, so a thread made for it is gone to; on the new-thread page, a blank thread it landed on since counts. */
+      const stillThere = () => (from === "" ? blank() : activeId() === from);
+      // The thread it goes to has a prompt on its way until the agent takes or refuses it: it is no longer blank, so
+      // leaving it does not delete it.
+      const going: string[] = [];
+      const into = (sessionId: string) => {
+        going.push(sessionId);
+        place(sessionId, 1);
+        options.onThread?.(sessionId);
+      };
+      try {
+        let id: string;
+        switch (plan._tag) {
+          case "Thread":
+          case "Relocate":
+            into(plan.id);
+            // A first prompt for elsewhere (its own worktree): the blank thread moves there.
+            if (plan._tag === "Relocate" && !(await relocate(plan.id, plan.cwd))) return false;
+            id = plan.id;
+            break;
+          case "Create":
+          case "Background": {
+            const info = await create(plan.cwd);
+            if (info === undefined) return false;
+            id = info.id;
+            into(id);
+            if (plan._tag === "Create" && stillThere()) await go(id);
+            break;
+          }
+        }
+        setAnswered(undefined);
+        attention.sent(id);
+        if (!running().includes(id)) setRunning((current) => [...current, id]);
+        const prompt = startPrompt(client, id, content, options.turn, {
+          whenBusy: options.whenBusy ?? "steer",
+          ...(options.requestId === undefined ? {} : { requestId: options.requestId }),
         });
-      // A refused prompt returns false so the composer keeps the text; failures after that are only reported.
-      const accepted = await prompt.accepted.then(
-        () => true,
-        (error: unknown) => {
-          // A plugin's refusal is its answer, shown by the composer; the agent's is a failure. One sent in the background
-          // is answered where it was written, and the thread made for it goes again.
-          // With no thread shown, the new-thread page's (`""`).
-          const where = options.background === true ? (shown?.id ?? "") : id;
-          if (error instanceof PromptRefused) setAnswered({ sessionId: where, kind: "refused", by: error.by, message: error.reason });
-          else notify.report(error, "Prompt was not sent");
-          if (options.background === true) void remove(id);
-          return false;
-        },
-      );
-      // A plugin's answer that came after the prompt was taken (handled, as a refusal comes first) is shown as it is.
-      if (accepted)
-        void prompt.done.then(
-          (outcome) =>
-            outcome.kind === "handled"
-              ? setAnswered({ sessionId: id, kind: "handled", by: outcome.by, message: outcome.message ?? "" })
-              : outcome.kind === "refused"
-                ? setAnswered({ sessionId: id, kind: "refused", by: outcome.by, message: outcome.reason })
-                : undefined,
-          () => {},
+        // turn-ended and turn-started normally keep `running`; the prompt settling is the fallback when they were lost (a
+        // page that falls behind loses the oldest activity). A queued prompt may already have started the next turn, so
+        // ask rather than assume.
+        void prompt.done
+          .catch(() => {})
+          .finally(() => {
+            void client.channel
+              .call(AgentChannels.running, undefined)
+              .then(setRunning)
+              .catch(() => {});
+          });
+        // A refused prompt returns false so the composer keeps the text; failures after that are only reported.
+        const accepted = await prompt.accepted.then(
+          () => true,
+          (error: unknown) => {
+            // A plugin's refusal is its answer, shown by the composer; the agent's is a failure. One sent in the
+            // background is answered where it was written (`""`: the new-thread page with none shown), and the thread
+            // made for it goes again.
+            const where = background ? from : id;
+            if (error instanceof PromptRefused) setAnswered({ sessionId: where, kind: "refused", by: error.by, message: error.reason });
+            else notify.report(error, "Prompt was not sent");
+            if (background) void remove(id);
+            return false;
+          },
         );
-      // Accepted, the turn is the host's. A dropped connection holds this wait until the page is back, where the host
-      // `channel.call` makes `agent.prompt` again (it is repeatable) and the page catches up. What the host reports is
-      // shown.
-      if (accepted) void prompt.done.catch((error) => (error instanceof HostError ? notify.report(error) : undefined));
-      return accepted;
+        // A plugin's answer that came after the prompt was taken (handled, as a refusal comes first) is shown as it is.
+        if (accepted)
+          void prompt.done.then(
+            (outcome) =>
+              outcome.kind === "handled"
+                ? setAnswered({ sessionId: id, kind: "handled", by: outcome.by, message: outcome.message ?? "" })
+                : outcome.kind === "refused"
+                  ? setAnswered({ sessionId: id, kind: "refused", by: outcome.by, message: outcome.reason })
+                  : undefined,
+            () => {},
+          );
+        // Accepted, the turn is the host's. A dropped connection holds this wait until the page is back, where the host
+        // `channel.call` makes `agent.prompt` again (it is repeatable) and the page catches up. What the host reports is
+        // shown.
+        if (accepted) void prompt.done.catch((error) => (error instanceof HostError ? notify.report(error) : undefined));
+        return accepted;
+      } finally {
+        for (const sessionId of going) place(sessionId, -1);
+      }
     };
 
     return {

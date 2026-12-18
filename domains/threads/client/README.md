@@ -35,6 +35,10 @@ page's reload restarts host plugins mid-turn. No config.
   notifications agree. A turn's end stays unseen until its thread shows in a
   focused window, or `markSeen`. Unseen ends are kept in the browser
   (`lemma.threads.client.unseen`) and shared across tabs.
+- **Sending goes where the prompt was written.** `send` resolves its thread
+  from `to` when it is called, so a thread opened meanwhile never takes the
+  prompt. A thread made for it is gone to only while the person still shows
+  where they sent it from. A thread with a prompt on its way is not blank.
 - **Failures are reported, not thrown.** A method whose call to the host fails
   reports it through `Notify`; `send` resolves false.
 - **For a replacement.** The contract's pure functions build the state it
