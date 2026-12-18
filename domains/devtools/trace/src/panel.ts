@@ -1,5 +1,5 @@
 import type { View } from "@effect/ui";
-import { get, local, memo, onCleanup, onMount, owned, ref, root, set, signal, state, untrack, view } from "@lemma/web";
+import { currentOwner, get, local, memo, onCleanup, onMount, owned, ref, root, set, stateOf, untrack, view } from "@lemma/web";
 import type { Accessor, LiveH, State } from "@lemma/web";
 import type { PluginStatus, SpanRecord } from "@lemma/contracts";
 import { Chips, FilterField, PLUGIN_PANEL, rowKeys, SelectableTable } from "@lemma/devtools/web";
@@ -262,7 +262,10 @@ const SpansView = view<{ readonly shown: Shown }>("SpansView", (h, props, model)
       const root = id === undefined ? undefined : roots().find((candidate) => candidate.span.id !== id && contains(candidate, (span) => span.id === id));
       return root === undefined ? [] : [root.span.id];
     });
-    const [open, setOpen] = signal<ReadonlySet<string>>(new Set(opened));
+    // The instance's, so it goes when the instance does.
+    const openState = stateOf<ReadonlySet<string>>(currentOwner()!, new Set(opened));
+    const open = () => get(openState);
+    const setOpen = (next: ReadonlySet<string> | ((was: ReadonlySet<string>) => ReadonlySet<string>)) => set(openState, next);
     const toggle = (id: string) =>
       setOpen((was) => {
         const next = new Set(was);
@@ -598,7 +601,8 @@ export const TracePanel = view<{ readonly deps: Deps }>("TracePanel", (h, props,
         const trace = createTrace(name === "host" ? hostTrace(deps.client) : pageTrace(deps.page));
         const refresh = deps.plugin.action("read the trace", () => trace.refresh());
         onMount(refresh);
-        const selected: State<string | undefined> = state<string | undefined>(undefined);
+        // The session's root's, so it goes when the session does.
+        const selected: State<string | undefined> = stateOf<string | undefined>(currentOwner()!, undefined);
         const shown: Shown = {
           which: name,
           trace,

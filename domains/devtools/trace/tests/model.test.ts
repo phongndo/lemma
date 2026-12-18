@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { root } from "@lemma/web";
+import { describe, expect, it, vi } from "vitest";
+import { registry, root } from "@lemma/web";
 import type { SpanRecord } from "@lemma/contracts";
 import { createTrace, KEPT, spanTime } from "../src/model.ts";
 import type { TraceSource } from "../src/model.ts";
@@ -24,6 +24,18 @@ const source = () => {
 };
 
 describe("a trace a view shows", () => {
+  it("lets what it holds go when its owner ends", async () => {
+    const nodes = () => registry.getNodes().size;
+    const before = nodes();
+    root((dispose) => {
+      const model = createTrace(source().trace);
+      expect([model.spans(), model.changes(), model.error()]).toEqual([[], [], undefined]);
+      dispose();
+    });
+    // The registry drops a node a task after its last reader goes.
+    await vi.waitFor(() => expect(nodes()).toBe(before));
+  });
+
   it("keeps a span that ended while a refresh was on its way, though the answer was read before it ended", async () => {
     const { trace, answer, end } = source();
     await root(async (dispose) => {
