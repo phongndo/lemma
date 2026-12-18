@@ -5,7 +5,7 @@ import type { QueuedPrompt } from "@lemma/agent";
 import { SessionChannels } from "@lemma/sessions";
 import type { EventData, SessionEvent, SessionInfo } from "@lemma/sessions";
 import { LEAVING_MS, upsertSession } from "@lemma/threads";
-import { followOpen, PRELOAD_MS, QUEUE_LIMIT, RECENT_THREADS } from "../src/follow.ts";
+import { followOpen, PRELOAD_MS, QUEUE_LIMIT, RECENT_BYTES, RECENT_THREADS } from "../src/follow.ts";
 import { browser, fakeClient, handle, info, rooted, settle } from "./fakes.ts";
 
 const event = (seq: number, data: EventData): SessionEvent => ({ seq, id: `e${seq}`, parent: seq === 1 ? null : `e${seq - 1}`, at: seq, data });
@@ -172,6 +172,37 @@ describe("the open thread", () => {
     again[0]!.push({ type: "subscribed", events: [1, 2].map((seq) => event(seq, { type: "title", title: `t${seq}` })) });
     expect(open.branch().map((each) => each.id)).toEqual(["e1", "e2"]);
     expect(open.log()).toEqual({ loaded: true });
+  });
+
+  it("keeps the logs of threads left lately within a size, the oldest left going first", () => {
+    const { host, open, show } = setup();
+    /** A prompt with an image of `size` characters of base64, as a screenshot is. */
+    const shot = (seq: number, size: number) =>
+      event(seq, {
+        type: "message",
+        turnId: "turn",
+        message: { role: "user", content: [{ type: "image", data: "A".repeat(size), mimeType: "image/png" }], timestamp: 0 },
+      });
+    const visit = (id: string, size: number) => {
+      show(id, { lastSeq: 1 });
+      host
+        .open(SessionChannels.log.id)
+        .at(-1)!
+        .push({ type: "subscribed", events: [shot(1, size)] });
+    };
+    // Each about 60% of what is kept: the second left pushes the first out.
+    visit("s1", RECENT_BYTES * 0.6);
+    visit("s2", RECENT_BYTES * 0.6);
+    visit("s3", 10);
+    show("s1", { lastSeq: 1 });
+    expect(open.log()).toEqual({ loaded: false });
+    show("s2", { lastSeq: 1 });
+    expect(open.log()).toEqual({ loaded: true });
+    // One past what is kept, all told, is not kept at all.
+    visit("s4", RECENT_BYTES + 1);
+    show("s5");
+    show("s4", { lastSeq: 1 });
+    expect(open.log()).toEqual({ loaded: false });
   });
 
   it("keeps the logs of a few threads left lately, the latest", () => {
