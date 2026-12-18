@@ -99,6 +99,16 @@ describe("connect", () => {
     expect(subscriptions).toBe(2);
   });
 
+  test("closed while it waits to try again, it has no next attempt and no error", async () => {
+    // A socket that never opens: each attempt fails, and the next waits a minute.
+    const webSocket = Layer.succeed(Socket.WebSocketConstructor, () => new ScriptedWebSocket(() => {}, false) as unknown as globalThis.WebSocket);
+    const host = await connect({ url: "http://host.invalid", backoff: () => 60_000, webSocket });
+    await vi.waitFor(() => expect(host.status().retryAt).toBeDefined());
+    expect(host.status().error).toBeDefined();
+    await host.close();
+    expect(host.status()).toEqual({ state: "closed", generation: 0, attempts: 1 });
+  });
+
   test("reconnects though a status listener throws", async () => {
     let subscriptions = 0;
     const webSocket = Layer.succeed(

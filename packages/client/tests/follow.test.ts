@@ -54,7 +54,8 @@ const fakeConnection = () => {
     connection,
     opened,
     setStatus: (next: Partial<ConnectionStatus>) => {
-      status = { ...status, ...next };
+      // A fake's statuses are what each test says, whichever fields they mix.
+      status = { ...status, ...next } as ConnectionStatus;
       for (const listener of statusListeners) listener(status);
     },
     emit: (event: RuntimeEvent) => {

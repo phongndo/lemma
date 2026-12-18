@@ -23,16 +23,25 @@ import type { HostRpcClient, RawHostRpcClient } from "./rpc.ts";
 
 export type ConnectionState = "connecting" | "connected" | "reconnecting" | "closed";
 
-export interface ConnectionStatus {
-  readonly state: ConnectionState;
+interface StatusCounts {
   /** Increments on every successful (re)connect; resync when it changes. */
   readonly generation: number;
   /** Failed attempts since the last successful connect. */
   readonly attempts: number;
-  /** Epoch ms of the next attempt while reconnecting. */
-  readonly retryAt?: number;
-  readonly error?: string;
 }
+
+/**
+ * Where the connection is. Only a connection on its way has a next attempt (`retryAt`) and the last one's `error`: a
+ * connected or closed one has neither, so nothing counts down to a retry that will not come.
+ */
+export type ConnectionStatus =
+  | (StatusCounts & {
+      readonly state: "connecting" | "reconnecting";
+      /** Epoch ms of the next attempt, after one failed. */
+      readonly retryAt?: number;
+      readonly error?: string;
+    })
+  | (StatusCounts & { readonly state: "connected" | "closed"; readonly retryAt?: undefined; readonly error?: undefined });
 
 /**
  * The connection to a host, as promises over `RuntimeRpcs`: its status, the
@@ -466,7 +475,7 @@ export const connect = async (options: ConnectOptions): Promise<Host> => {
     close: async () => {
       await runPromise(Fiber.interrupt(fiber));
       await runPromise(Scope.close(scope, Exit.void));
-      setStatus({ ...status, state: "closed" });
+      setStatus({ state: "closed", generation: status.generation, attempts: status.attempts });
       statusListeners.clear();
       eventListeners.clear();
     },
