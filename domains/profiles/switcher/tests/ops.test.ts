@@ -1,6 +1,18 @@
 import { describe, expect, it } from "vitest";
 import type { ProfileInfo } from "@lemma/profiles";
-import { beginOp, closed, DELETE_DIALOG, endOp, listingAnswered, listingAsked, NEW_DIALOG, opOf, reconcileDialog, unlisted } from "../src/ops.ts";
+import {
+  beginOp,
+  closed,
+  DELETE_DIALOG,
+  endOp,
+  listingAnswered,
+  listingAsked,
+  listingFailed,
+  NEW_DIALOG,
+  opOf,
+  reconcileDialog,
+  unlisted,
+} from "../src/ops.ts";
 import type { ProfileOps } from "../src/ops.ts";
 
 const profile = (name: string): ProfileInfo => ({ name, default: false, current: false, running: false, avatar: { kind: "pattern", seed: name } });
@@ -41,6 +53,14 @@ describe("the profiles listed", () => {
     // The earlier listing answers late: dropped.
     expect(listingAnswered(latest, 2, [])).toBe(latest);
     expect(listingAnswered(twice, 2, [])).toBe(twice);
+  });
+
+  it("keeps the profiles shown when the listing asked for last fails, and drops an earlier one's failure", () => {
+    const shown = listingAnswered(listingAsked(unlisted, 1), 1, [profile("alpha")]);
+    const asked = listingAsked(listingAsked(shown, 2), 3);
+    expect(listingFailed(asked, 2)).toBe(asked);
+    expect(listingFailed(asked, 3)).toEqual({ _tag: "Listed", profiles: [profile("alpha")] });
+    expect(listingFailed(shown, 1)).toBe(shown);
   });
 });
 

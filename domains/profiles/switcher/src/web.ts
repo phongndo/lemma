@@ -25,8 +25,21 @@ import {
   view,
 } from "@lemma/web";
 import type { Content, LiveH } from "@lemma/web";
-import { errorMessage } from "@lemma/contracts";
-import { beginOp, closed, DELETE_DIALOG, dialogId, endOp, listingAnswered, listingAsked, NEW_DIALOG, opOf, reconcileDialog, unlisted } from "./ops.ts";
+import { errorMessage, HostError } from "@lemma/contracts";
+import {
+  beginOp,
+  closed,
+  DELETE_DIALOG,
+  dialogId,
+  endOp,
+  listingAnswered,
+  listingAsked,
+  listingFailed,
+  NEW_DIALOG,
+  opOf,
+  reconcileDialog,
+  unlisted,
+} from "./ops.ts";
 import type { Listing, ProfileOp, ProfileOps, ProfilesDialog } from "./ops.ts";
 import styles from "./web.css?inline";
 
@@ -103,7 +116,14 @@ const shrink = async (file: File): Promise<string> => {
   }
 };
 
-/** What a call's failure says, for a dialog to show. */
+/**
+ * Whether `error` says the host serves no channel `id`, as when its plugin is off there. The transport says so with
+ * `NotFound` naming the channel. A domain's own `NotFound` names the channel too when it names nothing else, so the
+ * message tells them apart, as the CLI's `refined` does.
+ */
+const notServed = (error: unknown, id: string): boolean =>
+  error instanceof HostError && error.code === "NotFound" && error.subject === id && error.message === `No channel "${id}"`;
+
 /**
  * Switches between the profiles on the host's machine, each a separate Lemma, and manages them. With one profile there
  * is nothing to switch, and the settings button stays a gear. With more, the settings button shows the one this page
@@ -127,8 +147,21 @@ export default defineWebPlugin({
     const refresh = plugin.action("list profiles", async () => {
       const asked = ++seq;
       set(listing, (now) => listingAsked(now, asked));
-      // A host without the list (the plugin off there) has no other profile to show.
-      const listed = await client.channel.call(ProfileChannels.list, undefined).catch(() => []);
+      let listed: readonly ProfileInfo[];
+      try {
+        listed = await client.channel.call(ProfileChannels.list, undefined);
+      } catch (error) {
+        // A host without the list (the plugin off there) has no other profile to show.
+        if (notServed(error, ProfileChannels.list.id)) listed = [];
+        else {
+          // Any other failure keeps the profiles shown, so an open dialog and a name being typed stay.
+          const before = untrack(() => get(listing));
+          const after = listingFailed(before, asked);
+          if (after === before) return;
+          set(listing, after);
+          return notify.report(error, "Could not list the profiles");
+        }
+      }
       set(listing, (now) => listingAnswered(now, asked, listed));
     });
     plugin.onCleanup(client.onConnect(refresh));

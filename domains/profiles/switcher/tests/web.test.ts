@@ -2,6 +2,7 @@
 import { BrowserHost } from "@effect/ui/html";
 import { Effect, Fiber, Layer } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { HostError } from "@lemma/contracts";
 import { Layers } from "@lemma/frame";
 import { DialogPart, MenuItemPart, PopoverPart } from "@lemma/look";
 import type { DialogProps, MenuItemProps, PopoverProps } from "@lemma/look";
@@ -231,5 +232,40 @@ describe("profiles.switcher's web half", () => {
     page.listProfiles([profile("default")]);
     await vi.waitFor(() => expect(layer.querySelector(".profiles-dialog")).toBeNull());
     expect(get(page.current)).toBeUndefined();
+  });
+
+  it("keeps the profiles and the delete dialog when a listing fails, and reports it", async () => {
+    const page = start();
+    page.listProfiles([profile("default"), profile("alpha"), profile("beta")]);
+    const element = mount(page.rows());
+    await vi.waitFor(() => expect(element.querySelectorAll(".profiles-row").length).toBe(3));
+    const layer = mount(page.added.get(`${Layers.name}:profiles.delete`).component);
+    button(rowOf(element, "Alpha"), "Delete…")!.click();
+    await vi.waitFor(() => expect(layer.querySelector(".profiles-dialog")).not.toBeNull());
+    // A listing asked meanwhile (a reconnect) fails.
+    page.connected();
+    await vi.waitFor(() => expect(page.pending("profiles.list").length).toBe(1));
+    const [failing] = page.pending("profiles.list");
+    page.answered.add(failing!);
+    failing!.reply.reject(new Error("timed out"));
+    await vi.waitFor(() => expect(page.report).toHaveBeenCalledWith(expect.objectContaining({ message: "timed out" }), "Could not list the profiles"));
+    await microtasks();
+    expect(element.querySelectorAll(".profiles-row").length).toBe(3);
+    expect(layer.querySelector(".profiles-dialog")).not.toBeNull();
+    expect(get(page.current)).toBe("profiles.delete");
+  });
+
+  it("shows no profiles when the host does not serve the list", async () => {
+    const page = start();
+    page.listProfiles([profile("default"), profile("alpha")]);
+    const element = mount(page.rows());
+    await vi.waitFor(() => expect(element.querySelectorAll(".profiles-row").length).toBe(2));
+    // The plugin turned off on the host: nothing answers for the channel.
+    page.connected();
+    const [unserved] = page.pending("profiles.list");
+    page.answered.add(unserved!);
+    unserved!.reply.reject(new HostError({ code: "NotFound", subject: "profiles.list", message: 'No channel "profiles.list"' }));
+    await vi.waitFor(() => expect(element.querySelectorAll(".profiles-row").length).toBe(0));
+    expect(page.report).not.toHaveBeenCalled();
   });
 });

@@ -44,6 +44,13 @@ export const listingAsked = (listing: Listing, seq: number): Listing => ({ _tag:
 export const listingAnswered = (listing: Listing, seq: number, profiles: readonly ProfileInfo[]): Listing =>
   listing._tag === "Listing" && listing.seq === seq ? { _tag: "Listed", profiles } : listing;
 
+/**
+ * Ends listing `seq`, which failed, while it is the one asked for last: the profiles shown stay. It gives `listing`
+ * back unchanged for an earlier listing, so the caller can leave its failure unreported.
+ */
+export const listingFailed = (listing: Listing, seq: number): Listing =>
+  listing._tag === "Listing" && listing.seq === seq ? { _tag: "Listed", profiles: listing.profiles } : listing;
+
 /** Which dialog of the web half's is open, with the profile it asks about. */
 export type ProfilesDialog = { readonly _tag: "Closed" } | { readonly _tag: "New" } | { readonly _tag: "Delete"; readonly name: string };
 
