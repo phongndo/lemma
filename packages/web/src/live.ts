@@ -118,14 +118,15 @@ const drawTracked = <A>(id: string, name: string, draw: () => A): A => {
 const release = (id: string) => {
   const instance = instances.get(id);
   if (instance === undefined) return;
-  instances.delete(id);
   for (const unsubscribe of instance.reads.values()) unsubscribe();
   instance.reads.clear();
+  // Its cleanups first: an `onUnmount` may still read its `local` and `latest` values.
+  instance.dispose();
+  instances.delete(id);
   instance.locals.clear();
   instance.kept.clear();
   instance.owned.clear();
   onErrorOf.delete(id);
-  instance.dispose();
 };
 
 const LiveMessage = UiSchema.TaggedEnum({

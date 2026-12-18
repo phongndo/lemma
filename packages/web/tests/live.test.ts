@@ -3,7 +3,7 @@ import { UiSchema } from "@effect/ui";
 import { BrowserHost, Html } from "@effect/ui/html";
 import { Effect, Fiber, Layer, Schema } from "effect";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { island, lazyViews, live, local, onUnmount, owned, Portal, ref, view } from "../src/live.ts";
+import { island, latest, lazyViews, live, local, onUnmount, owned, Portal, ref, view } from "../src/live.ts";
 import type { Island } from "../src/live.ts";
 import { computed, currentOwner, effect, get, onCleanup, ownState, pageState, registry, root, set, state, watch } from "../src/reactive.ts";
 import { createNow } from "../src/now.ts";
@@ -219,6 +219,25 @@ describe("an instance's own", () => {
     set(shown, false);
     await until(() => expect(events).toEqual(["unmounted"]));
     expect(element.querySelector("i")).toBeNull();
+  });
+
+  test("its unmount still reads its own state and its latest draw's values", async () => {
+    const shown = state(true);
+    const said: string[] = [];
+    const Draft = view<{ readonly label: string }>("Draft", (h, props, model) => {
+      const text = local(model, "text", "");
+      const label = latest(model, "label", props.label);
+      // Asked for again by name, as a cleanup written apart from the render would.
+      onUnmount(model, "save", () => said.push(`${label()}: ${get(local(model, "text", ""))}`));
+      return h.input.on("input", ({ value }) => (set(text, value), undefined));
+    });
+    const element = mount(view("Host", (h) => h.div(get(shown) ? Draft(h, { props: { label: "note" } }) : null)));
+    await until(() => expect(element.querySelector("input")).not.toBeNull());
+    const input = element.querySelector("input")!;
+    input.value = "kept";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    set(shown, false);
+    await until(() => expect(said).toEqual(["note: kept"]));
   });
 
   test("a view whose first draw throws lets go of what it made for itself", async () => {
