@@ -2,11 +2,11 @@ import { WorkspaceChannels } from "@lemma/workspace";
 import type { GitBranch, WorkspaceStatus } from "@lemma/workspace";
 import { folderName, ProjectActions, Workspace, WorkspaceActionIds, WorktreeActions } from "@lemma/workspace/web";
 import { Actions } from "@lemma/actions";
-import { ActionMenu, Dialogs, Layers } from "@lemma/frame";
+import { ActionMenu, dialogOpen, Dialogs, Layers } from "@lemma/frame";
 import { SectionIds, SettingsGroups } from "@lemma/settings";
 import type { SettingsEntry } from "@lemma/settings";
 import { ComposerNotices, ThreadCard, Threads, ThreadStart, threadCount } from "@lemma/threads";
-import { Client, defineWebPlugin, get, local, Notify, owned, set, signal, Slots, view } from "@lemma/web";
+import { Client, defineWebPlugin, get, local, Notify, owned, set, Slots, view } from "@lemma/web";
 import { copyAndTell } from "@lemma/web/clipboard";
 import type { DialogsService } from "@lemma/frame";
 import type { ThreadsService } from "@lemma/threads";
@@ -515,34 +515,24 @@ const BranchPicker = view<BranchPickerProps>("BranchPicker", (h, props, model) =
   });
 });
 
-/** What the remove dialog knows of the worktree's changes: asking, the answer, or why asking failed. */
-type Check =
-  | { readonly _tag: "Checking" }
-  | { readonly _tag: "Checked"; readonly status: WorkspaceStatus }
-  | { readonly _tag: "Failed"; readonly error: string };
-
 /**
  * Asks before removing a worktree, saying what goes (its folder, and any uncommitted changes, which then need a second
  * word) and what stays (its branch and commits, and its threads, from which it can be made again).
  */
 const RemoveWorktreeDialog = view<{ deps: Deps; path: string; close: () => void }>("RemoveWorktreeDialog", (h, props, model) => {
   const { client, threads, workspace, notify, plugin } = props.deps;
-  const checkState = local<Check>(model, "check", { _tag: "Checking" });
+  // What it knows of the worktree's changes: each check has a seq of its own, and only the latest one's answer shows.
+  const checks = owned(model, "checks", () => createLoads<string, WorkspaceStatus>());
   const removingState = local(model, "removing", false);
-  // Asked as the dialog opens, and again when asked to after a failure.
+  // Asked as the dialog opens, and again when asked to after a failure. A failure shows in the dialog.
   const ask = owned(model, "ask", () => {
-    const run = () => {
-      set(checkState, { _tag: "Checking" });
-      void client.channel.call(WorkspaceChannels.status, { path: props.path }).then(
-        (status) => set(checkState, { _tag: "Checked", status }),
-        (error: unknown) => set(checkState, { _tag: "Failed", error: error instanceof Error ? error.message : String(error) }),
-      );
-    };
+    const run = () => void checks.load(props.path, () => client.channel.call(WorkspaceChannels.status, { path: props.path })).catch(() => {});
     run();
     return run;
   });
-  const check = get(checkState);
-  const status = check._tag === "Checked" ? check.status : undefined;
+  const check = checks.of(props.path);
+  const checking = check === undefined || check._tag === "Loading";
+  const status = check?._tag === "Loaded" ? check.value : undefined;
   const removing = get(removingState);
   /** The worktree's own folder, which goes whole: the path asked about may be a folder in it. */
   const root = status?.git?.root ?? props.path;
@@ -576,7 +566,7 @@ const RemoveWorktreeDialog = view<{ deps: Deps; path: string; close: () => void 
         .attr("data-autofocus", "")
         .on("click", () => (props.close(), undefined))
         .children("Cancel"),
-      check._tag === "Failed"
+      check?._tag === "Failed"
         ? h.button
             .class("button")
             .on("click", () => (ask(), undefined))
@@ -585,7 +575,7 @@ const RemoveWorktreeDialog = view<{ deps: Deps; path: string; close: () => void 
       // Unchecked, it removes without forcing: git refuses a worktree with changes then, and says so.
       h.button
         .class("button", "button-danger")
-        .prop("disabled", running || removing || check._tag === "Checking")
+        .prop("disabled", running || removing || checking)
         .on("click", () => (remove(), undefined))
         .children(changes > 0 ? "Remove, losing the changes" : "Remove worktree"),
     ],
@@ -600,10 +590,12 @@ const RemoveWorktreeDialog = view<{ deps: Deps; path: string; close: () => void 
       changes > 0
         ? h.p.class("workspace-warning-text").children(`It has ${plural(changes, "uncommitted change")}, which would be lost: commit them first to keep them.`)
         : null,
-      check._tag === "Failed"
+      check?._tag === "Failed"
         ? h.p
             .class("workspace-warning-text")
-            .children(`Could not ask whether it has uncommitted changes (${check.error}). Removing it then stops if it has any.`)
+            .children(
+              `Could not ask whether it has uncommitted changes (${check.error instanceof Error ? check.error.message : String(check.error)}). Removing it then stops if it has any.`,
+            )
         : null,
       running ? h.p.class("workspace-warning-text").children("A turn is running in it; stop it first.") : null,
     ],
@@ -620,7 +612,6 @@ export default defineWebPlugin({
   styles,
   requires: { client: Client, threads: Threads, workspace: Workspace, notify: Notify, slots: Slots, dialogs: Dialogs },
   setup: ({ client, threads, workspace, notify, slots, dialogs }, plugin) => {
-    const [removing, setRemoving] = signal<string>();
     const deps: Deps = {
       client,
       threads,
@@ -631,10 +622,8 @@ export default defineWebPlugin({
       plugin,
       branches: createLoads(),
       switching: createOps(),
-      askRemove: (path) => {
-        setRemoving(path);
-        dialogs.open(REMOVE_DIALOG);
-      },
+      // The dialog's subject is the worktree, fixed as the person asks. It closes if the worktree goes meanwhile.
+      askRemove: (path) => dialogs.open(REMOVE_DIALOG, { subject: path, holds: () => workspace.place(path)?.exists !== false }),
     };
     slots.add(ThreadStart, { id: "workspace", order: 0, component: view("WorkspaceStartItem", (h) => WorkspaceStart(h, { props: { deps } })) });
     // An open thread's: its project, where in it it works, and its branch, which the row's menu switches (git keeps a running turn's).
@@ -733,8 +722,11 @@ export default defineWebPlugin({
       id: REMOVE_DIALOG,
       order: 35,
       component: view("RemoveWorktreeLayer", (h) => {
-        const path = dialogs.current() === REMOVE_DIALOG ? removing() : undefined;
-        return path === undefined ? null : RemoveWorktreeDialog(h, { key: path, props: { deps, path, close: () => dialogs.open(undefined) } });
+        const open = dialogOpen(dialogs.state(), REMOVE_DIALOG);
+        // Each opening draws afresh, and closes only itself: a removal ending after another dialog opened leaves that one.
+        return open === undefined
+          ? null
+          : RemoveWorktreeDialog(h, { key: `remove-${open.seq}`, props: { deps, path: open.subject as string, close: () => dialogs.close(open.seq) } });
       }),
     });
 

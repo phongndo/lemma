@@ -4,11 +4,11 @@ import { WorkspaceChannels } from "@lemma/workspace";
 import type { Worktree } from "@lemma/workspace";
 import { folderName, ProjectActions, Workspace, WorkspaceActionIds, WorktreeActions } from "@lemma/workspace/web";
 import { Actions } from "@lemma/actions";
-import { ActionMenu, Dialogs, Layers } from "@lemma/frame";
+import { ActionMenu, dialogOpen, Dialogs, Layers } from "@lemma/frame";
 import { Settings, SettingsGroups, SettingsSections } from "@lemma/settings";
 import type { SettingsEntry, SettingsGroup } from "@lemma/settings";
 import { Threads, threadCount } from "@lemma/threads";
-import { Client, Contained, defineWebPlugin, effect, get, local, memo, on, owned, peek, ref, set, signal, Slots, view } from "@lemma/web";
+import { Client, Contained, defineWebPlugin, effect, get, local, memo, on, owned, peek, ref, set, signal, Slots, untrack, view } from "@lemma/web";
 import type { Content, LiveH, SlotItem, SlotsService, ClientService, WebPluginContext } from "@lemma/web";
 import type { ThreadsService } from "@lemma/threads";
 import type { WorkspaceService } from "@lemma/workspace/web";
@@ -285,10 +285,11 @@ export default defineWebPlugin({
         if (section === SECTION && previous !== SECTION && chosen() === undefined && here !== undefined && !workspace.isStandalone(here)) setChosen(here);
       }),
     );
-    const [deleting, setDeleting] = signal<string | undefined>();
+    // The dialog's subject is the project, fixed as the person asks. A project listed then closes it as it leaves the
+    // list, deleted from another client, say.
     const askDelete = (cwd: string) => {
-      setDeleting(cwd);
-      dialogs.open(DELETE_DIALOG);
+      const listed = untrack(workspace.projects).includes(cwd);
+      dialogs.open(DELETE_DIALOG, { subject: cwd, ...(listed ? { holds: () => workspace.projects().includes(cwd) } : {}) });
     };
     const path = (cwd: string) => tildePath(cwd, client.info()?.home);
     const stats = (cwd: string) => projectStats(threads.list(), threads.running(), cwd, workspace.projectOf);
@@ -504,8 +505,14 @@ export default defineWebPlugin({
       id: DELETE_DIALOG,
       order: 35,
       component: view("DeleteProjectLayer", (h) => {
-        const cwd = dialogs.current() === DELETE_DIALOG ? deleting() : undefined;
-        return cwd === undefined ? null : DeleteProjectDialog(h, { props: { client, threads, workspace, cwd, close: () => dialogs.open(undefined) } });
+        const open = dialogOpen(dialogs.state(), DELETE_DIALOG);
+        // Each opening draws afresh, and closes only itself.
+        return open === undefined
+          ? null
+          : DeleteProjectDialog(h, {
+              key: `delete-${open.seq}`,
+              props: { client, threads, workspace, cwd: open.subject as string, close: () => dialogs.close(open.seq) },
+            });
       }),
     });
     slots.add(ProjectActions, {

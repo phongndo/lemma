@@ -2,7 +2,8 @@
 import { WorkspaceChannels } from "@lemma/workspace";
 import type { GitBranch, WorkspaceStatus } from "@lemma/workspace";
 import { WorktreeActions } from "@lemma/workspace/web";
-import { Layers } from "@lemma/frame";
+import { createDialogs, Layers } from "@lemma/frame";
+import type { DialogsService } from "@lemma/frame";
 import { ThreadCard } from "@lemma/threads";
 import { DialogPart, MenuItemPart } from "@lemma/look";
 import type { DialogProps, MenuItemProps } from "@lemma/look";
@@ -70,7 +71,8 @@ const start = () => {
   const added = new Map<string, any[]>();
   const dir = state<string | undefined>("/a");
   const status = state<WorkspaceStatus | undefined>(statusOf("/a"));
-  const dialog = state<string | undefined>(undefined);
+  // The frame's own dialogs, made under the plugin's owner below.
+  let dialogs!: DialogsService;
   const statuses: WorkspaceStatus[] = [];
   const calls: { readonly channel: unknown; readonly args: any; readonly done: (value: unknown) => void; readonly fail: (error: unknown) => void }[] = [];
   const services = {
@@ -104,7 +106,9 @@ const start = () => {
       add: (slot: Slot<any>, item: any) => (added.set(slot.name, [...(added.get(slot.name) ?? []), item]), () => {}),
       list: (slot: Slot<any>) => added.get(slot.name) ?? [],
     },
-    dialogs: { current: () => get(dialog), open: (id: string | undefined) => set(dialog, id) },
+    get dialogs() {
+      return dialogs;
+    },
   };
   const context = {
     id: "workspace.bar",
@@ -116,10 +120,11 @@ const start = () => {
   };
   root((dispose) => {
     ends.push(dispose);
+    dialogs = createDialogs();
     definition.setup(services, context);
   });
   const item = (slot: Slot<any>, id: string) => added.get(slot.name)!.find((each) => each.id === id);
-  return { item, calls, dir, status, statuses };
+  return { item, calls, dir, status, statuses, dialogs };
 };
 
 /** Opens the fallback popover in `element`, as the browser does: its `toggle` event says it is open. */
@@ -179,5 +184,49 @@ describe("removing a worktree", () => {
     again.click();
     await vi.waitFor(() => expect(calls[1]?.args).toEqual({ path: "/a/tree" }));
     expect(remove().disabled).toBe(true);
+  });
+});
+
+describe("a removal that ends after its dialog was closed", () => {
+  it("leaves the dialog opened since, another worktree's, alone", async () => {
+    withParts();
+    const { item, calls, dialogs } = start();
+    const layer = mount(item(Layers, "workspace-bar.remove-worktree").component);
+    // Remove A: its status is asked, then the removal starts and waits.
+    item(WorktreeActions, "workspace-bar.remove").run("/a/one");
+    await vi.waitFor(() => expect(calls.length).toBe(1));
+    calls[0]!.done(statusOf("/a/one"));
+    const button = (text: string) => [...layer.querySelectorAll("button")].find((each) => each.textContent === text) as HTMLButtonElement | undefined;
+    await vi.waitFor(() => expect(button("Remove worktree")?.disabled).toBe(false));
+    button("Remove worktree")!.click();
+    await vi.waitFor(() => expect(calls[1]?.channel).toBe(WorkspaceChannels.removeWorktree));
+    // The person closes A's dialog while it removes, and asks to remove B.
+    button("Cancel")!.click();
+    await settled();
+    item(WorktreeActions, "workspace-bar.remove").run("/a/two");
+    await vi.waitFor(() => expect(calls[2]?.args).toEqual({ path: "/a/two" }));
+    calls[2]!.done(statusOf("/a/two"));
+    await vi.waitFor(() => expect(layer.textContent).toContain("/a/two"));
+    // A's removal ends: B's dialog stays.
+    calls[1]!.done(undefined);
+    await settled();
+    expect(dialogs.current()).toBe("workspace-bar.remove-worktree");
+    expect(layer.textContent).toContain("/a/two");
+  });
+
+  it("shows only the latest check of its changes", async () => {
+    withParts();
+    const { item, calls } = start();
+    const layer = mount(item(Layers, "workspace-bar.remove-worktree").component);
+    item(WorktreeActions, "workspace-bar.remove").run("/a/tree");
+    await vi.waitFor(() => expect(calls.length).toBe(1));
+    calls[0]!.fail(new Error("host gone"));
+    const button = (text: string) => [...layer.querySelectorAll("button")].find((each) => each.textContent === text) as HTMLButtonElement | undefined;
+    await vi.waitFor(() => expect(button("Check again")).toBeDefined());
+    button("Check again")!.click();
+    await vi.waitFor(() => expect(calls.length).toBe(2));
+    calls[1]!.done({ ...statusOf("/a/tree"), git: { ...statusOf("/a/tree").git!, changes: 2 } });
+    await vi.waitFor(() => expect(button("Remove, losing the changes")).toBeDefined());
+    expect(layer.textContent).not.toContain("host gone");
   });
 });
