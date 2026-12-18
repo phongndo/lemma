@@ -162,6 +162,39 @@ describe("follow", () => {
     expect(fake.opened[2]!.closed).toBe(true);
   });
 
+  it("stays stopped when closed from an element or an ending heard before its opening returns", () => {
+    const fake = fakeConnection();
+    fake.setStatus({ state: "reconnecting" });
+    // Closed from the first element, which comes before `open` returns: the stream closes, and nothing opens again.
+    const closeOnElement = follow(fake.connection, "test.feed", undefined, () => closeOnElement());
+    fake.answerAtOnce((stream) => stream.send("subscribed"));
+    fake.setStatus({ state: "connected", generation: 2 });
+    expect(fake.opened).toHaveLength(1);
+    expect(fake.opened[0]!.closed).toBe(true);
+    fake.answerAtOnce(undefined);
+    fake.setStatus({ state: "connected", generation: 3 });
+    fake.emit(listing);
+    expect(fake.opened).toHaveLength(1);
+    expect(fake.listeners()).toBe(0);
+    // Closed from an ending heard before `open` returns: it stays closed, though that ending (`Withdrawn`) opens again.
+    fake.setStatus({ state: "reconnecting" });
+    const closeOnEnd = follow(
+      fake.connection,
+      "test.feed",
+      undefined,
+      () => {},
+      () => closeOnEnd(),
+    );
+    fake.answerAtOnce((stream) => stream.end(withdrawn));
+    fake.setStatus({ state: "connected", generation: 4 });
+    expect(fake.opened).toHaveLength(2);
+    fake.answerAtOnce(undefined);
+    fake.setStatus({ state: "connected", generation: 5 });
+    fake.emit(listing);
+    expect(fake.opened).toHaveLength(2);
+    expect(fake.listeners()).toBe(0);
+  });
+
   it("stops following when closed from its onEnd, as one that gives up on an ending does", () => {
     const fake = fakeConnection();
     const close = follow(

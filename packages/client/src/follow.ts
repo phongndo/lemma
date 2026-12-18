@@ -15,7 +15,7 @@ export type Followable = Pick<Host, "status" | "onStatus" | "onEvent"> & { reado
  * `listed` meanwhile.
  *
  * - `waiting`: no stream open, until a connection or a `channels-changed` listing the channel opens one.
- * - `opening`: a stream open that has sent nothing yet, so it may still fail for want of a channel. `listed` once a
+ * - `opening`: a stream opening, or open and has sent nothing yet, so it may still fail for want of a channel. `listed` once a
  *   listing came meanwhile: one that then fails crossed that listing, and opens again.
  * - `streaming`: a stream that has sent.
  * - `stopped`: closed by its caller, for good.
@@ -37,7 +37,9 @@ type Following =
  * afresh, so a domain's stream begins with `subscribed`, from which its
  * reader resyncs. `payload` may be a function, read at each opening
  * (`sessions.log` resumes `after` the last event its reader has). `onEnd`
- * hears each ending; closing from it stops following.
+ * hears each ending; closing from it stops following. Closing from
+ * `onElement` or `onEnd` holds too when the host answers before its opening
+ * returns: the stream closes, and nothing after is heard.
  *
  * The one reopen policy every client of a host's streams shares: the web
  * app's `Client.follow`, and the CLI's.
@@ -69,13 +71,21 @@ export function follow(
     if (connection.status().state !== "connected") return;
     // Whether this stream is the one followed: an ending, a close, or another opening ends it.
     let live = true;
-    let sent = false;
-    const close = connection.channel.open(
+    let close: (() => void) | undefined;
+    // Opening from here on, before `open` returns: an element or an ending can come first, and a stop from either holds.
+    state = {
+      kind: "opening",
+      close: () => {
+        live = false;
+        close?.();
+      },
+      listed: false,
+    };
+    close = connection.channel.open(
       target as string,
       typeof payload === "function" ? (payload as () => unknown)() : payload,
       (element) => {
         if (!live) return;
-        sent = true;
         if (state.kind === "opening") state = { kind: "streaming", close: state.close };
         safely(onElement, element, what);
       },
@@ -90,13 +100,8 @@ export function follow(
         if ((error instanceof HostError && error.code === "Withdrawn") || listed) open();
       },
     );
-    // An element or an ending may come before `open` returns: it ended then, or it is streaming already.
-    if (!live) return;
-    const stopStream = () => {
-      live = false;
-      close();
-    };
-    state = sent ? { kind: "streaming", close: stopStream } : { kind: "opening", close: stopStream, listed: false };
+    // Stopped before `open` returned, which had no stream to close then (or ended then, when closing it does nothing).
+    if (!live) close();
   };
   const stops: (() => void)[] = [];
   const stop = () => {
