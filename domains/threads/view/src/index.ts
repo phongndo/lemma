@@ -6,7 +6,6 @@ import { withKeys } from "@lemma/web/keys";
 import {
   sessionTitle,
   ComposerRegion,
-  DeleteThreadsDialog,
   ComposerTakeovers,
   Pane,
   ThreadActions,
@@ -53,6 +52,7 @@ import type { ThreadAction } from "@lemma/threads";
 import { CONFIRM_DELETE, iconView, LogIcon, SidebarIcon, Spinner } from "@lemma/look";
 import { copyAndTell } from "@lemma/web/clipboard";
 import { makeCostRow } from "./card.ts";
+import { makeDeleteThread } from "./delete.ts";
 import { createInspector } from "./inspector.ts";
 import { CLOSED, IDLE, SHOWING, cardAfter, cardOpenOn, edgeAfter, titleAfter } from "./page.ts";
 import type { Card, CardEvent, Edge, EdgeEvent, Title, TitleEvent } from "./page.ts";
@@ -72,9 +72,6 @@ const SHARE_KEY = "lemma.threads.view.pane-share";
  * pane opens from the keyboard (⌘I; ⌘T for a new tab), the header, and the
  * palette, and is resized by its edge, to a share of the page.
  */
-/** The palette's Delete thread dialog, as `Dialogs` names it. */
-const DELETE_DIALOG = "thread.delete";
-
 export default defineWebPlugin({
   id: "threads.view",
   styles,
@@ -212,23 +209,12 @@ export default defineWebPlugin({
         category: "Thread",
         icon: iconView("trash"),
         when: () => threads.active() !== undefined,
-        run: () => {
-          setDeleting(threads.activeId());
-          dialogs.open(DELETE_DIALOG);
-        },
+        run: () => deleteThread.ask(),
       },
     );
-    /** The thread the palette's Delete thread asks about, in a dialog of the app's (`Dialogs`): one at a time, and keys held back while it shows. */
-    const [deleting, setDeleting] = signal<string>();
-    const asked = () => (dialogs.current() === DELETE_DIALOG ? threads.list().find((session) => session.id === deleting()) : undefined);
-    slots.add(Layers, {
-      id: "thread.delete",
-      order: 35,
-      component: view("DeleteThreadDialog", (h) => {
-        const session = asked();
-        return session === undefined ? null : DeleteThreadsDialog(h, { props: { plugin, threads, sessions: [session], close: () => dialogs.open(undefined) } });
-      }),
-    });
+    // Run by the action above, once setup has made it.
+    const deleteThread = makeDeleteThread({ plugin, threads, dialogs });
+    slots.add(Layers, { id: "thread.delete", order: 35, component: deleteThread.Layer });
 
     // A thread's menu: its header's ⋯, and a right-click on its row.
     const menuItem = (id: string, order: number, action: ThreadAction) => slots.add(ThreadActions, { id, order, ...action });

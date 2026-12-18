@@ -9,7 +9,7 @@ import { isBlank, sessionTitle, Threads, ThreadWaits, waitingOn } from "@lemma/t
 import { SessionChannels } from "@lemma/sessions";
 import type { SessionInfo } from "@lemma/sessions";
 import { Commands } from "@lemma/commands/web";
-import { Dialogs, Layers } from "@lemma/frame";
+import { dialogOpen, Dialogs, Layers } from "@lemma/frame";
 import {
   Client,
   Interactions,
@@ -29,7 +29,7 @@ import {
 } from "@lemma/web";
 import { folderName, Workspace } from "@lemma/workspace/web";
 import type { PaletteItem, PalettePage, PaletteSource } from "@lemma/actions";
-import type { DialogsService } from "@lemma/frame";
+import type { DialogsService, DialogState } from "@lemma/frame";
 import type { Content, InteractionsService, LiveH, QuestionState, SlotComponent, SlotsService, WebPluginContext } from "@lemma/web";
 import { ArrowLeftIcon, CheckIcon, ChevronIcon, iconView, SearchList, Spinner } from "@lemma/look";
 import type { SearchListRow } from "@lemma/look";
@@ -46,8 +46,6 @@ interface Deps {
   readonly interactions: InteractionsService;
   readonly dialogs: DialogsService;
   readonly slots: SlotsService;
-  /** An action to ask for at once when the palette opens: its keys were pressed and it needs a value. Taken once read. */
-  readonly takeRequested: () => string | undefined;
   /** The keys that open it, and close it while it shows: its own, or what the user bound it to. Reactive. */
   readonly closeKeys: () => readonly string[];
   /** Runs a search once typing has paused: the plugin's timer, which ends with it. */
@@ -129,7 +127,8 @@ const CONFIRM: readonly Item[] = [
 
 type ItemRow = Extract<Row, { type: "item" }>;
 
-let opened = 0;
+/** One opening of the palette: its subject is the action whose keys opened it, to ask for its value or show its page. */
+type Opening = Extract<DialogState, { readonly _tag: "Open" }>;
 
 /**
  * Cmd+K (Ctrl+K on Windows and Linux): search everything the app can do or
@@ -140,11 +139,11 @@ let opened = 0;
  * continues here.
  *
  * Its state is made each time it opens, under the owner its closing ends, and what it returns draws it. Each opening
- * draws the list afresh (its own key), so it takes the focus again and gives it back when it closes.
+ * (`seq`) draws the list afresh (its own key), so it takes the focus again and gives it back when it closes.
  */
-function openPalette(deps: Deps): (h: LiveH) => Content {
+function openPalette(deps: Deps, opening: Opening): (h: LiveH) => Content {
   const { interactions, dialogs, slots } = deps;
-  const key = `palette-${++opened}`;
+  const key = `palette-${opening.seq}`;
   const [query, setQuery] = signal("");
   const [filter, setFilter] = signal("");
   const [active, setActive] = signal(0);
@@ -163,7 +162,8 @@ function openPalette(deps: Deps): (h: LiveH) => Content {
   // The host's questions show here while the palette is open, but a form, which needs its dialog.
   onCleanup(interactions.claim(inPalette));
 
-  const close = () => dialogs.open(undefined);
+  /** Closes this opening: one opened since stays. */
+  const close = () => dialogs.close(opening.seq);
   const choose = (item: Item) => {
     const next = remember(recent(), item.key);
     setRecent(next);
@@ -184,7 +184,7 @@ function openPalette(deps: Deps): (h: LiveH) => Content {
     // This palette may have closed while it ran; a palette opened since is not its to close.
     if (disposed || running() !== item) return;
     setRunning(undefined);
-    if (outcome !== false && dialogs.current() === DIALOG) close();
+    if (outcome !== false) close();
   };
 
   /**
@@ -361,17 +361,17 @@ function openPalette(deps: Deps): (h: LiveH) => Content {
   };
 
   // Opened by an action's keys at its page or its question, it starts there: Escape closes it, not going back to a list never seen.
-  const requested = deps.takeRequested();
-  const opening =
+  const requested = typeof opening.subject === "string" ? opening.subject : undefined;
+  const at =
     requested === undefined
       ? undefined
       : sources()
           .flatMap((source) => source.items())
           .find((candidate) => candidate.key === `action:${requested}`);
-  if (opening?.page !== undefined) {
-    openPage(opening.page());
+  if (at?.page !== undefined) {
+    openPage(at.page());
     setStart(1);
-  } else if (opening?.input !== undefined) setLocal(askFor(opening, opening.input(), true));
+  } else if (at?.input !== undefined) setLocal(askFor(at, at.input(), true));
   onCleanup(() => {
     disposed = true;
   });
@@ -545,16 +545,10 @@ export default defineWebPlugin({
   },
   setup: (services, plugin) => {
     const { client, threads, workspace, commands, dialogs, interactions, webPlugins, slots } = services;
-    let requested: string | undefined;
     const deps: Deps = {
       interactions,
       dialogs,
       slots,
-      takeRequested: () => {
-        const id = requested;
-        requested = undefined;
-        return id;
-      },
       closeKeys: () => keysFor(ActionIds.palette, CLOSE_KEYS, overridesFrom(webPlugins.list())),
       after: plugin.after,
     };
@@ -643,12 +637,14 @@ export default defineWebPlugin({
         }));
       },
     });
-    // The palette while it shows: made as it opens, under this effect's run, which its closing ends.
+    // The palette while it shows: made as it opens, under this effect's run, which its closing ends. Each opening is
+    // one of its own, at the action it was opened for (its subject).
     const [drawn, setDrawn] = signal<((h: LiveH) => Content) | undefined>(undefined);
-    const shows = memo(() => dialogs.current() === DIALOG);
+    const opening = memo(() => dialogOpen(dialogs.state(), DIALOG));
     effect(() => {
-      if (!shows()) return;
-      const draw = untrack(() => openPalette(deps));
+      const open = opening();
+      if (open === undefined) return;
+      const draw = untrack(() => openPalette(deps, open));
       setDrawn(() => draw);
       onCleanup(() => setDrawn(undefined));
     });
@@ -663,13 +659,11 @@ export default defineWebPlugin({
       // Opens over any other dialog; a question the host asks keeps the screen until answered.
       global: true,
       when: () => dialogs.current() === DIALOG || interactions.open().length === 0,
-      // With an action's id, opens asking for that action's value (the keymap does this for an action that needs one), or at its page.
+      // With an action's id, opens asking for that action's value (the keymap does this for an action that needs one), or at its page:
+      // afresh, as an opening of its own, when it shows already.
       run: (actionId) => {
-        if (actionId !== undefined) {
-          requested = actionId;
-          dialogs.open(undefined);
-          queueMicrotask(() => dialogs.open(DIALOG));
-        } else dialogs.open(dialogs.current() === DIALOG ? undefined : DIALOG);
+        if (actionId !== undefined) dialogs.open(DIALOG, { subject: actionId });
+        else dialogs.open(dialogs.current() === DIALOG ? undefined : DIALOG);
       },
     });
     slots.add(Actions, {
@@ -682,11 +676,7 @@ export default defineWebPlugin({
       when: () => interactions.open().length === 0,
       page: () => ({ title: "Threads", items: threadItems, search: searchThreads, searchLabel: "messages" }),
       // Its keys open the palette at its page.
-      run: () => {
-        requested = ActionIds.searchThreads;
-        dialogs.open(undefined);
-        queueMicrotask(() => dialogs.open(DIALOG));
-      },
+      run: () => dialogs.open(DIALOG, { subject: ActionIds.searchThreads }),
     });
   },
 });

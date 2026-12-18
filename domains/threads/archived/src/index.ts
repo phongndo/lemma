@@ -5,15 +5,15 @@ import { createNow } from "@lemma/web/now";
 import { Actions } from "@lemma/actions";
 import { Dialogs, Layers } from "@lemma/frame";
 import { Settings, SettingsSections } from "@lemma/settings";
-import { DeleteThreadsDialog, sessionTitle, Threads } from "@lemma/threads";
+import { sessionTitle, Threads } from "@lemma/threads";
 import { Workspace } from "@lemma/workspace/web";
-import { Client, Slots, defineWebPlugin, effect, memo, on, signal, view } from "@lemma/web";
+import { Client, Slots, defineWebPlugin, effect, memo, on } from "@lemma/web";
 import { iconView } from "@lemma/look";
 import { filterArchived, unarchived, withSelection } from "./archived.ts";
+import { DELETE_DIALOG, makeDeleteThreads } from "./delete.ts";
 import styles from "./archived-page.css?inline";
 
 const SECTION = "archived";
-const DELETE_DIALOG = "archived-page.delete";
 
 import { createSelection, makeArchivedPage } from "./page.ts";
 import type { Deps } from "./page.ts";
@@ -36,11 +36,6 @@ export default defineWebPlugin({
     // "3m ago", and which day's heading a thread is under, move on while the page shows.
     const now = createNow(30_000, () => settings.section() === SECTION);
     const here = (): Readonly<Record<string, string | undefined>> => (settings.section() === SECTION ? settings.params() : {});
-    const [deleting, setDeleting] = signal<readonly string[]>([]);
-    const askDelete = (ids: readonly string[]) => {
-      setDeleting(ids);
-      dialogs.open(DELETE_DIALOG);
-    };
     const selection = createSelection();
     // Leaving the page drops the selection.
     effect(
@@ -60,18 +55,7 @@ export default defineWebPlugin({
     const query = () => here().q ?? "";
     const project = () => here().project;
     const shown = memo(() => filterArchived(threads.list(), { query: query(), project: project() }, projectOf, text));
-    /** The threads the delete dialog asks about, still archived: one deleted or unarchived meanwhile drops out. */
-    const listed = memo(() => new Map(threads.list().map((session) => [session.id, session])));
-    const asked = () =>
-      deleting().flatMap((id) => {
-        const session = listed().get(id);
-        return session?.archived === true ? [session] : [];
-      });
-    // The selection outlives the search, so some may be out of sight: the dialog says so, as the toolbar does, before they go.
-    const hiddenAsked = () => {
-      const seen = new Set(shown().map((session) => session.id));
-      return asked().filter((session) => !seen.has(session.id)).length;
-    };
+    const deleting = makeDeleteThreads({ plugin, threads, dialogs, shown });
     const deps: Deps = {
       plugin,
       threads,
@@ -88,7 +72,7 @@ export default defineWebPlugin({
       setProject: (next) => settings.setParams({ project: next }),
       shown,
       selection,
-      askDelete,
+      askDelete: deleting.ask,
     };
     const showing = () => settings.section() === SECTION;
     // Escape clears the selection before it closes settings, and ⌘A selects every thread shown, wherever focus is on
@@ -131,15 +115,7 @@ export default defineWebPlugin({
       description: "Threads put away without deleting them, to open, unarchive, or delete for good.",
       body: makeArchivedPage(deps),
     });
-    slots.add(Layers, {
-      id: DELETE_DIALOG,
-      order: 35,
-      component: view("ArchivedDelete", (h) =>
-        dialogs.current() === DELETE_DIALOG
-          ? DeleteThreadsDialog(h, { props: { plugin, threads, sessions: asked(), hidden: hiddenAsked(), close: () => dialogs.open(undefined) } })
-          : null,
-      ),
-    });
+    slots.add(Layers, { id: DELETE_DIALOG, order: 35, component: deleting.Layer });
     slots.add(Actions, {
       id: "archived-page.open",
       order: 10,

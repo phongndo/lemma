@@ -1,9 +1,11 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { Layers } from "@lemma/frame";
+import { ActionIds, Actions } from "@lemma/actions";
+import { createDialogs, Layers } from "@lemma/frame";
+import type { DialogsService } from "@lemma/frame";
 import { SearchListPart } from "@lemma/look";
 import type { SearchListProps } from "@lemma/look";
-import { Each, extendWebPlugin, get, island, providePageSlots, root, set, signal, state, view } from "@lemma/web";
+import { Each, extendWebPlugin, get, island, providePageSlots, root, set, state, view } from "@lemma/web";
 import type { Island, Slot, SlotItem, SlotsService, WebPluginContext, WebPluginDefinition } from "@lemma/web";
 import palette from "../src/index.ts";
 
@@ -59,14 +61,14 @@ const start = () => {
   const slots = fakeSlots();
   providePageSlots(slots);
   slots.add(SearchListPart, { id: "test", component: List });
-  const [current, setCurrent] = signal<string | undefined>(undefined);
+  const dialogs = root((dispose) => (ends.push(dispose), createDialogs()));
   const services = {
     client: { info: () => undefined, channel: { call: async () => [] } },
     threads: { list: () => [], running: () => [], activeId: () => undefined, select: async () => {}, newThread: async () => {} },
     workspace: { projects: () => ["/work/app"], projectName: () => "app" },
     commands: { list: () => [], run: async () => true },
     interactions: { open: () => [], state: () => ({ _tag: "Open" }), claim: () => () => {}, claimed: () => false, answer: () => {}, dismiss: () => {} },
-    dialogs: { current, open: (id: string | undefined) => void setCurrent(id) },
+    dialogs,
     webPlugins: { list: () => [] },
     slots,
   };
@@ -85,7 +87,7 @@ const start = () => {
   const element = document.createElement("div");
   document.body.append(element);
   shown.push(island(Page, {}, element));
-  return { element, open: (id: string | undefined) => setCurrent(id) };
+  return { element, slots, dialogs: dialogs as DialogsService, open: (id: string | undefined) => dialogs.open(id) };
 };
 
 /** Each option by its name and detail; each other line by its label. */
@@ -110,5 +112,28 @@ describe("the palette", () => {
     open("palette");
     await vi.waitFor(() => expect(element.querySelector("input")?.value).toBe(""));
     expect(rows(element)).toEqual(["Thread: Search threads | "]);
+  });
+
+  test("its keys open it afresh at their page, while it shows too, and Escape there closes it", async () => {
+    const { element, slots, dialogs } = start();
+    const searchThreads = () =>
+      slots
+        .list(Actions)
+        .find((action) => action.id === ActionIds.searchThreads)!
+        .run();
+    searchThreads();
+    await vi.waitFor(() => expect(element.querySelector("input")?.getAttribute("aria-label")).toBe("Filter Threads"));
+    const field = element.querySelector("input")!;
+    field.value = "app";
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    await vi.waitFor(() => expect(element.querySelector("input")?.value).toBe("app"));
+    const before = dialogs.state();
+    // At once, as an opening of its own: no closing first, and nothing typed carried over.
+    searchThreads();
+    expect(dialogs.state()).not.toBe(before);
+    expect(dialogs.current()).toBe("palette");
+    await vi.waitFor(() => expect(element.querySelector("input")?.value).toBe(""));
+    expect(element.querySelector("input")?.getAttribute("aria-label")).toBe("Filter Threads");
+    expect(element.querySelector("footer")?.textContent).toContain("esc close");
   });
 });
