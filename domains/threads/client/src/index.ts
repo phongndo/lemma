@@ -14,6 +14,8 @@ import { createAttention } from "./attention.ts";
 import { manageBlankThreads } from "./blank.ts";
 import { createDrafts } from "./drafts.ts";
 import { followOpen } from "./follow.ts";
+import { applyListed, asked, heardOf, superseded } from "./running.ts";
+import type { RunningAsk } from "./running.ts";
 import { planSend } from "./send.ts";
 
 /** A thread's id in an address from before threads had paths (`/#<id>`), if any; a malformed one reads as none. */
@@ -147,6 +149,24 @@ export default defineWebPlugin({
 
     /** The last ended turn per session, so a late `turn-started` cannot mark it running again (see `trackTurn`). */
     let endedTurns: Readonly<Record<string, string>> = {};
+    /** The lists of running turns asked for and not yet answered (`RunningAsk`). */
+    const asks = new Set<{ state: RunningAsk }>();
+    /** A turn of `sessionId`'s started or ended, as this page heard or guessed: lists asked for before say less of it. */
+    const heardTurn = (sessionId: string) => {
+      for (const ask of asks) ask.state = heardOf(ask.state, sessionId);
+    };
+    /** Asks which turns run, and applies the answer to the threads nothing was heard of since. */
+    const relistRunning = () => {
+      const ask = { state: asked };
+      asks.add(ask);
+      client.channel.call(AgentChannels.running, undefined).then(
+        (listed) => {
+          asks.delete(ask);
+          setRunning((current) => applyListed(ask.state, current, listed));
+        },
+        () => asks.delete(ask),
+      );
+    };
     // Every thread's turns and queue; only the open thread's output, on a stream of its own (`followOpen`).
     plugin.onCleanup(
       client.follow(AgentChannels.activity, { output: false }, (activity) => {
@@ -154,10 +174,12 @@ export default defineWebPlugin({
         open.flush();
         switch (activity.type) {
           case "subscribed":
-            // Heard from now on; what came before is the turns running now.
+            // Heard from now on; what came before is the turns running now, newer than any list asked for before.
+            for (const ask of asks) ask.state = superseded(ask.state);
             setRunning(activity.running);
             return;
           case "turn-started":
+            heardTurn(activity.sessionId);
             // A late start of a turn already over is not a new turn.
             if (endedTurns[activity.sessionId] !== activity.turnId) attention.turnStarted(activity.sessionId);
             setRunning(trackTurn({ running: running(), ended: endedTurns }, activity).running);
@@ -166,6 +188,7 @@ export default defineWebPlugin({
             if (activity.sessionId === activeId()) open.reportQueue({ queue: activity.queue, revision: activity.revision });
             return;
           case "turn-ended": {
+            heardTurn(activity.sessionId);
             const next = trackTurn({ running: running(), ended: endedTurns }, activity);
             endedTurns = next.ended;
             batch(() => {
@@ -312,6 +335,7 @@ export default defineWebPlugin({
         }
         unanswer(from, id);
         attention.sent(id);
+        heardTurn(id);
         if (!running().includes(id)) setRunning((current) => [...current, id]);
         const prompt = startPrompt(client, id, content, options.turn, {
           whenBusy: options.whenBusy ?? "steer",
@@ -320,14 +344,7 @@ export default defineWebPlugin({
         // turn-ended and turn-started normally keep `running`; the prompt settling is the fallback when they were lost (a
         // page that falls behind loses the oldest activity). A queued prompt may already have started the next turn, so
         // ask rather than assume.
-        void prompt.done
-          .catch(() => {})
-          .finally(() => {
-            void client.channel
-              .call(AgentChannels.running, undefined)
-              .then(setRunning)
-              .catch(() => {});
-          });
+        void prompt.done.catch(() => {}).finally(relistRunning);
         // A refused prompt returns false so the composer keeps the text; failures after that are only reported.
         const accepted = await prompt.accepted.then(
           () => true,

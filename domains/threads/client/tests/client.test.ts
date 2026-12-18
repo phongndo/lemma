@@ -213,3 +213,45 @@ describe("sending", () => {
     expect(h.threads.answer()).toBeUndefined();
   });
 });
+
+describe("running turns", () => {
+  it("an older list of running turns does not undo a turn's end heard since it was asked", async () => {
+    const h = await setup([info("A", { lastSeq: 2 }), info("B", { lastSeq: 2 })]);
+    h.activity.push({ type: "turn-started", sessionId: "B", turnId: "tb", requestIds: [] });
+    await h.go("/threads/A");
+    const sending = h.threads.send(prompt("go"), { to: "A" });
+    await h.open();
+    const requestId = h.placing[0]!.payload.requestId;
+    h.activity.push({ type: "turn-started", sessionId: "A", turnId: "ta", requestIds: [requestId] });
+    h.host
+      .open(AgentChannels.activity.id)
+      .at(-1)
+      ?.push({ type: "turn-started", sessionId: "A", turnId: "ta", requestIds: [requestId] });
+    expect(await sending).toBe(true);
+    h.activity.push({ type: "turn-ended", sessionId: "A", turnId: "ta", reason: "done" });
+    h.placing[0]!.answer({ kind: "placed" });
+    await settle();
+    // Asked once A's prompt settled; B's turn ends before the answer, which the host gave before it ended.
+    expect(h.asked).toHaveLength(1);
+    h.activity.push({ type: "turn-ended", sessionId: "B", turnId: "tb", reason: "done" });
+    expect(h.threads.running()).toEqual([]);
+    h.asked[0]!(["B"]);
+    await settle();
+    expect(h.threads.running()).toEqual([]);
+  });
+
+  it("a list of running turns still brings in what no event told of since it was asked", async () => {
+    const h = await setup([info("A", { lastSeq: 2 }), info("B", { lastSeq: 2 }), info("C", { lastSeq: 2 })]);
+    h.activity.push({ type: "turn-started", sessionId: "B", turnId: "tb", requestIds: [] });
+    await h.go("/threads/A");
+    const sending = h.threads.send(prompt("go"), { to: "A" });
+    await h.open();
+    h.placing[0]!.answer({ kind: "placed" });
+    expect(await sending).toBe(true);
+    await settle();
+    // B's end and C's start were lost (the page fell behind): the list is what says so.
+    h.asked[0]!(["C"]);
+    await settle();
+    expect([...h.threads.running()].sort()).toEqual(["C"]);
+  });
+});
