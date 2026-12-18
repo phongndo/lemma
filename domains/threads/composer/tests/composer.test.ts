@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { ComposerCompletions, ComposerRegion, ComposerTakeovers } from "@lemma/threads";
+import { ComposerCompletions, ComposerRegion, ComposerTakeovers, ThreadHolds, written } from "@lemma/threads";
 import type { ComposerTakeover, ThreadDraft } from "@lemma/threads";
 import { First, afterDraw, extendWebPlugin, get, island, providePageSlots, root, set, signal, state, view } from "@lemma/web";
 import type { Island, Slot, SlotItem, SlotsService, WebPluginContext, WebPluginDefinition } from "@lemma/web";
@@ -39,41 +39,77 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-const start = () => {
+/** A promise the test settles. */
+const deferred = <T>() => {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => (resolve = done));
+  return { promise, resolve };
+};
+
+/** A prompt the composer sent (`Threads.send`): what with, and what answers it (taken, or refused). */
+interface Sent {
+  readonly text: string;
+  readonly options: Record<string, unknown> & { readonly onThread?: (sessionId: string) => void };
+  readonly answer: (accepted: boolean) => void;
+}
+
+/**
+ * The composer over plain signals. `manual`: each send waits for the test to answer it (`calls`), else it is taken at
+ * once. `blank`: which threads are blank (none shown is). `dirs`: each new chat's directory asked for
+ * (`Workspace.newChatDir`), which the test answers, when `manualDirs`.
+ */
+const start = (options: { readonly manual?: boolean; readonly manualDirs?: boolean; readonly blank?: (id: string) => boolean } = {}) => {
   const slots = fakeSlots();
   providePageSlots(slots);
   const [activeId, setActiveId] = signal<string | undefined>(undefined);
   const [drafts, setDrafts] = signal<ReadonlyMap<string, ThreadDraft>>(new Map());
   const sent: string[] = [];
+  const calls: Sent[] = [];
+  const dirs: { readonly text: string; readonly resolve: (dir: string | undefined) => void }[] = [];
   const modes: (string | undefined)[] = [];
   const [busy, setBusy] = signal(false);
   const threads = {
     activeId,
-    blank: () => activeId() === undefined,
+    blank: () => {
+      const id = activeId();
+      return id === undefined || (options.blank?.(id) ?? false);
+    },
     busy,
     branch: () => [],
     queue: () => [],
     answer: () => undefined,
     drafts,
     draft: (key: string) => drafts().get(key),
+    // As `Threads` keeps them: one with nothing written is none.
     setDraft: (key: string, draft: ThreadDraft | undefined) =>
       setDrafts((all) => {
         const next = new Map(all);
-        if (draft === undefined) next.delete(key);
-        else next.set(key, draft);
+        if (!written(draft)) next.delete(key);
+        else next.set(key, draft!);
         return next;
       }),
-    send: async (content: readonly { readonly type: string; readonly text?: string }[], options: { readonly whenBusy?: string }) => {
-      sent.push(content.map((part) => part.text ?? "").join(""));
-      modes.push(options.whenBusy);
-      return true;
+    send: async (content: readonly { readonly type: string; readonly text?: string }[], sendOptions: Sent["options"] & { readonly whenBusy?: string }) => {
+      const text = content.map((part) => part.text ?? "").join("");
+      sent.push(text);
+      modes.push(sendOptions.whenBusy);
+      if (options.manual !== true) return true;
+      const answer = deferred<boolean>();
+      calls.push({ text, options: sendOptions, answer: answer.resolve });
+      return answer.promise;
     },
   };
   const services = {
     client: { connected: () => true },
     threads,
     models: { selected: () => undefined, turnOptions: () => ({}) },
-    workspace: { newChatDir: async () => undefined },
+    workspace: {
+      newChatDir: async (text: string) => {
+        if (options.manualDirs !== true) return undefined;
+        const dir = deferred<string | undefined>();
+        dirs.push({ text, resolve: dir.resolve });
+        return dir.promise;
+      },
+    },
     notify: { toast: () => {}, report: () => {} },
     router: { block: () => () => {} },
     webPlugins: { list: () => [] },
@@ -105,9 +141,22 @@ const start = () => {
   const Page = view("Page", (h) => h.div(First(h, { slot: ComposerRegion })));
   const element = document.createElement("div");
   document.body.append(element);
-  shown.push(island(Page, {}, element));
-  return { element, slots, sent, modes, setActiveId, setBusy };
+  let page = island(Page, {}, element);
+  shown.push(page);
+  /** The composer leaves the page (settings show over it) and comes back: a new instance of it. */
+  const remount = async () => {
+    page.dispose();
+    await vi.waitFor(() => expect(box(element)).toBeNull());
+    page = island(Page, {}, element);
+    shown.push(page);
+    await vi.waitFor(() => expect(box(element)).not.toBeNull());
+    return box(element)!;
+  };
+  return { element, slots, sent, calls, dirs, modes, drafts, setActiveId, setBusy, remount };
 };
+
+/** Whether anything holds `sessionId` (`ThreadHolds`), as the blank-thread deleter asks. */
+const held = (slots: SlotsService, sessionId: string) => slots.list(ThreadHolds).some((hold) => hold.holds(sessionId));
 
 const box = (element: Element) => element.querySelector<HTMLTextAreaElement>("form.composer textarea");
 
@@ -205,5 +254,108 @@ describe("the composer", () => {
     expect(modes).toEqual(["steer", "steer"]);
     expect(errors).not.toHaveBeenCalled();
     errors.mockRestore();
+  });
+});
+
+describe("sending", () => {
+  test("a blank thread's first prompt goes to the thread it was written in, however long its worktree takes", async () => {
+    const { element, slots, dirs, calls, setActiveId } = start({ manual: true, manualDirs: true, blank: (id) => id === "A" });
+    setActiveId("A");
+    await vi.waitFor(() => expect(box(element)).not.toBeNull());
+    const field = box(element)!;
+    type(field, "start here");
+    key(field, "Enter");
+    await vi.waitFor(() => expect(dirs.map((dir) => dir.text)).toEqual(["start here"]));
+    // Kept while its worktree is made, so leaving it does not delete it.
+    expect(held(slots, "A")).toBe(true);
+    setActiveId("B");
+    dirs[0]!.resolve("/work/start-here");
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0]!.options).toMatchObject({ to: "A", cwd: "/work/start-here" });
+    expect(held(slots, "A")).toBe(true);
+    calls[0]!.answer(true);
+    await vi.waitFor(() => expect(held(slots, "A")).toBe(false));
+  });
+
+  test("a prompt refused after the composer was drawn again returns to its thread, ahead of what was typed since", async () => {
+    const { element, calls, drafts, setActiveId, remount } = start({ manual: true });
+    setActiveId("t1");
+    await vi.waitFor(() => expect(box(element)).not.toBeNull());
+    type(box(element)!, "sent");
+    key(box(element)!, "Enter");
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    const field = await remount();
+    type(field, "x");
+    calls[0]!.answer(false);
+    await vi.waitFor(() => expect(field.value).toBe("sent\n\nx"));
+    type(field, "sent\n\nxy");
+    expect(drafts().get("t1")?.text).toBe("sent\n\nxy");
+  });
+
+  test("a new thread's prompt, refused after another thread was opened, returns to the new-thread page, not to that thread", async () => {
+    const { element, calls, drafts, setActiveId } = start({ manual: true });
+    await vi.waitFor(() => expect(box(element)).not.toBeNull());
+    const field = box(element)!;
+    type(field, "start");
+    key(field, "Enter");
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0]!.options).toMatchObject({ to: "" });
+    setActiveId("C");
+    type(field, "mine");
+    calls[0]!.answer(false);
+    await vi.waitFor(() => expect(drafts().get("")?.text).toBe("start"));
+    expect(drafts().get("C")?.text).toBe("mine");
+    expect(field.value).toBe("mine");
+  });
+
+  test("a new thread's prompt, refused, returns to the thread made for it", async () => {
+    const { element, calls, drafts, setActiveId } = start({ manual: true });
+    await vi.waitFor(() => expect(box(element)).not.toBeNull());
+    const field = box(element)!;
+    type(field, "start");
+    key(field, "Enter");
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    calls[0]!.options.onThread?.("N");
+    setActiveId("N");
+    calls[0]!.answer(false);
+    await vi.waitFor(() => expect(field.value).toBe("start"));
+    expect(drafts().get("N")).toMatchObject({ text: "start" });
+    expect(drafts().has("")).toBe(false);
+  });
+
+  test("a send going out in one thread leaves another's send, Enter, and takeover alone", async () => {
+    const { element, slots, calls, setActiveId } = start({ manual: true });
+    setActiveId("A");
+    await vi.waitFor(() => expect(box(element)).not.toBeNull());
+    const field = box(element)!;
+    type(field, "in A");
+    key(field, "Enter");
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    slots.add(ComposerTakeovers, {
+      id: "ask",
+      sessionId: () => "B",
+      key: () => "q1",
+      banner: view("Banner", (h) => h.p.class("banner").children("A question")),
+      waiting: view("Waiting", (h) => h.p.class("waiting").children("Waiting")),
+      text: () => "",
+      setText: () => {},
+      placeholder: () => "Answer",
+      submit: () => {},
+      submitLabel: () => "Submit answers",
+    } satisfies SlotItem<ComposerTakeover>);
+    setActiveId("B");
+    // B's own question takes its box: A's prompt going out is not B's.
+    await vi.waitFor(() => expect(element.querySelector(".banner")).not.toBeNull());
+    key(field, "Escape");
+    await vi.waitFor(() => expect(element.querySelector(".banner")).toBeNull());
+    type(field, "in B");
+    await vi.waitFor(() => expect(element.querySelector<HTMLButtonElement>('.send[aria-label="Send"]')?.disabled).toBe(false));
+    key(field, "Enter");
+    await vi.waitFor(() =>
+      expect(calls.map((call) => [call.text, call.options.to])).toEqual([
+        ["in A", "A"],
+        ["in B", "B"],
+      ]),
+    );
   });
 });

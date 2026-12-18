@@ -22,6 +22,7 @@ import {
   ComposerSuggestionView,
   promptBases,
   queuePlaces,
+  ThreadHolds,
   TurnOptionSources,
 } from "@lemma/threads";
 import type {
@@ -59,6 +60,7 @@ import {
   ref,
   set,
   signal,
+  untrack,
   view,
 } from "@lemma/web";
 import { Workspace } from "@lemma/workspace/web";
@@ -70,12 +72,13 @@ import { plural } from "@lemma/web/format";
 import { commandTurn } from "./command.ts";
 import { createCompletion, ghostText } from "./completion.ts";
 import { draftsOf, dropRetry, keepDraft, lostOnReload, returned, unsent } from "./drafts.ts";
-import type { Draft, Drafts, Prompt } from "./drafts.ts";
+import type { Drafts, Prompt } from "./drafts.ts";
 import { promptOf, recallTarget, sentPrompts } from "./history.ts";
 import type { SentPrompt } from "./history.ts";
 import { leftOutWarnings, readImage, sortFiles, unreadWarning } from "./images.ts";
 import { createSender } from "./sender.ts";
-import type { WhenBusy as SendWhenBusy } from "./sender.ts";
+import type { Rewrite, WhenBusy as SendWhenBusy } from "./sender.ts";
+import { noSends, Target, targetThread } from "./sends.ts";
 import { createStopKey, stopKeys } from "./stop.ts";
 import { holds, noChoices, release as releasing, take as taking } from "./takeover.ts";
 import styles from "./composer.css?inline";
@@ -140,6 +143,16 @@ let nextComposer = 0;
 
 type ComposerConfigType = typeof ComposerConfig.Type;
 
+/**
+ * A draft changed under the box, by the sender (a prompt went out of it, or came back refused) or by "Edit from here"
+ * (with where the cursor goes: after the prompt put back). A composer showing `key` shows it again.
+ */
+interface Rewritten {
+  readonly key: string;
+  readonly why: Rewrite | "edited";
+  readonly cursor?: number | undefined;
+}
+
 interface Deps {
   readonly config: ComposerConfigType;
   readonly client: ClientService;
@@ -151,28 +164,29 @@ interface Deps {
   readonly drafts: Drafts;
   /** The plugin's handle: what the composer starts (its actions, its timers) is the plugin's. */
   readonly plugin: WebPluginContext<ComposerConfigType>;
-  /** Prompts on their way to the host, not yet taken: the composer has cleared, so they are in no draft. */
-  readonly outgoing: Set<Draft>;
+  /** Sends the drafts, one prompt at a time in each, whichever composer shows them (`createSender`). */
+  readonly sender: Sender;
   readonly setFocus: (focus: (() => void) | undefined) => void;
   /** The queue above the box shows its prompts, or only its header: one choice for every thread, while the plugin runs. */
   readonly queueOpen: Accessor<boolean>;
   readonly setQueueOpen: (open: boolean) => void;
-  /** The last prompt "Edit from here" put back in a thread's draft, and where the cursor goes: after it (`EditFromHere`). */
-  readonly editing: Accessor<{ readonly sessionId: string; readonly cursor: number } | undefined>;
+  /** The last draft changed under the box (`Rewritten`). */
+  readonly rewritten: Accessor<Rewritten | undefined>;
 }
+
+type Sender = ReturnType<typeof createSender>;
 
 /**
  * One composer's state and what it does, made once when it is first drawn (`owned`), and ended when it goes. Its text
  * box is heard natively (`attachInput`): the keys it handles need the event itself.
  */
 function makeComposer(deps: Deps) {
-  const { client, threads, models, workspace, notify, slots, drafts, outgoing, plugin } = deps;
+  const { client, threads, models, notify, slots, drafts, sender, plugin } = deps;
   const draftKey = () => threads.activeId() ?? "";
   const saved = drafts.get(draftKey());
   const [text, setText] = signal(saved?.text ?? "");
   const [images, setImages] = signal<readonly ImageContent[]>(saved?.images ?? []);
   const [dragging, setDragging] = signal(false);
-  const [sending, setSending] = signal(false);
   let input: HTMLTextAreaElement | undefined;
   let attachments: HTMLElement | undefined;
   let suggestionList: HTMLElement | undefined;
@@ -184,6 +198,8 @@ function makeComposer(deps: Deps) {
     return id === undefined ? undefined : slots.list(ComposerTakeovers).find((item) => item.sessionId() === id);
   });
   const [choices, setChoices] = signal(noChoices);
+  /** A prompt of this thread's is going out: only this thread's, as each draft sends on its own. */
+  const sending = () => sender.sending(draftKey());
   /** The takeover the text box and the send button are given to (`holds`). */
   const taken = memo(() => {
     const item = holder();
@@ -322,14 +338,23 @@ function makeComposer(deps: Deps) {
     dropRetry(drafts, draftKey());
   };
 
-  // A prompt put back to edit ("Edit from here") went into the thread's draft: the box shows it, the cursor after the prompt.
+  /** Sent while a takeover waits, the person's own prompt answers in its place: it lets the takeover go. */
+  const releaseWaiting = () => {
+    const waiting = holder();
+    if (waiting !== undefined) setChoices((current) => releasing(current, waiting.key()));
+  };
+  // The thread's draft changed under the box: the box shows it. A prompt that went out leaves it, and lets a waiting
+  // takeover go; one refused comes back with the cursor at its end and its completions dismissed, as Escape does, so
+  // they do not cover the notice saying why; one put back to edit ("Edit from here") has the cursor after it, and the focus.
   effect(
     on(
-      deps.editing,
-      (edit) => {
-        if (edit === undefined || edit.sessionId !== draftKey()) return;
+      deps.rewritten,
+      (change) => {
+        if (change === undefined || change.key !== draftKey()) return;
         setRecalled(undefined);
-        load(drafts.get(edit.sessionId) ?? noPrompt, edit.cursor, true);
+        if (change.why === "sent") releaseWaiting();
+        load(drafts.get(change.key) ?? noPrompt, change.cursor, change.why === "edited");
+        if (change.why !== "edited") completion.dismiss();
       },
       { defer: true },
     ),
@@ -347,55 +372,34 @@ function makeComposer(deps: Deps) {
   /** What sending does while a turn runs: what `whenBusy` says, or with Alt (`other`) the other. */
   const busyMode = (other = false): SendWhenBusy => ((deps.config.whenBusy === "steer") !== other ? "steer" : "follow-up");
 
-  const sender = createSender({
-    drafts,
-    outgoing,
-    key: draftKey,
-    home: (key) => (key === "" ? draftKey() : key),
-    read: () => ({ text: text(), images: images() }),
-    // A refused prompt comes back with the cursor at its end and its completions dismissed, as Escape does, so they do
-    // not cover the notice saying why; when the Enter that sent it comes up no longer decides.
-    write: (prompt) => {
-      load(prompt);
-      completion.dismiss();
-    },
-    sending,
-    setSending,
-    connected: client.connected,
-    newRequestId,
-    starting: () => {
-      setRecalled(undefined);
-      // Sent while a takeover waits, the person's own prompt answers in its place: it lets the takeover go.
-      const waiting = holder();
-      if (waiting !== undefined) setChoices((current) => releasing(current, waiting.key()));
-    },
-    place: async (sent, content, whenBusy, background) => {
-      // A new chat may start in its own worktree, named from the prompt: one in the background, as one sent from here would.
-      const cwd = threads.blank() ? await workspace.newChatDir(sent.text) : undefined;
-      // Each plugin's choice for the turn (`TurnOptionSources`), for the thread it goes to: none for a new one.
-      const goingTo = background === true || threads.blank() ? undefined : threads.activeId();
-      const chosen = slots.list(TurnOptionSources).flatMap((source) => {
-        const value = source.value(goingTo);
-        return value === undefined ? [] : [[source.id, value] as const];
-      });
-      const turn = chosen.length === 0 ? models.turnOptions() : { ...models.turnOptions(), plugins: Object.fromEntries(chosen) };
-      return threads.send(content, { turn, cwd, requestId: sent.requestId, whenBusy, background });
-    },
-    report: (error) => notify.report(error, "Could not create a session"),
-    settled: fit,
-  });
-  const canSend = sender.canSend;
+  /** Connected, with nothing going out in this thread, and something in the box to send. */
+  const canSend = () => sender.canSend(draftKey(), { text: text(), images: images() });
+  /**
+   * The box's prompt goes out of its draft, to where it goes as the person sends it (`Target`), fixed now: this
+   * thread, a blank one's first prompt (which may start in a worktree of its own), or a new thread in the background. A
+   * prompt brought back from history becomes the draft it sends.
+   */
+  const sendPrompt = (whenBusy: SendWhenBusy, background = false) => {
+    const key = draftKey();
+    const held = { text: text(), images: images() };
+    if (!client.connected() || !unsent(held)) return;
+    setRecalled(undefined);
+    keepDraft(drafts, key, held, false);
+    const blank = threads.blank();
+    const target = background ? Target.Background(key) : blank ? Target.NewThread(key) : Target.Thread(key);
+    return sender.send({ key, target, whenBusy, prepare: blank });
+  };
   /** The person has a prompt of their own in the box: while a turn runs, its steer or queue button takes the stop button's place. */
   const written = () => unsent({ text: text(), images: images() });
   /** Enter, or the send button: the takeover's, while the box is given to one, else the person's prompt goes. */
   const submit = async (whenBusy: SendWhenBusy = busyMode()) => {
     const item = taken();
-    if (item === undefined) return (await runCommand()) ? undefined : sender.send(whenBusy);
+    if (item === undefined) return runCommand() ?? sendPrompt(whenBusy);
     if (item.canSubmit?.() !== false) item.submit();
   };
   /** The prompt goes to a new thread in the background, as a link opened in a new tab, and this one stays shown. */
   const runElsewhere = async () => {
-    if (taken() === undefined) return (await runCommand()) ? undefined : sender.send(busyMode(), true);
+    if (taken() === undefined) return runCommand() ?? sendPrompt(busyMode(), true);
   };
   /** The stop button's tip, with the key that stops a turn from the box (the "Stop a turn" setting). */
   const stopTip = () => `Stop · ${stopKeys(deps.config.stop)}`;
@@ -403,14 +407,15 @@ function makeComposer(deps: Deps) {
   const elsewhereKeys = () => (deps.config.send === "mod+enter" ? "mod+shift+enter" : "mod+enter");
   /**
    * A prompt that is a command running here runs instead of going out (`commandTurn`): the box clears first, as the
-   * command may go to another thread, and gets the prompt back if it fails. True when the prompt was a command.
+   * command may go to another thread, and gets the prompt back if it fails. What runs it when the prompt is a command,
+   * decided at once; undefined when it is not, so it goes out from where it was written.
    */
-  const runCommand = async (): Promise<boolean> => {
+  const runCommand = (): Promise<void> | undefined => {
     const turn = commandTurn(text(), slots.list(PromptCommands), images().length);
-    if (turn.kind === "send") return false;
+    if (turn.kind === "send") return undefined;
     if (turn.kind === "refuse") {
       notify.toast({ level: "warning", message: turn.problem });
-      return true;
+      return Promise.resolve();
     }
     const before = text();
     const key = draftKey();
@@ -418,16 +423,17 @@ function makeComposer(deps: Deps) {
     setText("");
     fit();
     const { command } = turn;
-    try {
-      await command.node.run!({ path: command.path, args: command.args, text: command.text });
-    } catch (error) {
-      notify.report(error, `${turn.name} did not run`);
-      if (draftKey() === key && text() === "") {
-        setText(before);
-        fit();
+    return (async () => {
+      try {
+        await command.node.run!({ path: command.path, args: command.args, text: command.text });
+      } catch (error) {
+        notify.report(error, `${turn.name} did not run`);
+        if (draftKey() === key && text() === "") {
+          setText(before);
+          fit();
+        }
       }
-    }
-    return true;
+    })();
   };
   const send = plugin.action("send the prompt", (whenBusy?: SendWhenBusy) => submit(whenBusy));
   /** The stop button: the running turn stops. */
@@ -1169,19 +1175,53 @@ export default defineWebPlugin({
     const [focus, setFocus] = signal<() => void>();
     const [queueOpen, setQueueOpen] = signal(true);
     const drafts = draftsOf(use.threads);
-    const outgoing = new Set<Draft>();
-    const [editing, setEditing] = signal<{ readonly sessionId: string; readonly cursor: number }>();
+    // The plugin's, not a composer's: a send goes on, and a refused prompt comes back to its draft, while no composer shows.
+    const [sends, setSends] = signal(noSends);
+    const [rewritten, setRewritten] = signal<Rewritten>();
+    const { threads, workspace, models, slots, notify } = use;
+    const sender = createSender({
+      drafts,
+      sends,
+      setSends,
+      connected: use.client.connected,
+      newRequestId,
+      // Each plugin's choice for the turn (`TurnOptionSources`), for the thread it goes to: none for a new one.
+      turn: (target) => {
+        const goingTo = target._tag === "Thread" ? target.id : undefined;
+        const chosen = slots.list(TurnOptionSources).flatMap((source) => {
+          const value = source.value(goingTo);
+          return value === undefined ? [] : [[source.id, value] as const];
+        });
+        return chosen.length === 0 ? models.turnOptions() : { ...models.turnOptions(), plugins: Object.fromEntries(chosen) };
+      },
+      // A new chat may start in its own worktree, named from the prompt: one in the background, as one sent from here would.
+      prepare: (prompt) => workspace.newChatDir(prompt.text),
+      place: (send, content, cwd, into) =>
+        threads.send(content, {
+          to: targetThread(send.target),
+          turn: send.turn,
+          cwd,
+          requestId: send.prompt.requestId,
+          whenBusy: send.whenBusy,
+          background: send.target._tag === "Background",
+          onThread: into,
+        }),
+      report: (error) => notify.report(error, "Could not create a session"),
+      rewrote: (key, why) => setRewritten({ key, why }),
+    });
     const deps: Deps = {
       ...use,
       config: plugin.config,
       plugin,
       drafts,
-      outgoing,
+      sender,
       setFocus: (next) => setFocus(() => next),
       queueOpen,
       setQueueOpen,
-      editing,
+      rewritten,
     };
+    // A blank thread whose first prompt is on its way stays: leaving it does not delete it, nor does the host's sweep.
+    use.slots.add(ThreadHolds, { id: "composer.sending", holds: sender.holds });
     // An unsent prompt a reload would lose (its images, a send that did not get through), in any thread, or one still
     // going out: closing or reloading the tab asks first. Drafts' text comes back (`Threads.drafts`), so it does not ask.
     // Each as it is now: `drafts` tells of a change in one a moment after it.
@@ -1189,7 +1229,7 @@ export default defineWebPlugin({
       use.router.block(
         (transition) =>
           transition.action !== "unload" ||
-          (outgoing.size === 0 && ![...use.threads.drafts().keys()].some((key) => lostOnReload(key, use.threads.draft(key) ?? { text: "", images: [] }))),
+          (untrack(sends).size === 0 && ![...use.threads.drafts().keys()].some((key) => lostOnReload(key, use.threads.draft(key) ?? { text: "", images: [] }))),
         { label: "composer: an unsent prompt a reload would lose asks before the tab closes" },
       ),
     );
@@ -1201,7 +1241,7 @@ export default defineWebPlugin({
     use.slots.add(PromptActions, {
       id: "composer.edit",
       order: 10,
-      component: editFromHere(plugin, deps, bases, (sessionId, cursor) => setEditing({ sessionId, cursor })),
+      component: editFromHere(plugin, deps, bases, (sessionId, cursor) => setRewritten({ key: sessionId, why: "edited", cursor })),
     });
     use.slots.add(ComposerQueuedPart, { id: "composer.queued", phase: "default", component: QueuedRow });
     use.slots.add(ComposerSuggestionPart, { id: "composer.suggestion", phase: "default", component: SuggestionRow });
