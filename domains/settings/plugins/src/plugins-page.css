@@ -275,11 +275,15 @@
   border-bottom: 1px solid var(--border);
 }
 
+/*
+ * Its right padding keeps the close button and the fields out from under an overlay scrollbar (macOS), its own or, in
+ * a narrow page, the split's: one takes no room, and while it shows, a click on what is under it goes to the scrollbar.
+ */
 .inspector-detail {
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
-  padding-left: 16px;
+  padding-inline: 16px;
   border-left: 1px solid var(--border);
 }
 
