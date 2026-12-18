@@ -157,6 +157,28 @@ describe("focus", () => {
     await vi.waitFor(() => expect(document.activeElement).toBe(before));
   });
 
+  test("Tab and Shift+Tab go round a dialog's controls, from the panel itself too", async () => {
+    providePageSlots(pageSlots().service);
+    const Host = view("Host", (h) =>
+      Dialog(h, { label: "Ask", children: [h.input.attr("aria-label", "First"), h.button.attr("aria-label", "Last").children("OK")] }),
+    );
+    mount(Host, {});
+    await vi.waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("First"));
+    const panel = document.querySelector<HTMLElement>("[data-portal] .dialog")!;
+    const named = () => document.activeElement?.getAttribute("aria-label");
+    expect(key(document.activeElement!, "Tab", { shiftKey: true }).defaultPrevented).toBe(true);
+    expect(named()).toBe("Last");
+    expect(key(document.activeElement!, "Tab").defaultPrevented).toBe(true);
+    expect(named()).toBe("First");
+    // Focus on the panel (a click on its text puts it there): Shift+Tab goes to its last control, not behind it.
+    panel.focus();
+    expect(key(panel, "Tab", { shiftKey: true }).defaultPrevented).toBe(true);
+    expect(named()).toBe("Last");
+    panel.focus();
+    expect(key(panel, "Tab").defaultPrevented).toBe(true);
+    expect(named()).toBe("First");
+  });
+
   test("a dialog that replaces another, as the next of two questions does, gives the focus back to what had it before the first", async () => {
     providePageSlots(pageSlots().service);
     const before = document.createElement("button");

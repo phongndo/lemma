@@ -50,15 +50,16 @@ export const Dialog = view<DialogProps>("Dialog", (h, props, model) => {
                   onClose();
                 } else if (event.key === "Tab") {
                   const items = focusables();
-                  if (items.length === 0) return;
-                  const first = items[0]!;
-                  const last = items.at(-1)!;
-                  if (event.shiftKey && document.activeElement === first) {
+                  // Nothing to go to: focus stays where it is, in the dialog.
+                  if (items.length === 0) return void event.preventDefault();
+                  // From the panel itself, or from what is not among its controls, either way goes round too, not behind it.
+                  const at = items.indexOf(document.activeElement as HTMLElement);
+                  if (event.shiftKey && at <= 0) {
                     event.preventDefault();
-                    last.focus();
-                  } else if (!event.shiftKey && document.activeElement === last) {
+                    items.at(-1)!.focus();
+                  } else if (!event.shiftKey && (at === -1 || at === items.length - 1)) {
                     event.preventDefault();
-                    first.focus();
+                    items[0]!.focus();
                   }
                 }
               };
