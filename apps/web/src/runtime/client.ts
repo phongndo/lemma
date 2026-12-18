@@ -27,8 +27,12 @@ export function createClient(host: Host): { readonly client: ClientService; read
     set(status, next);
     if (next.state !== "connected" || next.generation === generation) return;
     generation = next.generation;
+    // Applied only while its connection is the newest: an older one's answering late would put back what it knew.
+    const asked = generation;
     void host.host.info().then(
-      (value) => set(info, value),
+      (value) => {
+        if (generation === asked) set(info, value);
+      },
       () => {},
     );
     for (const sync of syncs) run(sync);
