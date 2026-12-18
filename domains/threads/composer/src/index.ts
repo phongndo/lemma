@@ -63,9 +63,10 @@ import {
   untrack,
   view,
 } from "@lemma/web";
+import { ThreadRoute } from "@lemma/sessions";
 import { Workspace } from "@lemma/workspace/web";
 import type { ModelsService } from "@lemma/llm/web";
-import type { Accessor, ClientService, LiveH, NotifyService, SlotsService, WebPluginContext } from "@lemma/web";
+import type { Accessor, ClientService, LiveH, NotifyService, RouterService, SlotsService, WebPluginContext } from "@lemma/web";
 import type { WorkspaceService } from "@lemma/workspace/web";
 import { ChatIcon, ChevronDownIcon, ImageIcon, LogIcon, Segmented, SendIcon, SettingRow, StopIcon, UndoIcon, XIcon, iconView } from "@lemma/look";
 import { plural } from "@lemma/web/format";
@@ -162,6 +163,7 @@ interface Deps {
   readonly workspace: WorkspaceService;
   readonly notify: NotifyService;
   readonly slots: SlotsService;
+  readonly router: RouterService;
   readonly drafts: Drafts;
   /** The plugin's handle: what the composer starts (its actions, its timers) is the plugin's. */
   readonly plugin: WebPluginContext<ComposerConfigType>;
@@ -185,8 +187,13 @@ const inside = (within: Element, node: EventTarget | null): boolean => node inst
  * box is heard natively (`attachInput`): the keys it handles need the event itself.
  */
 function makeComposer(deps: Deps) {
-  const { client, threads, models, notify, slots, drafts, sender, plugin } = deps;
-  const draftKey = () => threads.activeId() ?? "";
+  const { client, threads, models, notify, slots, router, drafts, sender, plugin } = deps;
+  /**
+   * The thread the address names while the list has yet to show it (a reload of its page): the box holds its draft,
+   * and sends nothing until it shows, as where a prompt goes is not known yet.
+   */
+  const awaited = () => (threads.loaded() ? undefined : router.matchOf(ThreadRoute)?.params.id);
+  const draftKey = () => threads.activeId() ?? awaited() ?? "";
   const saved = drafts.get(draftKey());
   // The instance's own (`own`): gone when it unmounts. What outlives it (drafts, sends) is the plugin's.
   const [text, setText] = own(saved?.text ?? "");
@@ -311,19 +318,21 @@ function makeComposer(deps: Deps) {
     settle(at, focus);
   };
 
+  /** The draft the box shows: another thread's, or the new-thread page's. The thread an address named, once listed, is the same. */
+  const shownKey = memo(draftKey);
   effect(
     on(
-      threads.activeId,
-      (id, before) => {
+      shownKey,
+      (key, before) => {
         // Written on the new-thread page before its thread was there (the list loading, the thread being made): the
         // blank thread it lands on takes it.
         const early = drafts.get("");
-        if (before === undefined && id !== undefined && early !== undefined && unsent(early) && threads.blank() && !unsent(drafts.get(id) ?? noPrompt)) {
-          drafts.set(id, early);
+        if (before === "" && key !== "" && early !== undefined && unsent(early) && threads.blank() && !unsent(drafts.get(key) ?? noPrompt)) {
+          drafts.set(key, early);
           drafts.set("", undefined);
         }
         setRecalled(undefined);
-        load(drafts.get(draftKey()) ?? noPrompt, undefined, true);
+        load(drafts.get(key) ?? noPrompt, undefined, true);
       },
       { defer: true },
     ),
@@ -378,8 +387,8 @@ function makeComposer(deps: Deps) {
   /** What sending does while a turn runs: what `whenBusy` says, or with Alt (`other`) the other. */
   const busyMode = (other = false): SendWhenBusy => ((deps.config.whenBusy === "steer") !== other ? "steer" : "follow-up");
 
-  /** Connected, with nothing going out in this thread, and something in the box to send. */
-  const canSend = () => sender.canSend(draftKey(), { text: text(), images: images() });
+  /** Connected, with the thread shown known, nothing going out in it, and something in the box to send. */
+  const canSend = () => awaited() === undefined && sender.canSend(draftKey(), { text: text(), images: images() });
   /**
    * The box's prompt goes out of its draft, to where it goes as the person sends it (`Target`), fixed now: this
    * thread, a blank one's first prompt (which may start in a worktree of its own), or a new thread in the background. A
@@ -388,7 +397,7 @@ function makeComposer(deps: Deps) {
   const sendPrompt = (whenBusy: SendWhenBusy, background = false) => {
     const key = draftKey();
     const held = { text: text(), images: images() };
-    if (!client.connected() || !unsent(held)) return;
+    if (!client.connected() || !unsent(held) || awaited() !== undefined) return;
     setRecalled(undefined);
     keepDraft(drafts, key, held, false);
     const blank = threads.blank();
@@ -399,13 +408,14 @@ function makeComposer(deps: Deps) {
   const written = () => unsent({ text: text(), images: images() });
   /** Enter, or the send button: the takeover's, while the box is given to one, else the person's prompt goes. */
   const submit = async (whenBusy: SendWhenBusy = busyMode()) => {
+    if (awaited() !== undefined) return;
     const item = taken();
     if (item === undefined) return runCommand() ?? sendPrompt(whenBusy);
     if (item.canSubmit?.() !== false) item.submit();
   };
   /** The prompt goes to a new thread in the background, as a link opened in a new tab, and this one stays shown. */
   const runElsewhere = async () => {
-    if (taken() === undefined) return runCommand() ?? sendPrompt(busyMode(), true);
+    if (awaited() === undefined && taken() === undefined) return runCommand() ?? sendPrompt(busyMode(), true);
   };
   /** The stop button's tip, with the key that stops a turn from the box (the "Stop a turn" setting). */
   const stopTip = () => `Stop · ${stopKeys(deps.config.stop)}`;

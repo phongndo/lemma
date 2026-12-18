@@ -49,7 +49,9 @@ General › Composer (`SettingsGroups`).
   was written in (`Threads.send`'s `to`), with the turn options chosen then.
   Opening another thread while a worktree is made for it does not move it.
   While it goes out, it holds its thread (`ThreadHolds`), so leaving a blank
-  thread does not delete it.
+  thread does not delete it. On a thread's page before the list of threads has
+  loaded (a reload), the box holds that thread's draft and sends nothing until
+  the thread shows.
 - **One prompt at a time in each thread.** A prompt going out in one thread
   leaves another's send button, Enter, and takeovers alone. Sending again in
   the same thread meanwhile sends the box's prompt once the first is taken, if

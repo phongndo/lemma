@@ -48,6 +48,10 @@ page's reload restarts host plugins mid-turn. No config.
   from `to` when it is called, so a thread opened meanwhile never takes the
   prompt. A thread made for it is gone to only while the person still shows
   where they sent it from. A thread with a prompt on its way is not blank.
+- **An address read before the list.** While the address names a thread the
+  list has yet to show (a reload of its page), the page is not blank, and
+  `send` takes no prompt written there: it resolves false, rather than start a
+  new thread.
 - **Running turns.** After a prompt settles, the client asks which turns run,
   as a fallback for events it missed. The answer decides only the threads no
   turn event was heard of since it was asked.

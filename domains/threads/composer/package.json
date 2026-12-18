@@ -18,6 +18,7 @@
     "@lemma/contracts": "workspace:*",
     "@lemma/llm": "workspace:*",
     "@lemma/look": "workspace:*",
+    "@lemma/sessions": "workspace:*",
     "@lemma/settings": "workspace:*",
     "@lemma/threads": "workspace:*",
     "@lemma/web": "workspace:*",

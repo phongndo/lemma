@@ -2977,6 +2977,9 @@ importers:
       '@lemma/look':
         specifier: workspace:*
         version: link:../../look/contract
+      '@lemma/sessions':
+        specifier: workspace:*
+        version: link:../../sessions/contract
       '@lemma/settings':
         specifier: workspace:*
         version: link:../../settings/contract

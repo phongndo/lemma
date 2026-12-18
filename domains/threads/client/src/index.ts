@@ -85,9 +85,15 @@ export default defineWebPlugin({
     });
 
     const active = memo(() => list().find((session) => session.id === activeId()));
+    /**
+     * The address names a thread the list has yet to show, as it loads: the page is that thread's, not a new thread's,
+     * and a prompt written there waits for it (`send` takes none meanwhile).
+     */
+    const awaiting = () => !loaded() && routed() !== undefined;
     /** Nothing sent to it: no prompt in its log, and none on its way. */
     const unsent = (session: SessionInfo) => isBlank(session) && !running().includes(session.id) && !placing().has(session.id);
     const blank = memo(() => {
+      if (awaiting()) return false;
       const session = active();
       return session === undefined || unsent(session);
     });
@@ -294,6 +300,8 @@ export default defineWebPlugin({
     ): Promise<boolean> => {
       // Where it was written, fixed now: a thread shown after an await (a thread made, or moved) does not move it.
       const from = options.to ?? activeId() ?? "";
+      // Written in a thread the list has yet to show: it goes nowhere rather than to a new thread, and stays unsent.
+      if (from === "" && awaiting()) return false;
       const written = from === "" ? undefined : list().find((session) => session.id === from);
       const background = options.background === true;
       const plan = planSend(written, {

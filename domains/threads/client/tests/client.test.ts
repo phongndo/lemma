@@ -60,13 +60,17 @@ interface Placing {
  * The client plugin over a fake host that lists `threads`, makes, moves, marks, and deletes sessions, and holds each
  * `agent.prompt` and `agent.running` call for the test to answer. `made`: the blank threads this tab made.
  */
-const setup = async (threads: readonly SessionInfo[], options: { readonly made?: readonly string[] } = {}) => {
+const setup = async (
+  threads: readonly SessionInfo[],
+  options: { readonly made?: readonly string[]; readonly listed?: Promise<void>; readonly path?: string } = {},
+) => {
   const page = browser();
   if (options.made !== undefined) page.session.set(MADE_KEY, JSON.stringify(options.made));
   const host = fakeClient();
   let sessions = threads;
   let made = 0;
-  host.answer(SessionChannels.list.id, () => sessions);
+  // The list answers once `listed` settles, if given.
+  host.answer(SessionChannels.list.id, () => (options.listed ?? Promise.resolve()).then(() => sessions));
   host.answer(SessionChannels.create.id, ({ cwd }: { cwd?: string }) => {
     const created = info(`new${++made}`, { cwd: cwd ?? "/host", createdAt: 10 + made });
     sessions = upsertSession(sessions, created);
@@ -92,6 +96,7 @@ const setup = async (threads: readonly SessionInfo[], options: { readonly made?:
     return running.promise;
   });
   const address = fakeRouter();
+  if (options.path !== undefined) address.setPath(options.path);
   const [holds, setHolds] = signal<readonly ThreadHold[]>([]);
   const slots = { list: (slot: unknown) => (slot === ThreadHolds ? holds() : []), add: () => () => {} } as unknown as SlotsService;
   const notify = { report: vi.fn(), toast: vi.fn() };
@@ -141,6 +146,21 @@ afterEach(() => {
 });
 
 describe("sending", () => {
+  it("waits for the thread its address names while the list loads: not blank, and sending nothing to a new thread", async () => {
+    const listed = deferred<void>();
+    // A reload of a thread's page: the address names it before the list says it is there.
+    const h = await setup([info("B", { lastSeq: 4 })], { listed: listed.promise, path: "/threads/B" });
+    expect(h.threads.loaded()).toBe(false);
+    expect(h.threads.activeId()).toBeUndefined();
+    expect(h.threads.blank()).toBe(false);
+    expect(await h.threads.send(prompt("hello"), { to: "" })).toBe(false);
+    expect(h.host.made(SessionChannels.create.id)).toEqual([]);
+    listed.resolve();
+    await settle();
+    expect(h.threads.activeId()).toBe("B");
+    expect(h.threads.blank()).toBe(false);
+  });
+
   it("sends a blank thread's first prompt to that thread, moved to its worktree, though another shows by then", async () => {
     const h = await setup([info("A"), info("B", { lastSeq: 4 })], { made: ["A"] });
     await h.go("/threads/A");

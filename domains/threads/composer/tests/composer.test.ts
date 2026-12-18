@@ -4,6 +4,7 @@ import { ComposerCompletions, ComposerRegion, ComposerTakeovers, ThreadHolds, wr
 import type { ComposerTakeover, ThreadDraft } from "@lemma/threads";
 import { First, afterDraw, extendWebPlugin, get, island, pageState, providePageSlots, root, set, signal, state, view } from "@lemma/web";
 import type { Island, Slot, SlotItem, SlotsService, WebPluginContext, WebPluginDefinition } from "@lemma/web";
+import { ThreadRoute } from "@lemma/sessions";
 import composer from "../src/index.ts";
 
 /** Slots over plain atoms, which the plugin adds to and the page draws from. */
@@ -56,9 +57,18 @@ interface Sent {
 /**
  * The composer over plain signals. `manual`: each send waits for the test to answer it (`calls`), else it is taken at
  * once. `blank`: which threads are blank (none shown is). `dirs`: each new chat's directory asked for
- * (`Workspace.newChatDir`), which the test answers, when `manualDirs`.
+ * (`Workspace.newChatDir`), which the test answers, when `manualDirs`. `addressed`: the thread the address names;
+ * `loaded`: whether the list of threads has loaded.
  */
-const start = (options: { readonly manual?: boolean; readonly manualDirs?: boolean; readonly blank?: (id: string) => boolean } = {}) => {
+const start = (
+  options: {
+    readonly manual?: boolean;
+    readonly manualDirs?: boolean;
+    readonly blank?: (id: string) => boolean;
+    readonly addressed?: string;
+    readonly loaded?: boolean;
+  } = {},
+) => {
   const slots = fakeSlots();
   providePageSlots(slots);
   const [activeId, setActiveId] = signal<string | undefined>(undefined);
@@ -68,7 +78,9 @@ const start = (options: { readonly manual?: boolean; readonly manualDirs?: boole
   const dirs: { readonly text: string; readonly resolve: (dir: string | undefined) => void }[] = [];
   const modes: (string | undefined)[] = [];
   const [busy, setBusy] = signal(false);
+  const [loaded, setLoaded] = signal(options.loaded ?? true);
   const threads = {
+    loaded,
     activeId,
     blank: () => {
       const id = activeId();
@@ -111,7 +123,10 @@ const start = (options: { readonly manual?: boolean; readonly manualDirs?: boole
       },
     },
     notify: { toast: () => {}, report: () => {} },
-    router: { block: () => () => {} },
+    router: {
+      block: () => () => {},
+      matchOf: (route: unknown) => (route === ThreadRoute && options.addressed !== undefined ? { params: { id: options.addressed }, search: {} } : undefined),
+    },
     webPlugins: { list: () => [] },
     slots,
   };
@@ -156,7 +171,7 @@ const start = (options: { readonly manual?: boolean; readonly manualDirs?: boole
     await vi.waitFor(() => expect(box(element)).not.toBeNull());
     return box(element)!;
   };
-  return { element, slots, sent, calls, dirs, modes, drafts, setActiveId, setBusy, remount };
+  return { element, slots, sent, calls, dirs, modes, drafts, setActiveId, setBusy, setLoaded, remount };
 };
 
 /** Whether anything holds `sessionId` (`ThreadHolds`), as the blank-thread deleter asks. */
@@ -187,6 +202,28 @@ const key = (field: HTMLTextAreaElement, name: string) => {
 };
 
 describe("the composer", () => {
+  test("holds a prompt written on a thread's page until the list shows that thread, keeping it in its draft", async () => {
+    // A reload of the page of thread t1: the address names it before the list says it is there.
+    const { element, sent, drafts, setActiveId, setLoaded } = start({ addressed: "t1", loaded: false });
+    await vi.waitFor(() => expect(box(element)).not.toBeNull());
+    const field = box(element)!;
+    field.focus();
+    type(field, "hello");
+    await vi.waitFor(() => expect(drafts().get("t1")?.text).toBe("hello"));
+    key(field, "Enter");
+    expect(element.querySelector<HTMLButtonElement>("form.composer button.send")?.disabled).toBe(true);
+    await new Promise<void>((resolve) => afterDraw(resolve));
+    expect(sent).toEqual([]);
+    expect(field.value).toBe("hello");
+    // The list shows the thread: the box holds the same prompt, and sends it there.
+    setLoaded(true);
+    setActiveId("t1");
+    await new Promise<void>((resolve) => afterDraw(resolve));
+    expect(field.value).toBe("hello");
+    key(field, "Enter");
+    await vi.waitFor(() => expect(sent).toEqual(["hello"]));
+  });
+
   test("keeps one text box while its menus, a takeover's banner, and the thread change", async () => {
     const { element, slots, setActiveId } = start();
     await vi.waitFor(() => expect(box(element)).not.toBeNull());
