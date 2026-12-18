@@ -21,8 +21,7 @@ Save this as `~/.lemma/plugins/glossary.ts`:
 
 ```ts
 // glossary.ts
-import { Schema } from "effect";
-import { definePlugin } from "@lemma/core/plain";
+import { definePlugin, field } from "@lemma/core/plain";
 import { latestDetails, Sessions } from "@lemma/sessions";
 import type { SessionEvent } from "@lemma/sessions";
 import { ToolResult, Tools } from "@lemma/tools";
@@ -39,7 +38,7 @@ export default definePlugin({
     add(Tools, {
       name: "glossary",
       description: "Records a term you introduced and what it means, so the user can look it up later.",
-      input: Schema.Struct({ term: Schema.String, meaning: Schema.String }),
+      input: field.object({ term: field.text(), meaning: field.text() }),
       // Its state is in its results, so each is logged as its own.
       direct: true,
       execute: async ({ term, meaning }, { sessionId, leafId }) => {
@@ -71,6 +70,10 @@ What the file does:
 - **`uses`** names the contracts it is written against. If one changes
   incompatibly, the plugin is left out and says which. It does not fail at a
   call instead ([Contract versions](plugins.md#contract-versions)).
+- **Its tool's input is plain fields** (`field.object`). The host checks each
+  call against them, and the model reads them as JSON Schema. A plugin's
+  config is written with the same fields
+  ([Config and inputs](plugins.md#config-and-inputs)).
 - **It is written with promises** (`@lemma/core/plain`). The same plugin can
   be written with Effect ([Promises or Effects](plugins.md#promises-or-effects)).
 

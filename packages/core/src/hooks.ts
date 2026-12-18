@@ -12,7 +12,9 @@ const HookTypeId: unique symbol = Symbol("@lemma/core/Hook");
  * An interception point: around middleware on an operation's critical path.
  * A failing handler fails the operation (fail closed), so a gate that crashes
  * is never skipped. Share this token with contributors; a name may identify
- * only one token per core.
+ * only one token per core. An output that streams is a `Stream`, not an
+ * `AsyncIterable`: a promise-based handler's iterable becomes its hook's
+ * stream (`PlainHandler`).
  */
 export interface Hook<Input, Output, Error = never> extends PhaseOptions {
   readonly name: string;

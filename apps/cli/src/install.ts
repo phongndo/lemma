@@ -261,20 +261,21 @@ export const newPlugin = (id: string, options: { readonly dir?: string | undefin
     const tool = id.replaceAll("-", "_");
     const files: Record<string, string> = {
       "package.json": `${JSON.stringify({ name: id, version: "0.1.0", private: true, type: "module", lemma: { host: "./host.ts", web: "./web.js" } }, null, 2)}\n`,
-      "host.ts": `import { Schema } from "effect";
-import { definePlugin } from "@lemma/core/plain";
+      "host.ts": `import { definePlugin, field } from "@lemma/core/plain";
 import { ToolResult, Tools } from "@lemma/tools";
 
 /** ${id}'s host half: what the host runs. It gives the model the \`${tool}\` tool. */
 export default definePlugin({
   id: "${id}",
   uses: ["lemma/tools@2"],
-  setup: (_, { add }) => {
+  // Settings › Plugins edits it, and the host checks a config row against it.
+  config: { greeting: field.text({ default: "Hello", title: "Greeting", description: "What the tool says before the name" }) },
+  setup: (_, { add, config }) => {
     add(Tools, {
       name: "${tool}",
       description: "Says hello to someone by name.",
-      input: Schema.Struct({ name: Schema.String }),
-      execute: async ({ name }) => new ToolResult({ content: [{ type: "text", text: \`Hello, \${name}, from ${id}\` }] }),
+      input: field.object({ name: field.text({ description: "Who to greet" }) }),
+      execute: async ({ name }) => new ToolResult({ content: [{ type: "text", text: \`\${config.greeting}, \${name}, from ${id}\` }] }),
     });
   },
 });

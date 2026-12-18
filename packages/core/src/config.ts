@@ -3,8 +3,11 @@ import { Effect, Schema, SchemaIssue } from "effect";
 /** A value a config file can hold: what JSON can say. */
 export type ConfigValue = string | number | boolean | null | readonly ConfigValue[] | { readonly [key: string]: ConfigValue };
 
-/** A config described by its defaults: `{ ask: ["shell"], limit: 3 }`. */
-export type ConfigDefaults = { readonly [key: string]: ConfigValue };
+/**
+ * A config described by its defaults, `{ ask: ["shell"], limit: 3 }`, any of them a `field` that says more of itself:
+ * `{ dir: field.text({ default: "notes", title: "Folder" }) }`.
+ */
+export type ConfigDefaults = { readonly [key: string]: ConfigValue | Schema.Top | ConfigDefaults };
 
 /** What a plugin's `config` may be: a Schema, or the defaults a Schema is derived from. */
 export type ConfigInput = Schema.Codec<any, any> | ConfigDefaults;
@@ -24,8 +27,25 @@ export type Widen<T> = T extends string
           ? { readonly [K in keyof T]: Widen<T[K]> }
           : T;
 
-/** The decoded config a plugin's `config` describes; `void` when it has none. */
-export type ConfigOf<C> = [C] extends [undefined] ? void : C extends Schema.Codec<infer T, any, any, any> ? T : Widen<C>;
+/** The fields defaults `D` stand for: a `field` as it is, a nested object's in turn, any other value its widened type. */
+type FieldsOf<D> = {
+  readonly [K in keyof D]: D[K] extends Schema.Top
+    ? D[K]
+    : D[K] extends ConfigDefaults
+      ? D[K] extends readonly unknown[]
+        ? Schema.Codec<Widen<D[K]>>
+        : Schema.Struct<FieldsOf<D[K]>>
+      : Schema.Codec<Widen<D[K]>>;
+};
+
+/** The decoded config a plugin's `config` describes; `void` when it has none. A field left `optional` may be absent. */
+export type ConfigOf<C> = [C] extends [undefined]
+  ? void
+  : C extends Schema.Codec<infer T, any, any, any>
+    ? T
+    : FieldsOf<C> extends infer F extends Schema.Struct.Fields
+      ? Schema.Struct.Type<F>
+      : never;
 
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === "object" &&
@@ -57,9 +77,16 @@ const shapeOf = (value: ConfigValue, path: string): Schema.Codec<any, any> => {
   throw new TypeError(`Config default at ${path} is not a JSON value (a string, number, boolean, null, array, or plain object)`);
 };
 
-/** A field that decodes to its default when absent: a copy each time, so a plugin changing its config cannot change the default. */
-const fieldOf = (value: ConfigValue, path: string): Schema.Codec<any, any> => {
-  const schema = isRecord(value) ? structOf(value as ConfigDefaults, path) : shapeOf(value, path);
+const holdsField = (value: unknown): boolean => Schema.isSchema(value) || (isRecord(value) && Object.values(value).some(holdsField));
+
+/**
+ * A field that decodes to its default when absent: a copy each time, so a plugin changing its config cannot change the
+ * default. A `field` is as it says; a nested object holding one decodes from `{}`, each of its fields to its own.
+ */
+const fieldOf = (value: ConfigValue | Schema.Top | ConfigDefaults, path: string): Schema.Codec<any, any> => {
+  if (Schema.isSchema(value)) return value as Schema.Codec<any, any>;
+  if (isRecord(value) && holdsField(value)) return structOf(value, path).pipe(Schema.withDecodingDefault(Effect.succeed({}))) as Schema.Codec<any, any>;
+  const schema = isRecord(value) ? structOf(value as ConfigDefaults, path) : shapeOf(value as ConfigValue, path);
   return schema.pipe(Schema.withDecodingDefaultType(Effect.sync(() => structuredClone(value)))) as Schema.Codec<any, any>;
 };
 
@@ -72,11 +99,11 @@ const structOf = (defaults: ConfigDefaults, path: string) =>
  * default one by one. Numbers are finite; an array takes elements of the kinds
  * its default holds (strings, numbers, and so on, an object or array element
  * shaped as the first of its kind), or anything when it is empty. For titles,
- * descriptions, or constraints, write the Schema itself.
+ * descriptions, choices, bounds, or secrets, give that value as a `field`.
  */
-export function configSchema<const D extends ConfigDefaults>(defaults: D): Schema.Codec<Widen<D>, unknown> {
+export function configSchema<const D extends ConfigDefaults>(defaults: D): Schema.Codec<ConfigOf<D>, unknown> {
   if (!isRecord(defaults)) throw new TypeError("Config defaults must be a plain object");
-  return structOf(defaults, "") as unknown as Schema.Codec<Widen<D>, unknown>;
+  return structOf(defaults, "") as unknown as Schema.Codec<ConfigOf<D>, unknown>;
 }
 
 /** A plugin's `config` as a Schema: itself, or derived from its defaults. */

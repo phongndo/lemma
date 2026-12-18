@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Effect, Result, Schema, Struct } from "effect";
+import { configSchema, field as f } from "@lemma/core";
 import { configValues, describeConfig, formValues, migrateConfig, parseConfigValue, secret } from "../src/config.ts";
 
 it("requires own form values and keeps a value named __proto__", () => {
@@ -84,6 +85,29 @@ describe("describeConfig", () => {
 
   it("describes a config that is not a struct as having no fields", () => {
     expect(describeConfig(Schema.String)).toEqual([]);
+  });
+
+  it("draws a config of plain fields as one written with Schemas: types, titles, choices, defaults, and secrets", () => {
+    const plain = describeConfig(
+      configSchema({
+        dir: f.text({ default: "notes", title: "Folder", description: "Where notes go" }),
+        token: f.text({ optional: true, secret: true }),
+        mode: f.choice(["ask", "allow"], { default: "ask" }),
+        ask: f.list(f.text(), { default: ["bash"] }),
+        timeout: f.number({ default: 30, integer: true }),
+        gateway: f.text(),
+        limit: 3,
+      }),
+    );
+    expect(plain).toEqual([
+      { key: "dir", title: "Folder", description: "Where notes go", type: "string", optional: true, default: "notes" },
+      { key: "token", title: "Token", type: "string", optional: true, secret: true },
+      { key: "mode", title: "Mode", type: "enum", options: ["ask", "allow"], optional: true, default: "ask" },
+      { key: "ask", title: "Ask", type: "strings", optional: true, default: ["bash"] },
+      { key: "timeout", title: "Timeout", type: "integer", optional: true, default: 30 },
+      { key: "gateway", title: "Gateway", type: "string", optional: false },
+      { key: "limit", title: "Limit", type: "number", optional: true, default: 3 },
+    ]);
   });
 });
 

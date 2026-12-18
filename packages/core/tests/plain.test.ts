@@ -159,6 +159,86 @@ describe("a plugin written with promises", () => {
       }
     });
 
+    describe("where the output is a stream", () => {
+      const Count = Hook.make<number, Stream.Stream<number, NotFound>, NotFound>("test/count");
+      const count = (upTo: number, terminal: (n: number) => Stream.Stream<number, NotFound> = (n) => Stream.range(1, n)) =>
+        Effect.flatMap(Hooks, (hooks) => hooks.invoke(Count, upTo, (n) => Effect.succeed(terminal(n)))).pipe(
+          Effect.flatMap((stream) => Stream.runCollect(stream)),
+        );
+
+      test("next gives an AsyncIterable, and an async generator the handler returns is the stream", async () => {
+        const seen: number[] = [];
+        const tested = await withHandler((_, { on }) => {
+          on(Count, async (input, next) => {
+            const numbers = await next(input);
+            return (async function* () {
+              for await (const n of numbers) {
+                seen.push(n);
+                yield n * 10;
+              }
+            })();
+          });
+        });
+        try {
+          expect(await tested.run(count(3))).toEqual([10, 20, 30]);
+          expect(seen).toEqual([1, 2, 3]);
+        } finally {
+          await tested.close();
+        }
+      });
+
+      test("what next gave, returned unchanged, is the same stream", async () => {
+        const terminal = Stream.range(1, 2);
+        let passed: unknown;
+        const tested = await withHandler((_, { on }) => {
+          on(Count, async (input, next) => {
+            const numbers = await next(input);
+            passed = numbers;
+            return numbers;
+          });
+        });
+        try {
+          const stream = await tested.run(Effect.flatMap(Hooks, (hooks) => hooks.invoke(Count, 2, () => Effect.succeed(terminal))));
+          expect(stream).toBe(terminal);
+          expect(Stream.isStream(passed)).toBe(false);
+        } finally {
+          await tested.close();
+        }
+      });
+
+      test("a throw while iterating is a defect; the stream's own failure passes on typed; stopping early ends what it read", async () => {
+        let finished = false;
+        const tested = await withHandler((_, { on }) => {
+          on(Count, async (input, next) => {
+            const numbers = await next(input);
+            return (async function* () {
+              for await (const n of numbers) {
+                if (input === 99 && n === 2) throw new Error("broken");
+                yield n;
+              }
+            })();
+          });
+        });
+        try {
+          const defect = await tested.run(Effect.exit(count(99)));
+          expect(Exit.isFailure(defect) && Result.isSuccess(Cause.findDefect(defect.cause))).toBe(true);
+
+          const failing = (n: number) => Stream.concat(Stream.range(1, n), Stream.fail(new NotFound("upstream")));
+          const typed = await tested.run(Effect.exit(count(2, failing)));
+          expect(Exit.isFailure(typed) && Option.getOrUndefined(Cause.findErrorOption(typed.cause))).toBeInstanceOf(NotFound);
+
+          const endless = () => Stream.iterate(1, (n) => n + 1).pipe(Stream.ensuring(Effect.sync(() => void (finished = true))));
+          const firstTwo = Effect.flatMap(Hooks, (hooks) => hooks.invoke(Count, 1, () => Effect.succeed(endless()))).pipe(
+            Effect.flatMap((stream) => Stream.runCollect(Stream.take(stream, 2))),
+          );
+          expect(await tested.run(firstTwo)).toEqual([1, 2]);
+          expect(finished).toBe(true);
+        } finally {
+          await tested.close();
+        }
+      });
+    });
+
     test("an interrupted operation aborts the handler's signal and stops the calls it made", async () => {
       const { store, interrupted } = makeStore({});
       let signal: AbortSignal | undefined;

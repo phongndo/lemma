@@ -12,7 +12,11 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 /** Tokens of `src` per runtime package, at most: TypeScript and JavaScript alike. */
 const BUDGET: Readonly<Record<string, number>> = {
-  "packages/core": 41_500,
+  // Raised from 41,500 so a plugin is written without Effect: `field` (fields.ts) describes a config and a tool's
+  // input, with titles, choices, bounds, and secrets, which before took an Effect Schema; and a promise-based hook
+  // handler reads a stream `next` gives as an AsyncIterable and may return one (plain/index.ts), as a service's
+  // stream already was. Every plugin author meets both, so the runtime holds them.
+  "packages/core": 42_000,
   // Raised from about 17,300 (2,600 lines, as budgets were measured then) for profiles: which home a host runs for, and
   // the port it keeps, are decided before any plugin runs (`@lemma/contracts/profiles`, `Paths.root` and
   // `Paths.profile`), so they cannot be a plugin's. And for how every channel answers (channels.ts): a stream's elements

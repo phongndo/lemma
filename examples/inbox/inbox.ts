@@ -1,7 +1,6 @@
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
-import { Effect, Schema } from "effect";
-import { definePlugin } from "@lemma/core/plain";
+import { definePlugin, field } from "@lemma/core/plain";
 import { AgentRequestHook } from "@lemma/agent";
 import { customEvents, deriveMessages } from "@lemma/sessions";
 import type { SessionEvent } from "@lemma/sessions";
@@ -20,12 +19,9 @@ import { ToolResult, Tools } from "@lemma/tools";
  * only packages the host supplies, and is written with promises (`@lemma/core/plain`).
  */
 
-const Config = Schema.Struct({
-  dir: Schema.String.pipe(Schema.withDecodingDefaultType(Effect.sync(() => "inbox"))).annotate({
-    title: "Inbox folder",
-    description: "The folder of messages, relative to the session's directory.",
-  }),
-});
+const config = {
+  dir: field.text({ default: "inbox", title: "Inbox folder", description: "The folder of messages, relative to the session's directory." }),
+};
 
 /** The `custom` event kind recording the messages a branch has shown the model. */
 export const SHOWN = "inbox.shown";
@@ -107,7 +103,7 @@ export default definePlugin({
   id: "inbox",
   version: "0.1.0",
   uses: ["lemma/agent@2", "lemma/sessions@2", "lemma/tools@2"],
-  config: Config,
+  config,
   setup: (_deps, { add, on, run, config }) => {
     const inbox = (cwd: string) => path.resolve(cwd, config.dir);
 
@@ -141,16 +137,16 @@ export default definePlugin({
     add(Tools, {
       name: "inbox_read",
       description: "Reads a message of the inbox in full: its headers and body.",
-      input: Schema.Struct({ id: Schema.String.annotate({ description: "The message's id, as it was announced" }) }),
+      input: field.object({ id: field.text({ description: "The message's id, as it was announced" }) }),
       execute: async ({ id }, { cwd }) => text(await fs.readFile(messageFile(inbox(cwd), id), "utf8")),
     });
 
     add(Tools, {
       name: "inbox_file",
       description: "Files a message of the inbox in a folder (reply, later, done), moving it out of the inbox.",
-      input: Schema.Struct({
-        id: Schema.String.annotate({ description: "The message's id, as it was announced" }),
-        folder: Schema.String.annotate({ description: "The folder to file it in: reply, later, done, or one the user named" }),
+      input: field.object({
+        id: field.text({ description: "The message's id, as it was announced" }),
+        folder: field.text({ description: "The folder to file it in: reply, later, done, or one the user named" }),
       }),
       execute: async ({ id, folder }, { cwd }) => {
         if (!/^[\w-]+$/.test(folder)) throw new Error(`"${folder}" is not a folder's name: letters, digits, _ and -`);

@@ -1,5 +1,4 @@
-import { Effect, Schema, Stream } from "effect";
-import { definePlugin } from "@lemma/core/plain";
+import { definePlugin, field } from "@lemma/core/plain";
 import { Notice } from "@lemma/contracts";
 import { AgentContinueHook, TurnEnded, TurnStarted } from "@lemma/agent";
 import { LlmRequestHook } from "@lemma/llm";
@@ -17,12 +16,15 @@ import { ToolExecuted } from "@lemma/tools";
  * packages the host supplies, and is written with promises (`@lemma/core/plain`).
  */
 
-const Config = Schema.Struct({
-  maxTokens: Schema.Number.pipe(Schema.withDecodingDefaultType(Effect.sync(() => 0))).annotate({
+const config = {
+  maxTokens: field.number({
+    default: 0,
+    integer: true,
+    min: 0,
     title: "Tokens a turn may use",
     description: "A turn that has used this many stops before it asks the model again; 0 is no limit.",
   }),
-});
+};
 
 /** A turn's meter, kept while it runs. */
 export interface Meter {
@@ -54,7 +56,7 @@ export default definePlugin({
   id: "budget",
   version: "0.1.0",
   uses: ["lemma/agent@2", "lemma/llm@3", "lemma/tools@2"],
-  config: Config,
+  config,
   setup: (_deps, { config, observe, on, publish }) => {
     /** By session: a session runs one turn at a time. */
     const meters = new Map<string, Meter>();
@@ -73,15 +75,21 @@ export default definePlugin({
 
     // Every model call, the agent's and any other plugin's that names a session; it times the stream to its end.
     on(LlmRequestHook, async (request, next) => {
-      const stream = await next(request);
-      if (request.sessionId === undefined) return stream;
+      const events = await next(request);
+      if (request.sessionId === undefined) return events;
       const meter = meterOf(request.sessionId);
       const started = Date.now();
       meter.calls++;
-      return stream.pipe(
-        Stream.tap((event) => Effect.sync(() => void (event.type === "text-delta" && (meter.chars += event.delta.length)))),
-        Stream.ensuring(Effect.sync(() => void (meter.modelMs += Date.now() - started))),
-      );
+      return (async function* () {
+        try {
+          for await (const event of events) {
+            if (event.type === "text-delta") meter.chars += event.delta.length;
+            yield event;
+          }
+        } finally {
+          meter.modelMs += Date.now() - started;
+        }
+      })();
     });
 
     // Every tool call's result, the agent's and a script's alike, with how long it ran.

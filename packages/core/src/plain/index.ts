@@ -1,5 +1,5 @@
-import { Cause, Context, Deferred, Duration, Effect, Scope, Tracer } from "effect";
-import { awaitable, EffectOf, inContext, isExpectedFailure, settle } from "../awaitable.ts";
+import { Cause, Context, Deferred, Duration, Effect, Option, Scope, Stream, Tracer } from "effect";
+import { awaitable, EffectOf, fromThrown, inContext, isExpectedFailure, settle } from "../awaitable.ts";
 import { PluginStopped } from "../errors.ts";
 import type { Awaitable } from "../awaitable.ts";
 import type { ConfigInput, ConfigOf } from "../config.ts";
@@ -23,6 +23,9 @@ export { assert, AssertionError, Verify } from "../assert.ts";
 export { awaitable, fail } from "../awaitable.ts";
 export type { Awaitable } from "../awaitable.ts";
 export { configSchema } from "../config.ts";
+export type { ConfigOf } from "../config.ts";
+export { field } from "../fields.ts";
+export type { About, Field, FieldOptions, NumberOptions, Presence } from "../fields.ts";
 export { PluginStopped } from "../errors.ts";
 export { Event } from "../events.ts";
 export { Hook } from "../hooks.ts";
@@ -32,14 +35,23 @@ export type { Plain } from "./view.ts";
 /** The services behind named capabilities, as promise-based code uses them. */
 export type PlainServices<C extends Capabilities> = { readonly [K in keyof C]: Plain<Context.Service.Shape<C[K]>> };
 
+/** A hook's output as a promise-based handler sees it: a stream is an `AsyncIterable`, as a service's is. */
+export type PlainOutput<O> = O extends Stream.Stream<infer A, any, any> ? AsyncIterable<A> : O;
+
 /**
  * Around middleware written with promises: change the input, wrap what
  * `next` resolves to, or return without calling it. Return `next(input)`
  * from a function that is not `async` to pass straight through without
  * leaving the caller's fiber. A handler that declares `signal` receives one,
- * aborted if the operation is interrupted.
+ * aborted if the operation is interrupted. Where the output is a stream,
+ * `next` resolves to an `AsyncIterable`, and the handler returns one (an
+ * async generator) or what `next` gave it.
  */
-export type PlainHandler<I, O, E> = (input: I, next: (input: I) => Promise<O>, signal: AbortSignal) => Awaitable<O, E | HookError | CoreClosed>;
+export type PlainHandler<I, O, E> = (
+  input: I,
+  next: (input: I) => Promise<PlainOutput<O>>,
+  signal: AbortSignal,
+) => Awaitable<O | PlainOutput<O>, E | HookError | CoreClosed>;
 
 /** What `listen` attaches to: a DOM `EventTarget` (`window`, `document`, an element, a media query), or an emitter. */
 export type Listenable =
@@ -186,6 +198,36 @@ const runSync = <A, E>(effect: Effect.Effect<A, E>): A => outside(() => Effect.r
  */
 const BELONGS_TO_PLUGIN: RunOptions = { context: "plugin" };
 
+/** The stream each iterable `next` handed out stands for, so a handler that returns it unchanged passes the stream on. */
+const streams = new WeakMap<object, Stream.Stream<unknown, unknown, unknown>>();
+
+const iterableOf = (stream: Stream.Stream<unknown, unknown, unknown>, bridge: Bridge, operation: string): AsyncIterable<unknown> => {
+  const iterable = bridge.iterate(stream, operation);
+  streams.set(iterable, stream);
+  return iterable;
+};
+
+const isAsyncIterable = (value: unknown): value is AsyncIterable<unknown> =>
+  typeof value === "object" && value !== null && typeof (value as Partial<AsyncIterable<unknown>>)[Symbol.asyncIterator] === "function";
+
+/**
+ * What a handler returned, as its hook's output: an `AsyncIterable` is a stream again, the one `next` gave if it is that.
+ * What its iteration throws fails the stream as a thrown error fails a handler: a defect, the plugin's fault, unless
+ * marked expected (`fail`, or a failure it read from `next`).
+ */
+const outputOf = (value: unknown): unknown => {
+  if (!isAsyncIterable(value) || Stream.isStream(value)) return value;
+  return (
+    streams.get(value) ??
+    Stream.fromAsyncIterable(value, (error) => error).pipe(
+      Stream.catchCause((cause) => {
+        const failure = Cause.findErrorOption(cause);
+        return Option.isSome(failure) ? Stream.fromEffect(fromThrown(failure.value)) : Stream.failCause(cause);
+      }),
+    )
+  );
+};
+
 /** A hook's `next` for promise-based code: awaited, it runs the rest of the chain; returned as it is, the chain runs in place. */
 class PlainNext<O> implements PromiseLike<O> {
   readonly [EffectOf]: Effect.Effect<O, unknown>;
@@ -201,7 +243,9 @@ class PlainNext<O> implements PromiseLike<O> {
   }
   private promise(): Promise<O> {
     // The rest of the chain is the caller's: it runs in the operation's context, not as this handler's plugin.
-    return (this.started ??= within(this.current, () => this.bridge.run(this[EffectOf], this.operation, { own: false })));
+    return (this.started ??= within(this.current, () => this.bridge.run(this[EffectOf], this.operation, { own: false })).then((output) =>
+      Stream.isStream(output) ? (iterableOf(output, this.bridge, this.operation) as O) : output,
+    ));
   }
   // Awaiting `next(input)` is how a promise-based handler runs the rest of the chain: it must be a thenable.
   // oxlint-disable-next-line unicorn/no-thenable
@@ -375,7 +419,7 @@ const context = (
                 return handler(input, plainNext as never, (wantsSignal ? invocation.signal() : undefined) as AbortSignal);
               },
               (invocation, run) => within({ context, invocation }, run),
-            );
+            ).pipe(Effect.map(outputOf));
           }) as never,
         options,
       );

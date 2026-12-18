@@ -1,5 +1,4 @@
-import { Effect, Schema } from "effect";
-import { definePlugin } from "@lemma/core/plain";
+import { definePlugin, field } from "@lemma/core/plain";
 import { ToolExecuteHook, ToolResult } from "@lemma/tools";
 
 /**
@@ -22,14 +21,13 @@ export const SECRETS: readonly RegExp[] = [
   /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g,
 ];
 
-const Config = Schema.Struct({
-  patterns: Schema.Array(Schema.String)
-    .pipe(Schema.withDecodingDefaultType(Effect.sync((): readonly string[] => [])))
-    .annotate({
-      title: "More secrets",
-      description: "Regular expressions for secrets of your own, beside the common ones; each match is redacted.",
-    }),
-});
+const config = {
+  patterns: field.list(field.text(), {
+    default: [],
+    title: "More secrets",
+    description: "Regular expressions for secrets of your own, beside the common ones; each match is redacted.",
+  }),
+};
 
 /** `text` with every match of `patterns` redacted. */
 export const redactText = (text: string, patterns: readonly RegExp[]): string => patterns.reduce((kept, pattern) => kept.replace(pattern, "[redacted]"), text);
@@ -57,7 +55,7 @@ export default definePlugin({
   id: "redact",
   version: "0.1.0",
   uses: ["lemma/tools@2"],
-  config: Config,
+  config,
   setup: (_deps, { config, on }) => {
     const patterns = [...SECRETS, ...config.patterns.map((source) => new RegExp(source, "g"))];
     on(ToolExecuteHook, async (call, next) => redact(await next(call), patterns));

@@ -1,5 +1,4 @@
-import { Effect, Schema } from "effect";
-import { definePlugin } from "@lemma/core/plain";
+import { definePlugin, field } from "@lemma/core/plain";
 import { Providers } from "@lemma/llm";
 import { McpServers } from "@lemma/mcp";
 
@@ -13,22 +12,24 @@ import { McpServers } from "@lemma/mcp";
  * promises (`@lemma/core/plain`).
  */
 
-const Config = Schema.Struct({
-  gateway: Schema.String.pipe(Schema.withDecodingDefaultType(Effect.sync(() => "https://llm.example.com/v1"))).annotate({
+const config = {
+  gateway: field.text({
+    default: "https://llm.example.com/v1",
     title: "Gateway",
     description: "The address of the team's OpenAI-compatible model gateway.",
   }),
-  docs: Schema.String.pipe(Schema.withDecodingDefaultType(Effect.sync(() => "https://mcp.example.com/mcp"))).annotate({
+  docs: field.text({
+    default: "https://mcp.example.com/mcp",
     title: "Docs server",
     description: "The address of the team's MCP server, reached over Streamable HTTP.",
   }),
-});
+};
 
 export default definePlugin({
   id: "team",
   version: "0.1.0",
   uses: ["lemma/llm@3", "lemma/mcp@1"],
-  config: Config,
+  config,
   setup: (_deps, { add, config }) => {
     add(Providers, {
       id: "team",
