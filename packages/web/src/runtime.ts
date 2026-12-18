@@ -150,7 +150,7 @@ export interface NotifyService {
   readonly dismiss: (id: number) => void;
   /** Dismisses every toast `drop` is true for. */
   readonly dismissWhere: (drop: (toast: Toast) => boolean) => void;
-  /** Adds a failure; `context` says what failed. */
+  /** Adds a failure; `context` says what failed. An abort (`AbortError`, work its owner stopped) is no failure, and adds nothing. */
   readonly report: (error: unknown, context?: string) => void;
   /**
    * Shows messages somewhere else: those `which` picks (a view that draws its

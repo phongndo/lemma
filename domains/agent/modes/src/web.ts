@@ -46,7 +46,7 @@ export default defineWebPlugin({
     const keyOf = (dir: string | undefined) => dir ?? "";
     effect(
       on(cwd, (dir) => {
-        void lists.load(keyOf(dir), () => client.channel.call(ModeChannels.list, dir === undefined ? {} : { cwd: dir })).catch(() => {});
+        void lists.load(keyOf(dir), (signal) => client.channel.call(ModeChannels.list, dir === undefined ? {} : { cwd: dir }, { signal })).catch(() => {});
       }),
     );
     const shown = () => lists.value(keyOf(cwd()));

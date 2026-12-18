@@ -266,6 +266,33 @@ describe("channels", () => {
     );
   }, 30_000);
 
+  test("a call its client stops waiting for aborts its handler's signal on the host, as an abort, not a withdrawal", async () => {
+    const started = Deferred.makeUnsafe<void>();
+    const aborted = Deferred.makeUnsafe<unknown>();
+    const waits = serving(
+      "probe",
+      serveChannel({ kind: "call", id: "probe.waits", access: "read", payload: Schema.Void, success: Schema.Void }, (_, { signal }) => {
+        signal.addEventListener("abort", () => Deferred.doneUnsafe(aborted, Exit.succeed(signal.reason)));
+        Deferred.doneUnsafe(started, Exit.void);
+        return new Promise<void>(() => {});
+      }),
+    );
+    await withHost(
+      (host) =>
+        Effect.gen(function* () {
+          const client = yield* host.connect("websocket");
+          const call = yield* Effect.forkChild(client["Channel.Call"]({ id: "probe.waits" }));
+          yield* Deferred.await(started);
+          yield* Fiber.interrupt(call);
+          const reason = yield* Deferred.await(aborted).pipe(Effect.timeout(Duration.seconds(5)));
+          expect(reason).toMatchObject({ name: "AbortError" });
+        }),
+      {},
+      undefined,
+      [waits],
+    );
+  });
+
   test("serves host plugins' channels with their own schemas; a failing one is an error naming it, not a crash", () => {
     class ProbeError extends Data.TaggedError("ProbeError")<{ readonly reason: "Busy"; readonly message: string }> {}
     class ProbeMissing extends Data.TaggedError("ProbeMissing")<{ readonly reason: "NotFound"; readonly path: string; readonly message: string }> {}

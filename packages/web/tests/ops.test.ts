@@ -124,4 +124,67 @@ describe("createLoads", () => {
       dispose();
     });
   });
+
+  it("stops a read a later one of its key replaced, and answers its caller with the later one's end", async () => {
+    await root(async (dispose) => {
+      const loads = createLoads<string, string>();
+      const signals: AbortSignal[] = [];
+      const later = deferred<string>();
+      // The first read ends only as its signal tells it to, as a channel call given the signal does.
+      const first = loads.load("/a", (signal) => {
+        signals.push(signal);
+        return new Promise<string>((_, reject) => signal.addEventListener("abort", () => reject(signal.reason)));
+      });
+      const other = loads.load("/b", (signal) => (signals.push(signal), Promise.resolve("b's")));
+      await settled();
+      const second = loads.load("/a", (signal) => (signals.push(signal), later.promise));
+      await settled();
+      // Only the read of the same key stops.
+      expect(signals.map((signal) => signal.aborted)).toEqual([true, false, false]);
+      later.resolve("a's");
+      expect(await Promise.all([first, second, other])).toEqual(["a's", "a's", "b's"]);
+      expect(loads.value("/a")).toBe("a's");
+      dispose();
+    });
+  });
+
+  it("stops what it reads when its owner ends, and a read after that starts stopped", async () => {
+    let loads!: ReturnType<typeof createLoads<string, string>>;
+    let seen: AbortSignal | undefined;
+    const reading = root((dispose) => {
+      loads = createLoads<string, string>();
+      const read = loads.load("/a", (signal) => {
+        seen = signal;
+        return new Promise<string>((_, reject) => signal.addEventListener("abort", () => reject(signal.reason)));
+      });
+      void settled().then(dispose);
+      return read;
+    });
+    await expect(reading).rejects.toMatchObject({ name: "AbortError" });
+    expect(seen?.aborted).toBe(true);
+    let after: AbortSignal | undefined;
+    await loads.load("/a", (signal) => ((after = signal), Promise.resolve("late")));
+    expect(after?.aborted).toBe(true);
+  });
+});
+
+describe("createOps' signal", () => {
+  it("aborts when the owner ends, and a run still waiting then never starts", async () => {
+    const first = deferred<void>();
+    const started: string[] = [];
+    let signal: AbortSignal | undefined;
+    const runs = root((dispose) => {
+      const ops = createOps<string>();
+      const one = ops.run("t", undefined, (given) => (started.push("one"), (signal = given), first.promise));
+      const two = ops.run("t", undefined, () => (started.push("two"), Promise.resolve()));
+      void settled().then(dispose);
+      return [one, two] as const;
+    });
+    await settled();
+    expect(signal?.aborted).toBe(true);
+    first.resolve();
+    await runs[0];
+    await expect(runs[1]).rejects.toMatchObject({ name: "AbortError" });
+    expect(started).toEqual(["one"]);
+  });
 });

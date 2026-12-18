@@ -133,6 +133,17 @@ export const onCleanup = (cleanup: () => void): void => {
   else owner.cleanups.push(cleanup);
 };
 
+/**
+ * A signal aborted when the current owner ends: a plugin stopping, a view unmounting, or an `effect` running again.
+ * Hand it to the work the owner starts (`client.channel.call(…, { signal })`, `fetch`), so the work stops with it.
+ * Outside any owner, it never aborts.
+ */
+export const abortSignal = (): AbortSignal => {
+  const controller = new AbortController();
+  onCleanup(() => controller.abort());
+  return controller.signal;
+};
+
 /** The current owner, to hand on to work that runs later (`runWithOwner`). */
 export const currentOwner = (): Owner | undefined => owner;
 

@@ -38,8 +38,11 @@ export function createNotify(client: ClientService): { readonly notify: NotifySe
       toast,
       dismiss: (id: number) => setToasts((all) => all.filter((toast) => toast.id !== id)),
       dismissWhere: (drop: (toast: Toast) => boolean) => setToasts((all) => all.filter((item) => !drop(item))),
-      report: (error: unknown, context?: string) =>
-        void toast({ level: "error", message: context === undefined ? describeError(error) : `${context}: ${describeError(error)}` }),
+      report: (error: unknown, context?: string) => {
+        // Work its owner stopped (a read replaced, a view gone) is not a failure.
+        if ((error as { readonly name?: unknown } | null)?.name === "AbortError") return;
+        toast({ level: "error", message: context === undefined ? describeError(error) : `${context}: ${describeError(error)}` });
+      },
       claim: (which: (toast: Toast) => boolean) => {
         // A fresh function per claim, so releasing removes this one only.
         const claim = (toast: Toast) => which(toast);
