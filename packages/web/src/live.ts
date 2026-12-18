@@ -389,11 +389,12 @@ export const island = <P>(component: unknown, props: P, element: Element): Islan
 };
 
 /**
- * Runs `run` once the page has drawn and laid out what changed until now, for focus or a scroll that needs the new DOM
- * in place. Two animation frames, after which the draw has committed and painted; where there are no frames (a test's
- * DOM), two tasks.
+ * Runs `run` once what the current change draws is on the page: in the next animation frame, before it paints. A view
+ * draws a change in Effect UI's flush, a microtask after it, and a `ref` attaches in that flush, so by the frame the
+ * new elements are in place and can take focus or be scrolled to. Where there are no frames (a test's DOM), a task.
+ * Content a component mounts apart (a `Portal`'s, a view loaded on demand) may land later.
  */
 export const afterDraw = (run: () => void): void => {
-  const frame = typeof requestAnimationFrame === "function" ? requestAnimationFrame : (next: () => void) => setTimeout(next, 0);
-  frame(() => frame(() => run()));
+  if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => run());
+  else setTimeout(run, 0);
 };

@@ -114,7 +114,6 @@ export default defineWebPlugin({
             notify.report(error, `Could not save ${target.id} ${fields}`);
           }
         }),
-      after: (ms, run) => plugin.after(ms, run, { name: "show the selected plugin" }),
     };
     /** A tab of the inspector's, drawing `body` for the plugin it is given. */
     const addTab = (id: string, order: number, label: PluginTab["label"], body: (h: LiveH, kind: PluginKind, plugin: PluginStatus) => Content) =>

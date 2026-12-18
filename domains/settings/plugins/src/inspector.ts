@@ -2,7 +2,7 @@ import { KERNEL_LABEL, capabilityName, recoverable, usersOf } from "@lemma/contr
 import type { PluginStatus } from "@lemma/contracts";
 import { PluginTabs, PluginsFacts } from "@lemma/settings";
 import type { PluginsFact } from "@lemma/settings";
-import { Contained, effect, get, latest, local, on, ref, root, set, view } from "@lemma/web";
+import { afterDraw, Contained, effect, get, latest, local, on, ref, root, set, view } from "@lemma/web";
 import type { View } from "@effect/ui";
 import type { ClientService, LiveH, PluginsService, SlotsService, WebPluginsService } from "@lemma/web";
 import { focusStep } from "@lemma/web/keys";
@@ -58,9 +58,6 @@ const describeSource = (plugin: PluginStatus, kind: PluginKind, home: string | u
   }
 };
 
-/** How long the table waits for a selected row to be drawn before it gives up keeping it in view. */
-const SETTLE_MS = 200;
-
 const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
 /** Everything the inspector's parts share. */
@@ -80,8 +77,6 @@ export interface Inspector {
   readonly restart: (kind: PluginKind, plugin: PluginStatus, force: boolean) => void;
   readonly toggle: (kind: PluginKind, plugin: PluginStatus, enabled: boolean) => void;
   readonly configure: (kind: PluginKind, plugin: PluginStatus, values: Readonly<Record<string, unknown>>) => Promise<void>;
-  /** Runs `run` after `ms`, until the plugin stops; returns what cancels it. */
-  readonly after: (ms: number, run: () => void) => () => void;
 }
 
 /** A plugin's id as a link that selects it; plain text for one this app does not know. */
@@ -592,11 +587,8 @@ export const PluginsInspector = view<PluginsInspectorProps>("PluginsInspector", 
       );
       // Keep the selected row in view as the selection moves by keys or links, and, in a narrow page, where the details
       // stood in the table's place, the row they were for when they close; the details open at their top.
-      let waiting: (() => void) | undefined;
       effect(
         on(inspector.selected, (selection, previous) => {
-          waiting?.();
-          waiting = undefined;
           const split = element.querySelector<HTMLElement>(".inspector-split");
           const table = element.querySelector<HTMLElement>(".inspector-table");
           if (split === null || table === null) return;
@@ -605,32 +597,14 @@ export const PluginsInspector = view<PluginsInspectorProps>("PluginsInspector", 
           const shownFor = selection ?? (narrow ? previous : undefined);
           const entry = shownFor === undefined ? undefined : now().entries.find((candidate) => candidate.plugin.id === shownFor.id);
           if (entry === undefined) return;
-          // Once drawn: its domain may open in this same change, and the table draws in a later task. It is given up when
-          // the selection moves again, the table goes, or the row has not come in `SETTLE_MS`.
-          const reveal = () => {
-            const found = table.querySelector(`[data-key="${CSS.escape(navKey(entry))}"]`);
-            found?.scrollIntoView({ block: "nearest" });
-            return found !== null;
-          };
-          const observer = new MutationObserver(() => void (reveal() && stopWaiting()));
-          observer.observe(table, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-selected"] });
-          // A change that draws nothing new (the inspector's first draw, with the row there) is shown as it is.
-          const cancel = inspector.after(SETTLE_MS, () => {
-            reveal();
-            stopWaiting();
+          // Once drawn: its domain may open in this same change, which draws before the next frame.
+          afterDraw(() => {
+            if (inspector.selected()?.id !== selection?.id) return;
+            table.querySelector(`[data-key="${CSS.escape(navKey(entry))}"]`)?.scrollIntoView({ block: "nearest" });
           });
-          const stopWaiting = () => {
-            observer.disconnect();
-            cancel();
-            if (waiting === stopWaiting) waiting = undefined;
-          };
-          waiting = stopWaiting;
         }),
       );
-      return () => {
-        waiting?.();
-        dispose();
-      };
+      return dispose;
     }),
   );
   const problems = inspector.webPlugins.problems();

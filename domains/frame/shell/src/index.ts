@@ -3,7 +3,7 @@ import { dragEdge } from "@lemma/web/drag";
 import { onLookChange, tokenColor } from "@lemma/web/paint";
 import { Actions } from "@lemma/actions";
 import { Docks, FRAME_CONTRACT, Layers, Layout, MainRegion, SidebarRegion, nothingFocused } from "@lemma/frame";
-import { Contained, Each, Root, Slots, defineWebPlugin, ref, signal, view } from "@lemma/web";
+import { Contained, Each, Root, Slots, afterDraw, defineWebPlugin, ref, signal, view } from "@lemma/web";
 import { iconView } from "@lemma/look";
 import styles from "./shell.css?inline";
 
@@ -19,8 +19,6 @@ const MIN_MAIN = 560;
 /** A drawer leaves this much of the page beside it, to close it by. */
 const DRAWER_GAP = 48;
 const NARROW = "(max-width: 820px)";
-/** How long focus waits for the frame to draw a change, when the change draws nothing. */
-const SETTLE_MS = 100;
 /** The controls that toggle the sidebar (`LayoutService.toggleSidebar`). */
 const TOGGLES = "[data-sidebar-toggle]";
 const FOCUSABLE = "button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])";
@@ -100,30 +98,6 @@ export default defineWebPlugin({
     let frame: HTMLDivElement | undefined;
     let box: HTMLDivElement | undefined;
     /**
-     * Runs `run` once the frame has drawn what a change just set: the view draws in a later task, not as the change is
-     * made. It waits for the frame's own boxes to change (a class, `inert`, a box added or removed), not what fills them,
-     * or for `SETTLE_MS` when the change draws nothing there.
-     */
-    const afterDraw = (run: () => void) => {
-      const target = frame;
-      if (target === undefined) return queueMicrotask(run);
-      let done = false;
-      const once = () => {
-        if (done) return;
-        done = true;
-        observer.disconnect();
-        cancel();
-        run();
-      };
-      const observer = new MutationObserver(once);
-      const own = { attributes: true, attributeFilter: ["class", "inert"] };
-      for (const each of target.children) {
-        observer.observe(each, { ...own, childList: true });
-        for (const child of each.children) observer.observe(child, own);
-      }
-      const cancel = plugin.after(SETTLE_MS, once, { name: "refocus" });
-    };
-    /**
      * Focus the sidebar's coming or going left on nothing (its own toggle hidden with it, a header's taken away) goes to
      * `to` if it still shows, else to the toggle in sight. Focus somewhere that still shows stays there.
      */
@@ -134,8 +108,7 @@ export default defineWebPlugin({
         next?.focus({ preventScroll: true });
         return next !== undefined;
       };
-      // A header's toggle that comes back is drawn by its own view, which may draw after the frame: one more try for it.
-      afterDraw(() => void (attempt() || plugin.after(SETTLE_MS, () => void attempt(), { name: "refocus" })));
+      afterDraw(() => void attempt());
     };
     /** What had focus as the drawer opened, which gets it back as the drawer closes. */
     let opener: HTMLElement | undefined;

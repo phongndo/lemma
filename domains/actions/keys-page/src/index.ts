@@ -5,6 +5,7 @@ import { matchesQuery } from "@lemma/web/match";
 import { SectionIds, Settings, SettingsGroups, SettingsSections } from "@lemma/settings";
 import type { SettingsEntry, SettingsGroup } from "@lemma/settings";
 import {
+  afterDraw,
   Contained,
   currentOwner,
   defineWebPlugin,
@@ -30,8 +31,6 @@ import styles from "./keys-page.css?inline";
 const SECTION = SectionIds.keyboard;
 /** The page's group for actions in no category. */
 const GENERAL = "General";
-/** How long a focus moved to a line waits for its first choice to be drawn before it takes the next one there. */
-const SETTLE_MS = 100;
 
 type Item = SlotItem<Action>;
 
@@ -61,10 +60,6 @@ interface Deps {
    * element and says whether it could (false once the element is gone), and `element` is where it is drawn.
    */
   readonly lines: Map<string, Line>;
-  /** The focus waiting for the lines to draw (`focusLine`): its first choice, taken once it is drawn. */
-  pending: { readonly first: string; readonly take: () => void; readonly cancel: () => void } | undefined;
-  /** Runs `run` after `ms`, until the plugin stops. */
-  readonly after: (ms: number, run: () => void) => () => void;
 }
 
 /** The same shortcuts, whatever order their actions came in. */
@@ -77,42 +72,14 @@ const setKeys = (deps: Deps, action: Item, next: readonly string[] | undefined) 
 
 /**
  * Once the list has drawn again, focuses the first of the action's lines for `keys` that is there, else the page's +.
- * The list draws in a later task than the change, so this waits: it takes the first choice once the list around the
- * action's lines has changed and that line is drawn, and after `SETTLE_MS` whichever is there first.
+ * A change draws its lines, and registers them, before the next frame.
  */
 const focusLine = (deps: Deps, id: string, keys: readonly (string | undefined)[]) => {
-  deps.pending?.cancel();
   const lines = [...keys.map((key) => lineOf(id, key)), ADD];
-  let changed = false;
-  const take = () => {
-    if (changed && deps.lines.get(lines[0]!)?.focus() === true) finish();
-  };
-  const observer = new MutationObserver(() => {
-    changed = true;
-    take();
-  });
-  // The lists the action's lines are in now, and the page's: what a change to them redraws.
-  const around = new Set<Element>();
-  for (const [line, drawn] of deps.lines) {
-    const list = line === ADD ? drawn.element : drawn.element.closest(".setting-row")?.parentElement;
-    if (list != null && (line === ADD || (JSON.parse(line) as [string, string | null])[0] === id)) around.add(list);
-  }
-  for (const list of around) observer.observe(list, { childList: true, subtree: true });
-  if (around.size === 0) changed = true;
-  const finish = () => {
-    observer.disconnect();
-    stop();
-    if (deps.pending === pending) deps.pending = undefined;
-  };
-  const stop = deps.after(SETTLE_MS, () => {
-    finish();
-    lines.some((line) => deps.lines.get(line)?.focus() === true);
-  });
-  const pending = { first: lines[0]!, take, cancel: finish };
-  deps.pending = pending;
+  afterDraw(() => void lines.some((line) => deps.lines.get(line)?.focus() === true));
 };
 
-/** Keeps how to focus `line` while `element` is drawn, and takes a focus waiting for it. Returns what forgets it. */
+/** Keeps how to focus `line` while `element` is drawn. Returns what forgets it. */
 const registerLine = (deps: Deps, line: string, element: HTMLElement) => {
   const focus = () => {
     if (!element.isConnected) return false;
@@ -121,7 +88,6 @@ const registerLine = (deps: Deps, line: string, element: HTMLElement) => {
   };
   const drawn = { focus, element };
   deps.lines.set(line, drawn);
-  if (deps.pending?.first === line) deps.pending.take();
   return () => {
     if (deps.lines.get(line) === drawn) deps.lines.delete(line);
   };
@@ -546,8 +512,6 @@ export default defineWebPlugin({
       save,
       bound,
       lines: new Map(),
-      pending: undefined,
-      after: (ms, run) => plugin.after(ms, run, { name: "focus a shortcut" }),
     };
     // Each other group's entries in a memo of its own, made the first time the page asks for the group, and held until
     // this plugin stops.
