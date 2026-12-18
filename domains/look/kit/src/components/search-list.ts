@@ -1,6 +1,7 @@
 import { latest, local, onUnmount, peek, Portal, ref, view } from "@lemma/web";
 import { listKey, quickKey, wrapStep } from "@lemma/web/keys";
 import { createQuickHold } from "@lemma/web/quick-pick";
+import { holdModal } from "@lemma/frame";
 import type { SearchListProps } from "@lemma/look";
 import { holdFocus } from "./focus-return.ts";
 
@@ -48,7 +49,7 @@ interface Kept {
  * A searchable list over the page, in the foundation's `.palette-*` classes: the backdrop, the panel, the field (a
  * combobox naming the active option), the rows, and the footer. The field keeps the focus; the rows take the keys
  * through it and the pointer on their own. It draws at the end of the page's body (`Portal`); its keys are native
- * listeners on the panel, which read the latest props.
+ * listeners on the panel, which read the latest props. While it shows, the page's keys are held back (`holdModal`).
  */
 export const SearchList = view<SearchListProps>("SearchList", (h, props, model) => {
   // Unique per instance: the page could show two lists.
@@ -122,10 +123,12 @@ export const SearchList = view<SearchListProps>("SearchList", (h, props, model) 
           .attrs({ role: "dialog", "aria-modal": "true", "aria-label": props.label, "aria-labelledby": props.labelledBy })
           .onMount(
             ref<HTMLDivElement>((panel) => {
+              const release = holdModal();
               panel.addEventListener("keydown", onKeyDown);
               panel.addEventListener("keyup", hold.track);
               panel.addEventListener("focusout", hold.track);
               return () => {
+                release();
                 panel.removeEventListener("keydown", onKeyDown);
                 panel.removeEventListener("keyup", hold.track);
                 panel.removeEventListener("focusout", hold.track);

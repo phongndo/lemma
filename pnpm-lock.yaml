@@ -2329,6 +2329,9 @@ importers:
       '@lemma/contracts':
         specifier: workspace:*
         version: link:../../../packages/contracts
+      '@lemma/frame':
+        specifier: workspace:*
+        version: link:../../frame/contract
       '@lemma/llm':
         specifier: workspace:*
         version: link:../../llm/contract

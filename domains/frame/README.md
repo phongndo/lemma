@@ -23,7 +23,7 @@ What the contract offers in each of the [five shapes](../../docs/plugins.md#the-
 | Add       | `Layers` (what covers the page), `Docks`, `SidebarActions`, `SidebarFooter` |
 | Intercept | `MainRegion` and `SidebarRegion`: the first item draws the region           |
 | Observe   | `Layout`'s signals                                                          |
-| Call      | `Dialogs`, `Layout`                                                         |
+| Call      | `Dialogs`, `Layout`, `holdModal`                                            |
 | Serve     | `Dialogs`, `Layout`: a plugin providing one replaces the frame's            |
 
 ## Menus
@@ -42,5 +42,10 @@ One dialog shows at a time. Its state is `Closed`, or `Open` with the dialog's i
 - Draw the dialog from `dialogOpen(dialogs.state(), id)`, keyed by its `seq`. Each `open` is a new opening, even of the dialog that shows, so opening it again draws it afresh.
 - Close your own opening with `dialogs.close(seq)`. A dialog opened since stays.
 - `current()` and `open(id)` with no subject still work, as before.
+
+While a dialog is open, the keymap holds back every key but a `global` action's. So does any modal that shows:
+
+- A dialog drawn with the `Dialog` part (`@lemma/look`) holds back the keys while it shows, whether or not `Dialogs` opened it. So does the `SearchList` part.
+- A modal of a plugin's own markup calls `holdModal()` as it shows, and the release it returns as it goes. `modalShown()` says whether one shows.
 
 `createDialogs()` makes the service over one state, for a plugin serving `Dialogs` and for tests. The moves between the cases are `dialogMoved`, a pure function.

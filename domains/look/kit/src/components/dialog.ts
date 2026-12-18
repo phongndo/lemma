@@ -1,4 +1,5 @@
 import { Portal, latest, ref, view } from "@lemma/web";
+import { holdModal } from "@lemma/frame";
 import type { DialogProps } from "@lemma/look";
 import { Icon } from "@lemma/look";
 import { holdFocus } from "./focus-return.ts";
@@ -7,8 +8,10 @@ const FOCUSABLE = "button, [href], input, select, textarea, [tabindex]:not([tabi
 
 /**
  * Modal shell: backdrop, Esc to close, focus moved in on open and restored on
- * close, Tab kept inside. Focus goes back to what had it as the dialog
- * attached, through any dialog it replaced (`holdFocus`). Without a `title`
+ * close, Tab kept inside. While it shows, the page's keys are held back
+ * (`holdModal`), whether or not `Dialogs` opened it. Focus goes back to what
+ * had it as the dialog attached, through any dialog it replaced
+ * (`holdFocus`). Without a `title`
  * there is no header: the body leads (a search field) and names the dialog
  * through `label`. It draws at the end of
  * the page's body (`Portal`); its keys and the backdrop's press are native
@@ -37,6 +40,7 @@ export const Dialog = view<DialogProps>("Dialog", (h, props, model) => {
             ref<HTMLDivElement>((panel) => {
               // What had focus as it attached, which takes it back when it closes.
               const giveBack = holdFocus(panel);
+              const release = holdModal();
               const focusables = () => [...panel.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => !el.hasAttribute("disabled"));
               const keydown = (event: KeyboardEvent) => {
                 const onClose = now().onClose;
@@ -70,6 +74,7 @@ export const Dialog = view<DialogProps>("Dialog", (h, props, model) => {
               });
               return () => {
                 panel.removeEventListener("keydown", keydown);
+                release();
                 giveBack();
               };
             }),

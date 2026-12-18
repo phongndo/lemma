@@ -121,6 +121,7 @@ export const holdWhileRead =
   };
 
 export { ActionMenu, menuActions } from "./menu.ts";
+export { holdModal, modalShown } from "./modals.ts";
 export { createDialogs, DialogClosed, dialogMoved, dialogOpen } from "./dialogs.ts";
 export type { DialogMove, DialogOpening, DialogsService, DialogState } from "./dialogs.ts";
 export { FRAME_CONTRACT } from "./version.ts";

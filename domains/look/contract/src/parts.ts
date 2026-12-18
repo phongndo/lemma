@@ -39,7 +39,10 @@ export interface DialogProps {
   readonly closeOnBackdrop?: boolean;
 }
 
-/** A modal: backdrop, Escape to close, focus kept inside. */
+/**
+ * A modal: backdrop, Escape to close, focus kept inside. While it shows it holds back the page's keys (`holdModal` in
+ * `@lemma/frame`), so a dialog drawn with it does whether or not `Dialogs` opened it: a replacement holds them too.
+ */
 export const DialogPart = definePart<DialogProps>("dialog");
 
 /** Which side of its trigger a menu opens on (it flips when the other has more room), and how it lines up: with the trigger's start or end edge, or centered on it (`top`, `bottom`). */
@@ -142,6 +145,7 @@ export interface SearchListProps {
  * keys do. Its keys are every search list's (`listKey`: ↑ and ↓ move, round past the ends, and mod+1 … mod+9 pick),
  * PgUp and PgDn move eight, Enter submits, Escape is the caller's, and Tab stays in it. While ⌘ (Ctrl off macOS) is held,
  * the first nine options show the keys that pick them. It takes the focus when it opens and gives it back when it closes.
+ * While it shows it holds back the page's keys (`holdModal` in `@lemma/frame`), as the `dialog` part does.
  */
 export const SearchListPart = definePart<SearchListProps>("search-list");
 

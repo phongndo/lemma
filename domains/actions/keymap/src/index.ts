@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { typing } from "@lemma/web/keys";
 import { Actions, ACTIONS_CONTRACT, KEYMAP_PLUGIN, parseBindings } from "@lemma/actions";
-import { Dialogs } from "@lemma/frame";
+import { Dialogs, modalShown } from "@lemma/frame";
 import { Interactions, Slots, defineWebPlugin } from "@lemma/web";
 import { createKeymap } from "./keymap.ts";
 
@@ -16,7 +16,8 @@ const KeymapConfig = Schema.Struct({
 /**
  * Keyboard shortcuts: every action's keys, the user's `bindings` over its own.
  * The first action in order whose keys match and whose `when` holds runs.
- * While a dialog or question is open only `global` actions do, and a key
+ * While a dialog, the palette, or a question shows (`Dialogs`, `holdModal`)
+ * only `global` actions do, and a key
  * without a modifier waits until focus leaves a text field unless the action
  * says `whileTyping`. Modifiers held down a moment tell the actions one
  * more key would run (`onHold`).
@@ -31,8 +32,9 @@ export default defineWebPlugin({
       actions: () => slots.list(Actions),
       overrides: parseBindings(plugin.config.bindings ?? []),
       placeOf: (event) => ({
-        // A question some view shows itself (the palette's) is that view's; one the question dialog shows is a modal.
-        modal: dialogs.current() !== undefined || interactions.open().some((request) => !interactions.claimed(request)),
+        // A dialog drawn with the `dialog` part holds back the keys whoever opened it (`holdModal`). A question some view
+        // shows itself (the palette's) is that view's; one the question dialog shows is a modal.
+        modal: modalShown() || dialogs.current() !== undefined || interactions.open().some((request) => !interactions.claimed(request)),
         inField: typing(event.target),
       }),
       after: plugin.after,

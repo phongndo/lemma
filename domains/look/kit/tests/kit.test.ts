@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { modalShown } from "@lemma/frame";
 import { get, island, pageState, providePageSlots, set, state, view } from "@lemma/web";
 import type { Island, Slot, SlotItem, SlotsService } from "@lemma/web";
 import { CodeBlocks, ConfigFormPart, DialogPart, IconPart, MarkdownPart, MenuItemPart, PopoverPart, SearchListPart, TogglePart } from "@lemma/look";
@@ -103,6 +104,41 @@ describe("dialog", () => {
     document.querySelector(".backdrop")!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
     panel()!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
     expect(closed).toEqual(["closed", "closed"]);
+  });
+
+  test("holds back the page's keys while it shows, and the search list too, whoever opened them", async () => {
+    providePageSlots(pageSlots().service);
+    const shown = state<"none" | "dialog" | "list">("none");
+    const Host = view("Host", (h) =>
+      get(shown) === "dialog"
+        ? Dialog(h, { label: "Add a server", children: h.input.attr("aria-label", "Name") })
+        : get(shown) === "list"
+          ? SearchList(h, {
+              value: "",
+              onInput: () => {},
+              fieldLabel: "Find",
+              rows: [],
+              active: 0,
+              onActive: () => {},
+              onPick: () => {},
+              onSubmit: () => {},
+              onEscape: () => {},
+              onClose: () => {},
+            })
+          : null,
+    );
+    mount(Host, {});
+    expect(modalShown()).toBe(false);
+    set(shown, "dialog");
+    await vi.waitFor(() => expect(document.querySelector("[data-portal] .dialog")).not.toBeNull());
+    expect(modalShown()).toBe(true);
+    set(shown, "list");
+    await vi.waitFor(() => expect(document.querySelector("[data-portal] .palette")).not.toBeNull());
+    expect(document.querySelector("[data-portal] .dialog")).toBeNull();
+    expect(modalShown()).toBe(true);
+    set(shown, "none");
+    await vi.waitFor(() => expect(document.querySelector("[data-portal] .palette")).toBeNull());
+    expect(modalShown()).toBe(false);
   });
 });
 
