@@ -1,7 +1,7 @@
 import { Command, Component, Mount, Subscription, View } from "@effect/ui";
 import { BrowserHost, Html } from "@effect/ui/html";
 import { UiSchema } from "@effect/ui";
-import { Effect, Fiber, Queue, Schema, Stream } from "effect";
+import { Effect, Fiber, Schema, Stream } from "effect";
 import { currentOwner, onCleanup, registry, root, runWithOwner, state, stateOf, tracking } from "./reactive.ts";
 import type { Owner, Readable, State } from "./reactive.ts";
 
@@ -146,23 +146,18 @@ export const live = {
    * instance is mounted. Its end releases what the instance kept.
    */
   subscriptions: ({ model }: { readonly model: LiveModel }) => [
-    Subscription.make("live", model.live, (id) =>
-      Stream.callback<{ readonly _tag: "ChangedLive" }>((queue) =>
-        Effect.acquireRelease(
-          Effect.sync(() => {
-            const instance = tracked(id);
-            instance.notify = () => {
-              Queue.offerUnsafe(queue, LiveMessage.ChangedLive());
-            };
-            if (instance.pending) {
-              instance.pending = false;
-              instance.notify();
-            }
-          }),
-          () => Effect.sync(() => release(id)),
-        ),
-      ),
-    ),
+    // Direct: a change is sent to the instance as it happens, and Effect UI draws it in its next flush, a microtask
+    // later. Through a Stream it waited for a fiber's turn, a task or more, so a view drew after the event that caused it.
+    Subscription.direct<undefined, { readonly _tag: "ChangedLive" }>("live", model.live, undefined, (_context, controls) => {
+      const id = model.live;
+      const instance = tracked(id);
+      instance.notify = () => controls.emit(LiveMessage.ChangedLive());
+      if (instance.pending) {
+        instance.pending = false;
+        instance.notify();
+      }
+      return () => release(id);
+    }),
   ],
   /** Its `view`, wrapped: what `draw` reads with `get` is followed. */
   track:

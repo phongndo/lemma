@@ -8,6 +8,8 @@ import { effect, get, registry, root, set, signal, state } from "../src/reactive
 
 /** Waits until `check` passes: a change is drawn once it has been taken in, not at once. */
 const until = (check: () => void) => vi.waitFor(check);
+/** The next animation frame, in which a field writes its controlled value back. */
+const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 const running: Fiber.Fiber<unknown, unknown>[] = [];
 const mount = (component: unknown, props: unknown = {}) => {
   const element = document.createElement("div");
@@ -39,6 +41,36 @@ describe("live views", () => {
     set(name, "Hopper");
     await until(() => expect(element.textContent).toBe("hello Hopper"));
     expect(draws).toBe(before + 1);
+  });
+
+  test("draw a change before the next task: an event's change is on the page before the next event", async () => {
+    const text = state("a");
+    const Line = view("Line", (h) => h.p(get(text)));
+    const element = mount(Line);
+    await until(() => expect(element.textContent).toBe("a"));
+    for (const next of ["b", "c", "d"]) {
+      set(text, next);
+      // Microtasks only: Effect UI flushes its draws in one.
+      for (let turn = 0; turn < 5; turn++) await Promise.resolve();
+      expect(element.textContent).toBe(next);
+    }
+  });
+
+  test("a field whose value an atom holds keeps fast typing: no keystroke is written over", async () => {
+    const text = state("");
+    const Field = view("Field", (h) => h.input.prop("value", get(text)).on("input", ({ value }) => (set(text, value), undefined)));
+    const element = mount(Field);
+    await until(() => expect(element.querySelector("input")).not.toBeNull());
+    const input = element.querySelector("input")!;
+    // The field writes its controlled value back in an animation frame: one falls after each keystroke, as when typing.
+    for (const character of "quick brown fox") {
+      input.value += character;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      await nextFrame();
+    }
+    await nextFrame();
+    expect(input.value).toBe("quick brown fox");
+    expect(get(text)).toBe("quick brown fox");
   });
 
   test("take props of any shape, and a caller's content in a slot", async () => {
