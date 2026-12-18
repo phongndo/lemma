@@ -1,17 +1,17 @@
 import { Predicate, Result, Schema, SchemaAST, SchemaTransformation } from "effect";
+import { SecretAnnotationId } from "@lemma/core";
 
 /**
  * Settings forms are projected from a plugin's config Schema, so a plugin gets
  * a settings UI by declaring its config. Only scalar fields (and lists of
  * strings) become form fields; anything nested is edited in the config file.
- * Describe a field with a `description` (and optionally `title`) annotation on
- * its property signature, and mark one whose value clients must never receive
- * with `secret`:
+ * A `field` (`@lemma/core`) gives a `title`, a `description`, and `secret` for
+ * one whose value clients must never receive. A Schema written by hand says
+ * them with annotations:
  *
  *   token: Schema.optional(Schema.String).annotate({ ...secret, description: "…" })
- *   baseUrl: Schema.String.annotateKey({ description: "…" })
  */
-export const SecretAnnotationId: unique symbol = Symbol.for("lemma/config/secret");
+export { SecretAnnotationId };
 export const secret = { [SecretAnnotationId]: true } as const;
 
 export const ConfigField = Schema.Struct({

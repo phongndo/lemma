@@ -1,5 +1,4 @@
-import { Effect, Schema } from "effect";
-import { definePlugin } from "@lemma/core/plain";
+import { definePlugin, field } from "@lemma/core/plain";
 import { ToolResult, Tools } from "@lemma/tools";
 import { startIsolate } from "./isolate.ts";
 
@@ -13,19 +12,22 @@ import { startIsolate } from "./isolate.ts";
  * own tools in `tools.mjs`. The pattern holds for any registration the host can stand in for; a tool is the simplest.
  */
 
-const Config = Schema.Struct({
-  timeoutMs: Schema.Number.pipe(Schema.withDecodingDefaultType(Effect.sync(() => 30_000))).annotate({
+const config = {
+  timeoutMs: field.number({
+    default: 30_000,
+    integer: true,
+    min: 1,
     title: "Time a call may take",
     description: "In milliseconds; a call that takes longer stops the tools' worker.",
   }),
-  memoryMb: Schema.Number.pipe(Schema.withDecodingDefaultType(Effect.sync(() => 256))).annotate({
+  memoryMb: field.number({
+    default: 256,
+    integer: true,
+    min: 1,
     title: "Memory the tools may use",
     description: "The worker's heap in megabytes; past it the worker stops, not the host.",
   }),
-});
-
-/** Any input, checked by the tool itself, which the model is shown as the tool's JSON Schema (as MCP's tools are). */
-const inputOf = (parameters: unknown) => Schema.Unknown.check(Schema.makeFilter(() => true, { toJsonSchema: () => parameters as Record<string, unknown> }));
+};
 
 /** The plugin, running `module`'s tools (the folder's `tools.mjs` unless told another). */
 export const makeIsolated = (module = new URL("./tools.mjs", import.meta.url), id = "isolated") =>
@@ -33,7 +35,7 @@ export const makeIsolated = (module = new URL("./tools.mjs", import.meta.url), i
     id,
     version: "0.1.0",
     uses: ["lemma/tools@2"],
-    config: Config,
+    config,
     setup: async (_deps, { add, config, onCleanup }) => {
       const isolate = startIsolate(module, config);
       onCleanup(() => isolate.close());
@@ -41,7 +43,8 @@ export const makeIsolated = (module = new URL("./tools.mjs", import.meta.url), i
         add(Tools, {
           name: tool.name,
           description: tool.description,
-          input: inputOf(tool.parameters),
+          // Any input, checked by the tool itself; the model is shown the tool's JSON Schema, as MCP's tools are.
+          input: field.json({ schema: tool.parameters as Record<string, unknown> }),
           execute: async (input, { signal }) => new ToolResult({ content: [{ type: "text", text: await isolate.call(tool.name, input, signal) }] }),
         });
       }

@@ -1,7 +1,7 @@
 import { realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
-import { Effect, Schema } from "effect";
-import { definePlugin } from "@lemma/core/plain";
+import { definePlugin, field } from "@lemma/core/plain";
+import type { ConfigOf } from "@lemma/core/plain";
 import { Interaction, InteractionError } from "@lemma/contracts";
 import { Guards } from "@lemma/tools";
 import type { GuardDecision, ToolInvocation } from "@lemma/tools";
@@ -24,20 +24,15 @@ import { patchPaths } from "@lemma/tools/patch";
  * views of the same contracts an Effect plugin uses.
  */
 
-const Config = Schema.Struct({
-  ask: Schema.Array(Schema.String)
-    .pipe(Schema.withDecodingDefaultType(Effect.sync(() => ["bash"])))
-    .annotate({
-      title: "Always ask for",
-      description: "Tools that need approval for every call.",
-    }),
-  outsideProject: Schema.Array(Schema.String)
-    .pipe(Schema.withDecodingDefaultType(Effect.sync(() => ["write", "edit", "apply_patch"])))
-    .annotate({
-      title: "Ask outside the project for",
-      description: "Tools that need approval when a path they are given (`path`, or a file of `apply_patch`'s patch) is outside the session's directory.",
-    }),
-});
+const config = {
+  ask: field.list(field.text(), { default: ["bash"], title: "Always ask for", description: "Tools that need approval for every call." }),
+  outsideProject: field.list(field.text(), {
+    default: ["write", "edit", "apply_patch"],
+    title: "Ask outside the project for",
+    description: "Tools that need approval when a path they are given (`path`, or a file of `apply_patch`'s patch) is outside the session's directory.",
+  }),
+};
+type Config = ConfigOf<typeof config>;
 
 /** A question for one call: what to show, or nothing when the call needs no approval. */
 interface Question {
@@ -45,7 +40,7 @@ interface Question {
   readonly detail: string;
 }
 
-const field = (input: unknown, key: string): string | undefined => {
+const textOf = (input: unknown, key: string): string | undefined => {
   const value = typeof input === "object" && input !== null ? (input as Record<string, unknown>)[key] : undefined;
   return typeof value === "string" ? value : undefined;
 };
@@ -70,14 +65,14 @@ const inside = (dir: string, path: string) => {
 
 /** The paths a call is given, as written: each file `apply_patch`'s patch names, or else its `path`. */
 const pathsOf = (call: ToolInvocation): readonly string[] => {
-  if (call.name === "apply_patch") return patchPaths(field(call.input, "input") ?? "");
-  const path = field(call.input, "path");
+  if (call.name === "apply_patch") return patchPaths(textOf(call.input, "input") ?? "");
+  const path = textOf(call.input, "path");
   return path === undefined ? [] : [path];
 };
 
-export const question = (call: ToolInvocation, config: typeof Config.Type): Question | undefined => {
+export const question = (call: ToolInvocation, config: Config): Question | undefined => {
   if (config.ask.includes(call.name)) {
-    const command = field(call.input, "command");
+    const command = textOf(call.input, "command");
     return command === undefined
       ? { title: `Allow ${call.name}?`, detail: JSON.stringify(call.input, null, 2) }
       : { title: "Run this command?", detail: command };
@@ -96,7 +91,7 @@ export default definePlugin({
   id: "approvals",
   version: "0.1.0",
   uses: ["lemma/tools@2"],
-  config: Config,
+  config,
   requires: { interaction: Interaction },
   setup: ({ interaction }, { config, add }) => {
     /** Tools allowed for the rest of a session, by session id; forgotten when the plugin reloads. */

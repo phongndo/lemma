@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { Cause, Context, Effect, Exit, Fiber, Layer, Schema, Stream } from "effect";
 import { describe, expect, it } from "vitest";
-import { CoreClosed, definePlugin, Events, makeCore, PluginContext, Registries } from "@lemma/core";
+import { CoreClosed, definePlugin, Events, field, makeCore, PluginContext, Registries } from "@lemma/core";
 import type { Plugin } from "@lemma/core";
 import { Inspectors, snapshotOf } from "@lemma/contracts";
 import type { ResultCredit } from "@lemma/contracts";
@@ -136,6 +136,27 @@ describe("registry", () => {
 
   it("gives non-object inputs an object root", () => {
     expect(toolParameters(Schema.Unknown)).toEqual({ type: "object", properties: {} });
+  });
+
+  it("shows the model an input written with plain fields: each field's description, what it requires, and a JSON Schema it is given", () => {
+    const shown = { type: "object", properties: { url: { type: "string" } } };
+    const parameters = toolParameters(
+      field.object({
+        action: field.choice(["add", "done"], { description: "What to do" }),
+        id: field.number({ optional: true, integer: true, description: "The item's id" }),
+        raw: field.json({ schema: shown, description: "As the server gave it" }),
+      }),
+    );
+    expect(parameters).toMatchObject({
+      type: "object",
+      required: ["action", "raw"],
+      properties: {
+        action: { type: "string", enum: ["add", "done"], description: "What to do" },
+        id: { description: "The item's id" },
+        raw: { ...shown, description: "As the server gave it" },
+      },
+    });
+    expect(JSON.stringify((parameters.properties as Record<string, unknown> | undefined)?.["id"])).toContain('"integer"');
   });
 
   it("leaves out of the list a tool whose input has no JSON Schema form, and lists the rest; it is no tool to run", async () => {

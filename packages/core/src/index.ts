@@ -47,6 +47,8 @@ export type { SpanCollector, SpanRecord } from "./trace.ts";
 export type { Unhandled } from "./unhandled.ts";
 export type { Awaitable } from "./awaitable.ts";
 export { configSchema, firstIssue } from "./config.ts";
+export { field, SecretAnnotationId } from "./fields.ts";
+export type { About, Field, FieldOptions, NumberOptions, Presence } from "./fields.ts";
 export { builtinKeys, requiredBy } from "./internal/graph.ts";
 export type { ConfigDefaults, ConfigInput, ConfigOf, ConfigValue } from "./config.ts";
 export { definePlugin } from "./plugin.ts";

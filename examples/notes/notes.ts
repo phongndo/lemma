@@ -1,7 +1,6 @@
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
-import { Effect, Schema } from "effect";
-import { definePlugin } from "@lemma/core/plain";
+import { definePlugin, field } from "@lemma/core/plain";
 import { PromptSections } from "@lemma/agent";
 import { ToolResult, Tools } from "@lemma/tools";
 
@@ -15,12 +14,9 @@ import { ToolResult, Tools } from "@lemma/tools";
  * only packages the host supplies, and is written with promises (`@lemma/core/plain`).
  */
 
-const Config = Schema.Struct({
-  dir: Schema.String.pipe(Schema.withDecodingDefaultType(Effect.sync(() => "notes"))).annotate({
-    title: "Notes folder",
-    description: "The folder of notes, relative to the session's directory.",
-  }),
-});
+const config = {
+  dir: field.text({ default: "notes", title: "Notes folder", description: "The folder of notes, relative to the session's directory." }),
+};
 
 /** A note's file name from its title: lowercase words joined by `-`. */
 export const slug = (title: string): string => {
@@ -77,17 +73,17 @@ export default definePlugin({
   id: "notes",
   version: "0.1.0",
   uses: ["lemma/agent@2", "lemma/tools@2"],
-  config: Config,
+  config,
   setup: (_deps, { add, config }) => {
     const folder = (cwd: string) => path.resolve(cwd, config.dir);
 
     add(Tools, {
       name: "note_write",
       description: "Writes a research note: appends to the note of that title, or starts it. Keep a note a topic, each finding with its source.",
-      input: Schema.Struct({
-        title: Schema.String.annotate({ description: "The note's title; the same title adds to the same note" }),
-        text: Schema.String.annotate({ description: "Markdown to add" }),
-        replace: Schema.optional(Schema.Boolean).annotate({ description: "Replace the note's text rather than add to it" }),
+      input: field.object({
+        title: field.text({ description: "The note's title; the same title adds to the same note" }),
+        text: field.text({ description: "Markdown to add" }),
+        replace: field.boolean({ optional: true, description: "Replace the note's text rather than add to it" }),
       }),
       execute: async ({ title, text: added, replace }, { cwd }) => {
         const file = path.join(folder(cwd), `${slug(title)}.md`);
@@ -101,7 +97,7 @@ export default definePlugin({
     add(Tools, {
       name: "note_search",
       description: "Searches the research notes for text, any case: each line that holds it, with its note and line.",
-      input: Schema.Struct({ query: Schema.String.annotate({ description: "The text to look for" }) }),
+      input: field.object({ query: field.text({ description: "The text to look for" }) }),
       execute: async ({ query }, { cwd }) => {
         const hits = search(await readNotes(folder(cwd)), query);
         return text(hits.length === 0 ? `No note mentions "${query}"` : hits.join("\n"));
@@ -111,7 +107,7 @@ export default definePlugin({
     add(Tools, {
       name: "note_read",
       description: "Reads a research note in full.",
-      input: Schema.Struct({ title: Schema.String.annotate({ description: "The note's title or name" }) }),
+      input: field.object({ title: field.text({ description: "The note's title or name" }) }),
       execute: async ({ title }, { cwd }) => text(await fs.readFile(path.join(folder(cwd), `${slug(title)}.md`), "utf8")),
     });
 

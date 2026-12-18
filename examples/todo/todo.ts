@@ -1,5 +1,4 @@
-import { Schema } from "effect";
-import { definePlugin } from "@lemma/core/plain";
+import { definePlugin, field } from "@lemma/core/plain";
 import { PromptSections } from "@lemma/agent";
 import { latestDetails, Sessions } from "@lemma/sessions";
 import type { SessionEvent } from "@lemma/sessions";
@@ -30,10 +29,10 @@ export const todosOf = (branch: readonly SessionEvent[]): readonly Todo[] => {
   return Array.isArray(todos) ? (todos as Todo[]) : [];
 };
 
-export const TodoInput = Schema.Struct({
-  action: Schema.Literals(["add", "done", "list"]).annotate({ description: "add an item, mark one done, or list them" }),
-  text: Schema.optional(Schema.String).annotate({ description: "For add: what is to be done" }),
-  id: Schema.optional(Schema.Number).annotate({ description: "For done: the item's id" }),
+export const TodoInput = field.object({
+  action: field.choice(["add", "done", "list"], { description: "add an item, mark one done, or list them" }),
+  text: field.text({ optional: true, description: "For add: what is to be done" }),
+  id: field.number({ optional: true, integer: true, description: "For done: the item's id" }),
 });
 export type TodoInput = typeof TodoInput.Type;
 

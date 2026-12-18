@@ -1,6 +1,5 @@
 // glossary.ts
-import { Schema } from "effect";
-import { definePlugin } from "@lemma/core/plain";
+import { definePlugin, field } from "@lemma/core/plain";
 import { latestDetails, Sessions } from "@lemma/sessions";
 import type { SessionEvent } from "@lemma/sessions";
 import { ToolResult, Tools } from "@lemma/tools";
@@ -17,7 +16,7 @@ export default definePlugin({
     add(Tools, {
       name: "glossary",
       description: "Records a term you introduced and what it means, so the user can look it up later.",
-      input: Schema.Struct({ term: Schema.String, meaning: Schema.String }),
+      input: field.object({ term: field.text(), meaning: field.text() }),
       // Its state is in its results, so each is logged as its own.
       direct: true,
       execute: async ({ term, meaning }, { sessionId, leafId }) => {

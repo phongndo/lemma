@@ -1,7 +1,6 @@
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
-import { Effect, Schema } from "effect";
-import { definePlugin } from "@lemma/core/plain";
+import { definePlugin, field } from "@lemma/core/plain";
 import { PromptSections } from "@lemma/agent";
 import { ToolResult, Tools } from "@lemma/tools";
 import { resolveToCwd } from "@lemma/tools/files";
@@ -16,12 +15,9 @@ import { resolveToCwd } from "@lemma/tools/files";
  * only packages the host supplies, and is written with promises (`@lemma/core/plain`).
  */
 
-const Config = Schema.Struct({
-  guide: Schema.String.pipe(Schema.withDecodingDefaultType(Effect.sync(() => "STYLE.md"))).annotate({
-    title: "Style guide",
-    description: "The style guide's file, relative to the session's directory.",
-  }),
-});
+const config = {
+  guide: field.text({ default: "STYLE.md", title: "Style guide", description: "The style guide's file, relative to the session's directory." }),
+};
 
 export interface Stats {
   readonly words: number;
@@ -77,12 +73,12 @@ export default definePlugin({
   id: "writing",
   version: "0.1.0",
   uses: ["lemma/agent@2", "lemma/tools@2"],
-  config: Config,
+  config,
   setup: (_deps, { add, config }) => {
     add(Tools, {
       name: "draft_stats",
       description: "Measures a draft (Markdown or plain text): words, sentences, their average length, the longest, paragraphs, and minutes to read.",
-      input: Schema.Struct({ path: Schema.String.annotate({ description: "The draft's file" }) }),
+      input: field.object({ path: field.text({ description: "The draft's file" }) }),
       execute: async ({ path: file }, { cwd }) =>
         new ToolResult({ content: [{ type: "text", text: report(measure(await fs.readFile(resolveToCwd(file, cwd), "utf8"))) }] }),
     });

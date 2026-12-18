@@ -58,10 +58,13 @@ declares a composition member, as does the same with a `layer` in place of
   the implementer. A contract no plugin implements constrains nothing: `uses`
   is not a dependency, and starts nothing. Write `uses` as a literal, since a
   version read from the contract's own module would always match.
-- `config` is an Effect Schema, for titles, descriptions, or constraints. With
-  `setup` it may be the defaults instead, from which `configSchema` derives the
-  Schema. Each field takes its default's type and decodes to it when absent;
-  nested objects default field by field.
+- `config` is an Effect Schema. With `setup` it may be the defaults instead,
+  from which `configSchema` derives the Schema. Each field takes its default's
+  type and decodes to it when absent; nested objects default field by field.
+  A default given as a `field` (`field.text({ default: "notes", title })`)
+  also says its title, description, choices, bounds, or secrecy, or is
+  `optional` or required. `field` builds the Schemas plain plugins write, a
+  tool's input too, without Effect.
 - `exclusive` marks a plugin that cannot coexist with its replacement, such as
   one holding a port, a lock, or a unique registration in a retained registry.
   A reload stops it before starting the new instance.

@@ -17,8 +17,7 @@ one gives the model a tool:
 
 ```ts
 // ~/.lemma/plugins/greet.ts
-import { Schema } from "effect";
-import { definePlugin } from "@lemma/core/plain";
+import { definePlugin, field } from "@lemma/core/plain";
 import { ToolResult, Tools } from "@lemma/tools";
 
 export default definePlugin({
@@ -27,7 +26,7 @@ export default definePlugin({
     add(Tools, {
       name: "greet",
       description: "Greets someone by name.",
-      input: Schema.Struct({ name: Schema.String }),
+      input: field.object({ name: field.text({ description: "Who to greet" }) }),
       execute: async ({ name }) => new ToolResult({ content: [{ type: "text", text: `Hello, ${name}` }] }),
     });
   },
@@ -177,8 +176,9 @@ Give both halves the plugin's id.
 - The web half waits for the host half. While the host half is off or failed,
   the web half does not run, and the Plugins page says why.
 - The row's `config` goes to both halves. Declare all of it in the host half's
-  `config` Schema. The host checks a row against that Schema, and the Plugins
-  page edits it. In the web half, decode what it reads.
+  `config` ([Config and inputs](#config-and-inputs)). The host checks a row
+  against it, and the Plugins page edits it. In the web half, decode what it
+  reads.
 
 Keep state where it belongs. A plugin runs once for the whole host, not once
 per session or agent.
@@ -218,7 +218,51 @@ half serves ([ticker](../examples/ticker/README.md)).
   `after`, `every`, `listen`, `task`, and `action`. They end when the plugin
   stops. What fails in them is the plugin's fault, named for it.
 
-So a plugin gets Effect's supervision without writing Effects.
+So a plugin gets Effect's supervision without writing Effects. A hook whose
+output is a stream (`LlmRequestHook`) hands its handler an `AsyncIterable`
+from `next`, as a service's stream is one. The handler returns what `next`
+gave it, or an async generator over it:
+
+```ts
+on(LlmRequestHook, async (request, next) => {
+  const events = await next(request);
+  return (async function* () {
+    for await (const event of events) yield event;
+  })();
+});
+```
+
+## Config and inputs
+
+`field` describes a plugin's `config` and a tool's `input` in plain
+TypeScript. Each field is a Schema underneath, so anything that takes a Schema
+takes one.
+
+```ts
+config: {
+  dir: field.text({ default: "notes", title: "Folder", description: "Where notes go" }),
+  token: field.text({ optional: true, secret: true }),
+  mode: field.choice(["ask", "allow"], { default: "ask" }),
+  limit: 3,
+},
+```
+
+- The host checks a config row against the fields, and Settings › Plugins
+  draws them as a form, with each field's `title` and `description`.
+- A field with a `default` is always there. An `optional` one may be absent.
+  Any other is required.
+- A plain value (`limit: 3`) is a field whose default is that value.
+- A `secret` field's value never reaches a client; the form only says it is
+  set.
+- `ConfigOf<typeof config>` is the config's type, for a function outside
+  `setup`.
+
+A tool's input is a `field.object`. The model reads it as JSON Schema, with
+each field's `description`, and `execute` gets the input typed as the fields
+say. The kinds are `text`, `number` (`min`, `max`, `integer`), `boolean`,
+`choice`, `list`, `object`, and `json`. `json` takes any value, and
+`field.json({ schema })` shows the model a JSON Schema the tool checks itself,
+as an MCP server's tool does ([isolated](../examples/isolated/README.md)).
 
 `definePlugin` from `@lemma/core` writes a plugin with Effects:
 
@@ -338,7 +382,7 @@ do, in Lemma's shapes. This table follows Pi's docs at `c30840c`, 2026-10-05:
 | `pi.sendUserMessage()`                           | `Agent.prompt` (the `agent.prompt` channel from a client)                                                                              |
 | `pi.appendEntry()`                               | `Sessions.append` a `custom` event, which the model does not see                                                                       |
 | `pi.sendMessage()`, a `custom_message`           | Append a `context` event, which the model reads as a user message, with a `display` for the transcript                                 |
-| `pi.registerFlag()`                              | A `config` Schema: a row in `config.jsonc`, a settings form                                                                            |
+| `pi.registerFlag()`                              | A `config` field: a row in `config.jsonc`, a settings form                                                                             |
 | `session_start`, `session_shutdown`              | Setup and `onCleanup`: a plugin runs once per host, keying what it does for a session by its id until `SessionRemoved`                 |
 | Session replacement, tree navigation             | `Sessions.checkout` (the `sessions.checkout` channel from a client); observe `SessionChanged`, whose `leaf` it moves                   |
 | `ctx.ui.notify()`                                | Publish a `Notice` from the host, or call `Notify` in a web half                                                                       |

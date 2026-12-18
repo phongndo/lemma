@@ -2,7 +2,7 @@
 import { Context, Effect, Layer, Schema, Stream } from "effect";
 import type { Scope } from "effect";
 import { definePlugin as definePlainPlugin } from "../src/plain/index.ts";
-import { definePlugin, Event, Events, Hook, Hooks, makeCore, makeLoader, PluginContext } from "../src/index.ts";
+import { definePlugin, Event, Events, field, Hook, Hooks, makeCore, makeLoader, PluginContext } from "../src/index.ts";
 import type { ApplicationServices, Core, CompositionError, CoreOptions, PluginFault } from "../src/index.ts";
 
 class Value extends Context.Service<Value, string>()("types/Value") {}
@@ -277,4 +277,42 @@ export function plainViews() {
     // @ts-expect-error Other is a number.
     setup: () => ({ other: "text" }),
   });
+}
+
+// A config of plain fields types each as it says: a default makes it present, `optional` makes it maybe absent, and a
+// choice is one of its choices; plain defaults beside them keep their widened types.
+{
+  definePlainPlugin({
+    id: "plain-fields",
+    config: {
+      dir: field.text({ default: "notes", title: "Folder" }),
+      token: field.text({ optional: true, secret: true }),
+      mode: field.choice(["ask", "allow"], { default: "ask" }),
+      ask: field.list(field.text(), { default: ["bash"] }),
+      timeout: field.number({ default: 30, integer: true, min: 1 }),
+      limit: 3,
+      server: { port: field.number({ default: 80 }), host: "localhost" },
+    },
+    setup: (_, { config }) => {
+      const dir: string = config.dir;
+      const token: string | undefined = config.token;
+      // @ts-expect-error An optional field may be absent.
+      const sure: string = config.token;
+      const mode: "ask" | "allow" = config.mode;
+      // @ts-expect-error A choice is only one of its choices.
+      const other: "deny" = config.mode;
+      const ask: readonly string[] = config.ask;
+      const timeout: number = config.timeout;
+      const limit: number = config.limit;
+      const port: number = config.server.port;
+      const host: string = config.server.host;
+      // @ts-expect-error The config names no such field.
+      void config.missing;
+      void [dir, token, sure, mode, other, ask, timeout, limit, port, host];
+    },
+  });
+  // A tool's input of plain fields decodes to what its fields say.
+  const input = field.object({ action: field.choice(["add", "done"]), id: field.number({ optional: true }) });
+  const decoded: { readonly action: "add" | "done"; readonly id?: number | undefined } = Schema.decodeUnknownSync(input)({});
+  void decoded;
 }
