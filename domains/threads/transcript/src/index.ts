@@ -59,9 +59,29 @@ import { displayedCalls, displayEntries, workEntries } from "./work.ts";
 import type { DisplayEntry, WorkEntry } from "./work.ts";
 import { pendingMark } from "./prompt-rail.ts";
 import { createNow } from "@lemma/web/now";
-import { Client, Contained, Each, Notify, Router, Slots, WebPlugins, defineWebPlugin, get, memo, perform, provide, run, set, state, view } from "@lemma/web";
+import {
+  Client,
+  Contained,
+  Each,
+  Notify,
+  Router,
+  Slots,
+  WebPlugins,
+  defineWebPlugin,
+  get,
+  memo,
+  peek,
+  perform,
+  provide,
+  run,
+  set,
+  state,
+  untrack,
+  view,
+} from "@lemma/web";
+import { Atom } from "effect/reactivity";
 import { WithdrawSteer } from "./reads.ts";
-import type { LiveH, Part, SlotComponent, SlotsService, State } from "@lemma/web";
+import type { LiveH, Part, SlotComponent, SlotsService } from "@lemma/web";
 import { AlertIcon, ChevronIcon, BrainIcon, Icon, Markdown, RedoIcon, CopyButton, XIcon, iconView } from "@lemma/look";
 import { Actions } from "@lemma/actions";
 import styles from "./chat.css?inline";
@@ -70,6 +90,7 @@ import type { Chat, StreamingStep } from "./config.ts";
 import { ChatView, promptAnchor } from "./chat-view.ts";
 import { addSettings } from "./settings.ts";
 import { Images, ToolCard, ToolDisplay, ToolDisplays, nothing, toolStateOf, toolView } from "./tools.ts";
+import { keptByThread } from "./kept.ts";
 import type { Piece } from "./tools.ts";
 
 /*
@@ -82,6 +103,10 @@ import type { Piece } from "./tools.ts";
 
 /** No entries: one array, so a prop given it stays equal from one draw to the next. */
 const NONE: readonly never[] = Object.freeze([]);
+/** How many threads' choices of what is open, and calls' first-seen times, are kept: the latest visited. */
+const CHOSEN_THREADS = 50;
+/** How many calls' first-seen times a thread keeps: the latest drawn, the running ones among them. */
+const SEEN_CALLS = 500;
 
 /** A prompt's text as written: its text parts, a blank line between them. */
 const textOf = (content: ChatUserProps["content"]): string =>
@@ -712,14 +737,21 @@ export default defineWebPlugin({
   config: ChatConfig,
   requires: { client: Client, threads: Threads, router: Router, slots: Slots, webPlugins: WebPlugins, notify: Notify },
   setup: ({ client, threads, router, slots, webPlugins, notify }, plugin) => {
-    // Expanded/collapsed choices survive re-renders and session switches while the plugin runs: one atom per
-    // disclosure, so opening one draws only what shows it.
-    const expanded = new Map<string, State<boolean | undefined>>();
-    const openState = (key: string) => {
-      let found = expanded.get(key);
-      if (found === undefined) expanded.set(key, (found = state<boolean | undefined>(undefined)));
-      return found;
-    };
+    // The reader's choices of what is open survive draws (a turn left out and drawn again) and thread switches while the
+    // plugin runs. They are plain data, the lately visited threads' (`keptByThread`); each disclosure drawn reads them
+    // through an atom of its own, so opening one draws only what shows it, and the registry lets it go once undrawn.
+    const choices = keptByThread<boolean>(CHOSEN_THREADS);
+    const disclosure = Atom.family((id: string) => {
+      const [thread, key] = JSON.parse(id) as [string, string];
+      return Atom.writable(
+        () => choices.get(thread, key),
+        (context, open: boolean | undefined) => {
+          if (open !== undefined) choices.set(thread, key, open);
+          context.setSelf(open);
+        },
+      );
+    });
+    const openState = (key: string) => disclosure(JSON.stringify([threads.activeId() ?? "", key]));
     let projector = createProjector();
     let projectedFor: string | undefined;
     const transcript = memo(() => {
@@ -737,20 +769,24 @@ export default defineWebPlugin({
     const findOpen = state<(() => void) | undefined>(undefined);
     const setFind = (open: (() => void) | undefined) => set(findOpen, () => open);
     const now = createNow(1000, threads.busy);
-    // A call's start, kept across its streamed and logged rows so its timer does not restart when the message lands.
-    const firstSeen = new Map<string, number>();
+    // A call's start, kept across its streamed and logged rows so its timer does not restart when the message lands: the
+    // calls drawn lately, by thread (a streamed call's place, `before`, is its thread's own).
+    const firstSeen = keptByThread<number>(CHOSEN_THREADS, SEEN_CALLS);
     const chat: Chat = {
       threads,
       router,
       config: plugin.config,
       turns: () => transcript().turns,
       isOpen: (key, fallback) => get(openState(key)) ?? fallback,
-      toggle: (key, fallback) => set(openState(key), (open) => !(open ?? fallback)),
+      toggle: (key, fallback) => {
+        const open = openState(key);
+        set(open, !(peek(open) ?? fallback));
+      },
       pending,
       seen: (id, before) => {
-        let at = firstSeen.get(id) ?? (before === undefined ? undefined : firstSeen.get(before));
-        if (at === undefined) at = Date.now();
-        firstSeen.set(id, at);
+        const thread = untrack(threads.activeId) ?? "";
+        const at = firstSeen.get(thread, id) ?? (before === undefined ? undefined : firstSeen.get(thread, before)) ?? Date.now();
+        firstSeen.set(thread, id, at);
         return at;
       },
       now,
