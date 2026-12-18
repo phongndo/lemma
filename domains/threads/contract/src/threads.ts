@@ -184,6 +184,12 @@ export interface PromptAnswer {
  */
 export interface ThreadWait {
   readonly waiting: (sessionId: string) => string | undefined;
+  /**
+   * Whether it has heard what waits yet, reactive. Until it has, a thread that waited before the page loaded may not
+   * show as waiting. `threads.notifications` tells nothing until every item has heard, so it does not take such a wait
+   * for news. An item without it has heard from the start.
+   */
+  readonly loaded?: () => boolean;
 }
 
 export const ThreadWaits = defineSlot<ThreadWait>("thread.waits");

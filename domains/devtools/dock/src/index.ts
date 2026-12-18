@@ -2,7 +2,7 @@ import { dragEdge } from "@lemma/web/drag";
 import { radioGroupKey, typing, withKeys } from "@lemma/web/keys";
 import { shownKeys, Actions } from "@lemma/actions";
 import { Docks } from "@lemma/frame";
-import { Client, HostPlugins, Router, Slots, WebPlugins, defineWebPlugin, Contained, effect, get, local, peek, ref, set, signal, view } from "@lemma/web";
+import { Client, HostPlugins, Router, Slots, WebPlugins, defineWebPlugin, Contained, effect, get, local, peek, ref, set, ownSignal, view } from "@lemma/web";
 import { Devtools, DEVTOOLS_CONTRACT, DevtoolsActionIds, DevtoolsPanels } from "@lemma/devtools/web";
 import type { DevtoolsService } from "@lemma/devtools/web";
 import { iconView, XIcon } from "@lemma/look";
@@ -50,9 +50,9 @@ export default defineWebPlugin({
   provides: { devtools: Devtools },
   setup: ({ slots, router, client, webPlugins, host }, plugin) => {
     const saved = load();
-    const [open, setOpen] = signal(saved.open);
-    const [panel, setPanel] = signal(saved.panel);
-    const [height, setHeight] = signal(saved.height);
+    const [open, setOpen] = ownSignal(saved.open);
+    const [panel, setPanel] = ownSignal(saved.panel);
+    const [height, setHeight] = ownSignal(saved.height);
     effect(() => {
       try {
         sessionStorage.setItem(STATE_KEY, JSON.stringify({ open: open(), panel: panel(), height: height() }));

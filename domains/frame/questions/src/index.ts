@@ -22,6 +22,7 @@ export default defineWebPlugin({
         const request = interactions.open().find((open) => open.origin === `session:${sessionId}`);
         return request === undefined ? undefined : request.type === "ask" ? "Needs input" : "Needs approval";
       },
+      loaded: interactions.loaded,
     });
   },
 });

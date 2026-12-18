@@ -1,4 +1,4 @@
-import { batch, effect, memo, on, signal, untrack } from "@lemma/web";
+import { batch, effect, memo, on, ownSignal, untrack } from "@lemma/web";
 import type { Accessor, ClientService } from "@lemma/web";
 import { isHostError } from "@lemma/contracts";
 import { AgentChannels } from "@lemma/agent";
@@ -78,21 +78,21 @@ export const followOpen = (
   threads: { readonly activeId: Accessor<string | undefined>; readonly active: Accessor<SessionInfo | undefined> },
 ): OpenThread => {
   // Event arrays and streaming drafts change often and are replaced wholesale.
-  const [events, setEvents] = signal<readonly SessionEvent[]>([], { equals: false });
+  const [events, setEvents] = ownSignal<readonly SessionEvent[]>([], { equals: false });
   // Set again on every `subscribed` (a reconnect, a plugin withdrawn): a state that says the same is no change.
-  const [log, setLog] = signal<LogState>({ loaded: true }, { equals: (a, b) => a.loaded === b.loaded && a.error === b.error });
+  const [log, setLog] = ownSignal<LogState>({ loaded: true }, { equals: (a, b) => a.loaded === b.loaded && a.error === b.error });
   /** The open thread's drafts and running tools' output: only the thread shown keeps them, and opening one asks the agent for its own. */
-  const [live, setLive] = signal<LiveState>(emptyLive);
+  const [live, setLive] = ownSignal<LiveState>(emptyLive);
   /** What is over of the open thread's live output: its log's events noted as they are appended, and the turns the agent ended. */
   let finished: Finished = createFinished();
   /** The open thread's queue as the agent last reported it, with its revision: an older report never replaces a newer. */
-  const [queue, setQueue] = signal<KnownQueue>();
+  const [queue, setQueue] = ownSignal<KnownQueue | undefined>(undefined);
   /**
    * Prompts that left the open thread's queue and may not be in its log yet, which reaches the page on a channel of
    * its own: they still wait (`waitingPrompts`) until the log has them, or for `LEAVING_MS`. Not the ones withdrawn
    * here (`withdrawn`), which are gone.
    */
-  const [leaving, setLeaving] = signal<readonly QueuedPrompt[]>([]);
+  const [leaving, setLeaving] = ownSignal<readonly QueuedPrompt[]>([]);
   let withdrawn = new Set<string>();
   const reportQueue = (report: KnownQueue) => {
     const known = queue();

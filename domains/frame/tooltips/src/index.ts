@@ -1,5 +1,5 @@
 import { Layers } from "@lemma/frame";
-import { Portal, Slots, defineWebPlugin, ref, signal, view } from "@lemma/web";
+import { Portal, Slots, defineWebPlugin, ref, ownSignal, view } from "@lemma/web";
 import styles from "./tooltips.css?inline";
 
 const DELAY = 450;
@@ -31,7 +31,7 @@ export default defineWebPlugin({
   styles,
   requires: { slots: Slots },
   setup: ({ slots }, plugin) => {
-    const [tip, setTip] = signal<Tip | undefined>();
+    const [tip, setTip] = ownSignal<Tip | undefined>(undefined);
     let shown = 0;
     let timer: number | undefined;
     let target: HTMLElement | undefined;

@@ -16,7 +16,7 @@ import {
   peek,
   ref,
   set,
-  signal,
+  ownSignal,
   Slots,
   untrack,
   view,
@@ -217,7 +217,7 @@ export default defineWebPlugin({
     const pages = createPages();
     const search = () => plugin.config.search;
     /** The address bar of the browser shown, while one is. */
-    const [bar, setBar] = signal<HTMLInputElement>();
+    const [bar, setBar] = ownSignal<HTMLInputElement | undefined>(undefined);
     const holdBar = (input: HTMLInputElement) => {
       setBar(input);
       return () => {

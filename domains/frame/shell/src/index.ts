@@ -3,7 +3,7 @@ import { dragEdge } from "@lemma/web/drag";
 import { onLookChange, tokenColor } from "@lemma/web/paint";
 import { Actions } from "@lemma/actions";
 import { Docks, FRAME_CONTRACT, Layers, Layout, MainRegion, SidebarRegion, nothingFocused } from "@lemma/frame";
-import { Contained, Each, Root, Slots, afterDraw, defineWebPlugin, effect, ref, signal, untrack, view } from "@lemma/web";
+import { Contained, Each, Root, Slots, afterDraw, defineWebPlugin, effect, ref, ownSignal, untrack, view } from "@lemma/web";
 import { iconView } from "@lemma/look";
 import styles from "./shell.css?inline";
 
@@ -56,13 +56,13 @@ export default defineWebPlugin({
   requires: { slots: Slots },
   provides: { layout: Layout },
   setup: ({ slots }, plugin) => {
-    const [drawer, setDrawer] = signal(false);
+    const [drawer, setDrawer] = ownSignal(false);
     // The chosen width survives a narrower window; only the displayed width is clamped.
-    const [chosen, setChosen] = signal(Number(load(WIDTH_KEY)) || DEFAULT_WIDTH);
-    const [viewport, setViewport] = signal(window.innerWidth);
-    const [collapsed, setCollapsed] = signal(load(COLLAPSED_KEY) === "1");
-    const [resizing, setResizing] = signal(false);
-    const [titlebar, setTitlebar] = signal(controlsOverlay?.visible === true);
+    const [chosen, setChosen] = ownSignal(Number(load(WIDTH_KEY)) || DEFAULT_WIDTH);
+    const [viewport, setViewport] = ownSignal(window.innerWidth);
+    const [collapsed, setCollapsed] = ownSignal(load(COLLAPSED_KEY) === "1");
+    const [resizing, setResizing] = ownSignal(false);
+    const [titlebar, setTitlebar] = ownSignal(controlsOverlay?.visible === true);
     // The window's controls look like the heads they sit in: the page's background and muted text, as its look changes.
     if (titleBarBridge !== undefined) {
       const bridge = titleBarBridge;
@@ -71,7 +71,7 @@ export default defineWebPlugin({
       plugin.onCleanup(onLookChange(tell));
     }
     const narrowQuery = window.matchMedia(NARROW);
-    const [narrow, setNarrow] = signal(narrowQuery.matches);
+    const [narrow, setNarrow] = ownSignal(narrowQuery.matches);
     plugin.listen(narrowQuery, "change", () => {
       setNarrow(narrowQuery.matches);
       // Wide again, the sidebar is in place, so no drawer is open over the page.

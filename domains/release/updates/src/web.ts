@@ -5,7 +5,7 @@ import { INSTALLER_TITLES, ReleaseChannels } from "@lemma/release";
 import type { Channel, ReleaseStatus } from "@lemma/release";
 import { SettingsGroups, SettingsSections, configSetting } from "@lemma/settings";
 import type { SettingsEntry } from "@lemma/settings";
-import { Client, HostPlugins, Notify, Slots, defineWebPlugin, memo, signal, view } from "@lemma/web";
+import { Client, HostPlugins, Notify, Slots, defineWebPlugin, memo, ownSignal, view } from "@lemma/web";
 import type { LiveH } from "@lemma/web";
 
 const SECTION = "about";
@@ -50,9 +50,9 @@ export default defineWebPlugin({
   id: "release.updates",
   requires: { slots: Slots, client: Client, notify: Notify, host: HostPlugins },
   setup: ({ slots, client, notify, host }, plugin) => {
-    const [status, setStatus] = signal<ReleaseStatus>();
-    const [updating, setUpdating] = signal<Updating>();
-    const [checking, setChecking] = signal(false);
+    const [status, setStatus] = ownSignal<ReleaseStatus | undefined>(undefined);
+    const [updating, setUpdating] = ownSignal<Updating | undefined>(undefined);
+    const [checking, setChecking] = ownSignal(false);
     const checks = configSetting<boolean>(host, notify, plugin.id, "check");
 
     // The status is asked for on each connection and every so often, and a check here answers with one too. Each ask

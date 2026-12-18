@@ -19,7 +19,7 @@ import {
   peek,
   ref,
   set,
-  signal,
+  ownSignal,
   stateOf,
   untrack,
   view,
@@ -189,7 +189,7 @@ export function createInspector(deps: {
   const viewOf = (tab: Tab) => views().find((item) => item.id === tab.view);
   const shows: Shows = (tab) => viewOf(tab) !== undefined;
 
-  const [panes, setPanes] = signal<Panes>(readPanes(loadJson<unknown>(PANES_KEY, {}, (_value): _value is unknown => true)));
+  const [panes, setPanes] = ownSignal<Panes>(readPanes(loadJson<unknown>(PANES_KEY, {}, (_value): _value is unknown => true)));
   effect(on(panes, (next) => save(PANES_KEY, JSON.stringify(next)), { defer: true }));
   // A thread with tabs in its pane (a browser page, a trace) is kept, though nothing has been sent in it yet.
   slots.add(ThreadHolds, { id: "thread-view.pane", holds: (thread) => paneOf(panes(), thread).tabs.length > 0 });

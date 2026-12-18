@@ -8,7 +8,7 @@ import type { SessionInfo, SessionMarks, SessionsChange } from "@lemma/sessions"
 import { applySessionsChange, isBlank, Threads, THREADS_CONTRACT, trackTurn, upsertSession } from "@lemma/threads";
 import type { PromptAnswer } from "@lemma/threads";
 import { PluginsFacts } from "@lemma/settings";
-import { batch, Client, defineWebPlugin, effect, memo, Notify, Router, signal, Slots } from "@lemma/web";
+import { batch, Client, defineWebPlugin, effect, memo, Notify, Router, ownSignal, Slots } from "@lemma/web";
 import { plural } from "@lemma/web/format";
 import { createAttention } from "./attention.ts";
 import { manageBlankThreads } from "./blank.ts";
@@ -44,11 +44,11 @@ export default defineWebPlugin({
   requires: { client: Client, notify: Notify, router: Router, slots: Slots },
   provides: { threads: Threads },
   setup: ({ client, notify, router, slots }, plugin) => {
-    const [list, setList] = signal<readonly SessionInfo[]>([]);
-    const [loaded, setLoaded] = signal(false);
-    const [running, setRunning] = signal<readonly string[]>([]);
+    const [list, setList] = ownSignal<readonly SessionInfo[]>([]);
+    const [loaded, setLoaded] = ownSignal(false);
+    const [running, setRunning] = ownSignal<readonly string[]>([]);
     /** Each thread's last prompt a plugin answered instead of placing it, by the thread it shows in (`""`: the new-thread page's). */
-    const [answers, setAnswers] = signal<ReadonlyMap<string, PromptAnswer>>(new Map());
+    const [answers, setAnswers] = ownSignal<ReadonlyMap<string, PromptAnswer>>(new Map());
     const answered = (answer: PromptAnswer) => setAnswers((all) => new Map(all).set(answer.sessionId, answer));
     /** The answers shown in these threads go: a prompt was sent from or to them, or the person dismissed it. */
     const unanswer = (...ids: readonly string[]) =>
@@ -59,7 +59,7 @@ export default defineWebPlugin({
         return next;
       });
     /** The threads a prompt is on its way to, until the agent takes or refuses it: how many to each. */
-    const [placing, setPlacing] = signal<ReadonlyMap<string, number>>(new Map());
+    const [placing, setPlacing] = ownSignal<ReadonlyMap<string, number>>(new Map());
     const place = (sessionId: string, by: 1 | -1) =>
       setPlacing((all) => {
         const next = new Map(all);
@@ -68,7 +68,7 @@ export default defineWebPlugin({
         else next.delete(sessionId);
         return next;
       });
-    const [pendingCwd, setPendingCwd] = signal<string>();
+    const [pendingCwd, setPendingCwd] = ownSignal<string | undefined>(undefined);
     const drafts = createDrafts(plugin, { list, loaded });
 
     /** The thread the address names; another page (settings) keeps the one it was opened over. */
@@ -105,7 +105,7 @@ export default defineWebPlugin({
 
     const upsert = (info: SessionInfo) => setList((threads) => upsertSession(threads, info));
     /** Sessions deleted while the page is open. */
-    const [removed, setRemoved] = signal<ReadonlySet<string>>(new Set());
+    const [removed, setRemoved] = ownSignal<ReadonlySet<string>>(new Set());
     // A deleted session's address leaves for a new thread whenever the page shows it: at once, or on coming back to it
     // (closing settings opened over it, back and forward).
     effect(() => {

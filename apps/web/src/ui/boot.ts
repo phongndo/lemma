@@ -368,7 +368,8 @@ export async function boot(options: BootOptions): Promise<void> {
   let bootProblems = [...first.problems, ...first.errors];
   if (made !== undefined && Exit.isSuccess(made)) {
     composition = initial;
-    planned = JSON.stringify([initial, hostHalves().key]);
+    // As in `apply`: with a file to try again, the next apply loads it again, though the rows are the same.
+    planned = first.retry ? undefined : JSON.stringify([initial, hostHalves().key]);
   } else {
     // Rows or files that keep the app's own frame from starting still leave the app as shipped.
     if (made !== undefined) bootProblems = [...bootProblems, ...describeFailure(made.cause)];

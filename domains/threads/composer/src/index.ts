@@ -59,7 +59,7 @@ import {
   peek,
   ref,
   set,
-  signal,
+  ownSignal,
   untrack,
   view,
 } from "@lemma/web";
@@ -1209,8 +1209,8 @@ export default defineWebPlugin({
   config: ComposerConfig,
   requires: { client: Client, threads: Threads, models: Models, workspace: Workspace, notify: Notify, slots: Slots, router: Router, webPlugins: WebPlugins },
   setup: (use, plugin) => {
-    const [focus, setFocus] = signal<() => void>();
-    const [queueOpen, setQueueOpen] = signal(true);
+    const [focus, setFocus] = ownSignal<(() => void) | undefined>(undefined);
+    const [queueOpen, setQueueOpen] = ownSignal(true);
     const drafts = draftsOf(use.threads);
     // The plugin's, not a composer's: a send goes on, and a refused prompt comes back to its draft, while no composer shows.
     const [sends, setSends] = own(noSends);

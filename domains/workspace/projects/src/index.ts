@@ -8,7 +8,7 @@ import { ActionMenu, dialogOpen, Dialogs, Layers, menuActions } from "@lemma/fra
 import { Settings, SettingsGroups, SettingsSections } from "@lemma/settings";
 import type { SettingsEntry, SettingsGroup } from "@lemma/settings";
 import { Threads, threadCount } from "@lemma/threads";
-import { Client, Contained, defineWebPlugin, effect, get, local, memo, on, owned, peek, ref, set, signal, Slots, untrack, view } from "@lemma/web";
+import { Client, Contained, defineWebPlugin, effect, get, local, memo, on, owned, peek, ref, set, ownSignal, Slots, untrack, view } from "@lemma/web";
 import type { Content, LiveH, SlotItem, SlotsService, ClientService, WebPluginContext } from "@lemma/web";
 import type { ThreadsService } from "@lemma/threads";
 import type { WorkspaceService } from "@lemma/workspace/web";
@@ -385,7 +385,7 @@ export default defineWebPlugin({
     // The project's worktrees, as git lists them and as its threads worked in them: asked again when the project changes,
     // and when one of them comes or goes (removed or made again). Each listed is placed, so its menu knows whether it is
     // there to work in or remove, or gone and to restore. An answer for a project no longer shown is dropped.
-    const [listed, setListed] = signal<{ readonly project: string; readonly worktrees: readonly Worktree[] }>();
+    const [listed, setListed] = ownSignal<{ readonly project: string; readonly worktrees: readonly Worktree[] } | undefined>(undefined);
     /** Which of the project's worktrees are there, as one string: it changes only when one of them comes or goes. */
     const presence = memo(() => {
       const project = current();

@@ -1,4 +1,4 @@
-import { currentOwner, effect, get, local, onCleanup, owned, peek, ref, root, runWithOwner, set, signal, state, stateOf, untrack, view } from "@lemma/web";
+import { currentOwner, effect, get, local, onCleanup, owned, peek, ref, root, runWithOwner, set, ownSignal, state, stateOf, untrack, view } from "@lemma/web";
 import type { Accessor, LiveH, Owner, Setter, State } from "@lemma/web";
 import { loadJson, recordOf, save } from "@lemma/web/storage";
 import { BLANK, LOADING, failureOf, isLoading, loadAfter } from "./load.ts";
@@ -257,8 +257,8 @@ const framedPage = (tab: string, start: string | undefined, remember: Remember):
 export function createPages() {
   /** The pages' maker: each page is made in a root of its own under it, which ends as its tab closes, or with it. */
   const owner = currentOwner();
-  const [list, setList] = signal<readonly Page[]>([]);
-  const [saved, setSaved] = signal<Readonly<Record<string, string>>>(
+  const [list, setList] = ownSignal<readonly Page[]>([]);
+  const [saved, setSaved] = ownSignal<Readonly<Record<string, string>>>(
     loadJson(
       PAGES_KEY,
       {},

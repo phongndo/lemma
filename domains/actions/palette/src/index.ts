@@ -24,7 +24,7 @@ import {
   on,
   onCleanup,
   ref,
-  signal,
+  ownSignal,
   signalOf,
   untrack,
   view,
@@ -698,7 +698,7 @@ export default defineWebPlugin({
     });
     // The palette while it shows: made as it opens, under this effect's run, which its closing ends. Each opening is
     // one of its own, at the action it was opened for (its subject).
-    const [drawn, setDrawn] = signal<((h: LiveH) => Content) | undefined>(undefined);
+    const [drawn, setDrawn] = ownSignal<((h: LiveH) => Content) | undefined>(undefined);
     const opening = memo(() => dialogOpen(dialogs.state(), DIALOG));
     effect(() => {
       const open = opening();

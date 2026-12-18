@@ -8,7 +8,7 @@ import type { PaletteItem } from "@lemma/actions";
 import { SectionIds, SettingsGroups } from "@lemma/settings";
 import type { SettingsEntry } from "@lemma/settings";
 import { ComposerControls, PromptCommands, ThreadsActionIds } from "@lemma/threads";
-import { defineWebPlugin, get, latest, local, peek, ref, set, signal, Slots, view } from "@lemma/web";
+import { defineWebPlugin, get, latest, local, peek, ref, set, ownSignal, Slots, view } from "@lemma/web";
 import type { Accessor, Content, LiveH, LiveModel, Setter, SlotComponent } from "@lemma/web";
 import { matchesKeys, withKeys } from "@lemma/web/keys";
 import type { ModelsService } from "@lemma/llm/web";
@@ -439,8 +439,8 @@ export default defineWebPlugin({
   setup: ({ models, slots }, plugin) => {
     const logoView = makeLogos();
     // The composer's pickers, opened by their actions while they are drawn (the reasoning one, while the model reasons).
-    const [open, setOpen] = signal<() => void>();
-    const [openThinking, setOpenThinking] = signal<() => void>();
+    const [open, setOpen] = ownSignal<(() => void) | undefined>(undefined);
+    const [openThinking, setOpenThinking] = ownSignal<(() => void) | undefined>(undefined);
     const keep =
       (current: Accessor<(() => void) | undefined>, change: Setter<(() => void) | undefined>): Controller =>
       (handle) => {

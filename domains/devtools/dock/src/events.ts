@@ -1,4 +1,4 @@
-import { effect, on, signal } from "@lemma/web";
+import { effect, on, ownSignal } from "@lemma/web";
 import type { ConnectionStatus } from "@lemma/client";
 import { AgentChannels } from "@lemma/agent";
 import { CommandChannels } from "@lemma/commands";
@@ -147,7 +147,7 @@ export function hostEventsPanel(
   following: Accessor<boolean>,
   onCleanup: (fn: () => void) => void,
 ): SlotItem<DevtoolsPanel> {
-  const [lines, setLines] = signal<readonly Line[]>([]);
+  const [lines, setLines] = ownSignal<readonly Line[]>([]);
   let seq = 0;
   /** The `seq` of the last line heard when the log was cleared. */
   let cleared = 0;

@@ -1,7 +1,7 @@
 import { Dialog } from "@lemma/look";
 import { ThreadRoute } from "@lemma/sessions";
 import type { ThreadViewProps } from "@lemma/threads";
-import { effect, latest, memo, onCleanup, owned, ref, signal, view } from "@lemma/web";
+import { effect, latest, memo, onCleanup, owned, ref, ownSignal, view } from "@lemma/web";
 import type { Accessor, RouterService, WebPluginContext } from "@lemma/web";
 import { loadJson, recordOf, save } from "@lemma/web/storage";
 import { generation } from "./frame.ts";
@@ -70,7 +70,7 @@ export function createPages(deps: {
   readonly listen: (target: EventTarget, type: string, listener: (event: Event) => void) => void;
 }): Pages {
   const { router } = deps;
-  const [drawn, setDrawn] = signal<readonly DrawnPage[]>([]);
+  const [drawn, setDrawn] = ownSignal<readonly DrawnPage[]>([]);
   let heights = loadHeights();
   /** Heights taken since they were last stored. */
   let changes: HeightChange[] = [];
@@ -81,13 +81,13 @@ export function createPages(deps: {
     changes = [];
     save(HEIGHTS_KEY, JSON.stringify(heights));
   };
-  const [tabs, setTabs] = signal(loadTabs());
-  const [waiting, setWaiting] = signal<Pending>(NOT_PENDING);
+  const [tabs, setTabs] = ownSignal(loadTabs());
+  const [waiting, setWaiting] = ownSignal<Pending>(NOT_PENDING);
   const movePending = (event: PendingEvent) => setWaiting((current) => pendingAfter(current, event));
   const pending = memo(() => pendingKey(waiting()));
   /** Each open in the pane, numbered, so its time lets go only what it opened. */
   let opens = 0;
-  const [viewing, view] = signal<DrawnPage>();
+  const [viewing, view] = ownSignal<DrawnPage | undefined>(undefined);
   deps.listen(window, "storage", (event) => {
     const { key } = event as StorageEvent;
     if (key === HEIGHTS_KEY) heights = mergeHeights(loadHeights(), changes);

@@ -4,7 +4,7 @@ import { stepFor } from "@lemma/web/keys";
 import { sessionTitle, threadCount, ThreadWaits, waitingOn } from "@lemma/threads";
 import type { ThreadsService } from "@lemma/threads";
 import type { WorkspaceService } from "@lemma/workspace/web";
-import { get, latest, local, memo, owned, ref, set, signal, view } from "@lemma/web";
+import { get, latest, local, memo, owned, ref, set, ownSignal, view } from "@lemma/web";
 import type { Content, LiveH, SlotsService, WebPluginContext } from "@lemma/web";
 import {
   AgentIcon,
@@ -67,8 +67,8 @@ export interface Selection {
 }
 
 export const createSelection = (): Selection => {
-  const [selected, setSelected] = signal<ReadonlySet<string>>(new Set());
-  const [anchor, setAnchor] = signal<string>();
+  const [selected, setSelected] = ownSignal<ReadonlySet<string>>(new Set());
+  const [anchor, setAnchor] = ownSignal<string | undefined>(undefined);
   let base: ReadonlySet<string> = new Set();
   const settle = (next: ReadonlySet<string>, from: string | undefined) => {
     setSelected(next);

@@ -38,7 +38,7 @@ import {
   ref,
   Router,
   set,
-  signal,
+  ownSignal,
   Slots,
   untrack,
   view,
@@ -97,7 +97,7 @@ export default defineWebPlugin({
      * The thread card (`ThreadCard`), over an open thread's chat: closed at first, so it covers none of it until asked,
      * and open over the thread it was asked on only (`Card`): another thread shown closes it.
      */
-    const [card, setCard] = signal<Card>(CLOSED);
+    const [card, setCard] = ownSignal<Card>(CLOSED);
     const moveCard = (event: CardEvent) => setCard(cardAfter(untrack(card), event));
     watch(threads.activeId, (sessionId) => moveCard({ _tag: "ThreadShown", sessionId }), { defer: true });
     const toggleCard = () => moveCard({ _tag: "Toggled", sessionId: untrack(threads.activeId) });
@@ -114,7 +114,7 @@ export default defineWebPlugin({
     /** An open thread with something sent: what the card is of (a new one has its start line instead). */
     const started = () => threads.activeId() !== undefined && !threads.blank();
     /** Thread pages drawn: the pane's keys work only where it is, not over Settings, say. */
-    const [drawn, setDrawn] = signal(0);
+    const [drawn, setDrawn] = ownSignal(0);
     /** The pane can open here: a thread's page is drawn, with views for its tabs. */
     /**
      * The address names a thread's page. A page draws a task after the address changes, so this, not `drawn` alone,
@@ -444,7 +444,7 @@ export default defineWebPlugin({
 
     /** The inspection pane's share of the page once its edge is dragged, kept across reloads; the page narrows it to leave the chat room. */
     const kept = Number(load(SHARE_KEY));
-    const [share, setShare] = signal<number | undefined>(kept > 0 && kept < 1 ? kept : undefined);
+    const [share, setShare] = ownSignal<number | undefined>(kept > 0 && kept < 1 ? kept : undefined);
     const resetShare = () => {
       setShare(undefined);
       save(SHARE_KEY, undefined);

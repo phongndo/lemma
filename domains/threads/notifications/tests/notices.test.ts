@@ -4,11 +4,13 @@ import { Layers } from "@lemma/frame";
 import { SettingRowPart } from "@lemma/look";
 import type { SettingRowProps } from "@lemma/look";
 import { SettingsGroups } from "@lemma/settings";
+import { ThreadWaits } from "@lemma/threads";
 import type { ThreadAttention } from "@lemma/threads";
 import type { SessionInfo } from "@lemma/sessions";
 import { batch, extendWebPlugin, get, island, pageState, providePageSlots, root, set, state, view } from "@lemma/web";
 import type { Island, Slot, SlotItem, SlotsService, WebPluginContext, WebPluginDefinition } from "@lemma/web";
 import notifications from "../src/index.ts";
+import { SETTLE_MS } from "../src/model.ts";
 
 /** Slots over plain atoms, which the plugin adds to and the test draws from. */
 const fakeSlots = () => {
@@ -105,7 +107,7 @@ const start = () => {
   document.body.append(element);
   shown.push(island(Page, {}, element));
   const notices = () => [...element.querySelectorAll<HTMLElement>(".thread-notice")];
-  return { element, loaded, list, attention, activeId, selected, timers, notices };
+  return { element, slots, loaded, list, attention, activeId, selected, timers, notices };
 };
 
 describe("thread notices", () => {
@@ -120,6 +122,60 @@ describe("thread notices", () => {
     await Promise.resolve();
     expect(notices()).toHaveLength(0);
     // Then b begins waiting: that is news.
+    set(
+      attention,
+      new Map([
+        ["a", waiting(1)],
+        ["b", waiting(2)],
+      ]),
+    );
+    await vi.waitFor(() => expect(notices()).toHaveLength(1));
+    expect(notices()[0]!.querySelector(".thread-notice-title")?.textContent).toBe("Asks now");
+  });
+
+  test("take what a source of waits hears after the list loads as what was so before the page", async () => {
+    const { slots, loaded, list, attention, notices } = start();
+    const heard = state(false);
+    slots.add(ThreadWaits, { id: "test.waits", waiting: () => undefined, loaded: () => get(heard) });
+    batch(() => {
+      set(list, [session("a", "Waiting from before"), session("b", "Asks now")]);
+      set(loaded, true);
+    });
+    await Promise.resolve();
+    // The source hears after the list (the ask tool's list, the host's questions): a has waited since before this page.
+    batch(() => {
+      set(attention, new Map([["a", waiting(1)]]));
+      set(heard, true);
+    });
+    await Promise.resolve();
+    expect(notices()).toHaveLength(0);
+    // Then b begins waiting: that is news.
+    set(
+      attention,
+      new Map([
+        ["a", waiting(1)],
+        ["b", waiting(2)],
+      ]),
+    );
+    await vi.waitFor(() => expect(notices()).toHaveLength(1));
+    expect(notices()[0]!.querySelector(".thread-notice-title")?.textContent).toBe("Asks now");
+  });
+
+  test("wait for a source of waits that never hears only until the settling is overdue", async () => {
+    const { slots, loaded, list, attention, timers, notices } = start();
+    slots.add(ThreadWaits, { id: "test.waits", waiting: () => undefined, loaded: () => false });
+    batch(() => {
+      set(list, [session("a", "Waiting from before"), session("b", "Asks now")]);
+      set(loaded, true);
+    });
+    // While the source may yet hear, what shows was so before the page.
+    set(attention, new Map([["a", waiting(1)]]));
+    await Promise.resolve();
+    expect(notices()).toHaveLength(0);
+    const settling = timers.filter((timer) => timer.ms === SETTLE_MS && !timer.stopped);
+    expect(settling).toHaveLength(1);
+    settling[0]!.run();
+    // What arrives after the settling is told.
     set(
       attention,
       new Map([

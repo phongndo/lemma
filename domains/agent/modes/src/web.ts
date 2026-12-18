@@ -4,7 +4,7 @@ import { ThreadCard, Threads, ThreadStart, TurnOptionSources } from "@lemma/thre
 import { CheckIcon, ChevronDownIcon, Popover, SettingRow, SlidersIcon } from "@lemma/look";
 import { SectionIds, SettingsGroups } from "@lemma/settings";
 import type { SettingsEntry } from "@lemma/settings";
-import { Client, Slots, defineWebPlugin, effect, memo, on, signal, view } from "@lemma/web";
+import { Client, Slots, defineWebPlugin, effect, memo, on, ownSignal, view } from "@lemma/web";
 import type { LiveH } from "@lemma/web";
 import { load, save } from "@lemma/web/storage";
 import { ModeChannels, MODES_PLUGIN, offeredFor } from "@lemma/agent";
@@ -35,7 +35,7 @@ export default defineWebPlugin({
   styles,
   requires: { client: Client, threads: Threads, models: Models, slots: Slots },
   setup: ({ client, threads, models, slots }, plugin) => {
-    const [next, setNext] = signal<string | undefined>(load(NEXT_KEY));
+    const [next, setNext] = ownSignal<string | undefined>(load(NEXT_KEY));
 
     // The host's modes for each directory, filed under the one asked about, so a late answer for one directory never
     // shows for another. A directory asked about again shows what it had meanwhile; one whose list failed shows none,
