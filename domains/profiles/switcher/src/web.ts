@@ -4,14 +4,33 @@ import { Dialogs, Layers } from "@lemma/frame";
 import { SettingsGroups, SettingsMenu, SettingsRoute, SettingsSections } from "@lemma/settings";
 import { Dialog, filled, iconView, identicon, MenuItem, PlusIcon, Popover } from "@lemma/look";
 import { copyAndTell } from "@lemma/web/clipboard";
-import { Client, defineWebPlugin, get, latest, local, memo, Notify, owned, ref, Router, set, signal, Slots, untrack, view } from "@lemma/web";
+import {
+  batch,
+  Client,
+  currentOwner,
+  defineWebPlugin,
+  effect,
+  get,
+  latest,
+  local,
+  memo,
+  Notify,
+  owned,
+  ref,
+  Router,
+  set,
+  Slots,
+  stateOf,
+  untrack,
+  view,
+} from "@lemma/web";
 import type { Content, LiveH } from "@lemma/web";
 import { errorMessage } from "@lemma/contracts";
+import { beginOp, closed, DELETE_DIALOG, dialogId, endOp, listingAnswered, listingAsked, NEW_DIALOG, opOf, reconcileDialog, unlisted } from "./ops.ts";
+import type { Listing, ProfileOp, ProfileOps, ProfilesDialog } from "./ops.ts";
 import styles from "./web.css?inline";
 
 const SECTION = "profiles";
-const NEW_DIALOG = "profiles.new";
-const DELETE_DIALOG = "profiles.delete";
 
 /**
  * The desktop app's bridge (`window.lemmaDesktop`, `apps/desktop/src/preload.cjs`), in its window: a profile opens in a
@@ -99,26 +118,66 @@ export default defineWebPlugin({
   styles,
   requires: { client: Client, slots: Slots, router: Router, notify: Notify, dialogs: Dialogs },
   setup: ({ client, slots, router, notify, dialogs }, plugin) => {
-    const [profiles, setProfiles] = signal<readonly ProfileInfo[]>([]);
+    // The plugin's own: they end when it stops.
+    const owner = currentOwner()!;
+    const listing = stateOf<Listing>(owner, unlisted);
+    /** Numbers the listings asked for, and the profiles' ops. */
+    let seq = 0;
     /** Lists them again: when the page connects, the menu opens, the section shows, and after one was changed. */
     const refresh = plugin.action("list profiles", async () => {
+      const asked = ++seq;
+      set(listing, (now) => listingAsked(now, asked));
       // A host without the list (the plugin off there) has no other profile to show.
-      setProfiles(await client.channel.call(ProfileChannels.list, undefined).catch(() => []));
+      const listed = await client.channel.call(ProfileChannels.list, undefined).catch(() => []);
+      set(listing, (now) => listingAnswered(now, asked, listed));
     });
     plugin.onCleanup(client.onConnect(refresh));
+    const profiles = memo(() => get(listing).profiles);
     const current = () => profiles().find((profile) => profile.current);
     const named = (name: string) => profiles().find((profile) => profile.name === name);
 
-    /** The profile being opened, and the one whose host is being stopped. */
-    const [opening, setOpening] = signal<string | undefined>();
-    const [stopping, setStopping] = signal<string | undefined>();
+    /** What runs for each profile: one thing at a time, so a profile is never opened or stopped twice at once. */
+    const ops = stateOf<ProfileOps>(owner, new Map());
+    const opFor = (name: string): ProfileOp => opOf(get(ops), name);
+    /** Starts `tag` on `name` while nothing runs for it: the seq its end names, or undefined when refused. */
+    const begin = (name: string, tag: "Opening" | "Stopping"): number | undefined => {
+      const before = get(ops);
+      const mine = ++seq;
+      const after = beginOp(before, name, { _tag: tag, seq: mine });
+      if (after === before) return undefined;
+      set(ops, after);
+      return mine;
+    };
+    const end = (name: string, mine: number) => set(ops, (now) => endOp(now, name, mine));
+
+    /** Its dialog open now, with the profile it asks about. */
+    const dialog = stateOf<ProfilesDialog>(owner, closed);
+    /** Opens `next` (or closes, with `Closed`) as the page's dialog. */
+    const show = (next: ProfilesDialog) =>
+      batch(() => {
+        set(dialog, next);
+        dialogs.open(dialogId(next));
+      });
+    // It closes when the page shows another dialog or none, and the delete dialog when its profile goes, so the page
+    // is never held modal by a dialog that draws nothing.
+    effect(() => {
+      const now = get(dialog);
+      const next = reconcileDialog(now, dialogs.current(), profiles());
+      if (next === now) return;
+      untrack(() => {
+        if (dialogs.current() === dialogId(now)) show(next);
+        else set(dialog, next);
+      });
+    });
 
     /**
      * Opens `name`: in the desktop app, a window of its own; in a browser, a new tab at its address (this tab when the
-     * browser refuses a new one), opened as the pick is made so no popup blocker takes it for one.
+     * browser refuses a new one), opened as the pick is made so no popup blocker takes it for one. Does nothing while
+     * the profile is being opened or stopped.
      */
     const open = plugin.action("open profile", async (name: string) => {
-      setOpening(name);
+      const mine = begin(name, "Opening");
+      if (mine === undefined) return;
       try {
         if (desktop?.openProfile !== undefined) {
           await desktop.openProfile(name).catch((error: unknown) => notify.report(error, `Could not open the profile "${name}"`));
@@ -138,7 +197,7 @@ export default defineWebPlugin({
           notify.report(error, `Could not open the profile "${name}"`);
         }
       } finally {
-        setOpening(undefined);
+        end(name, mine);
         refresh();
       }
     });
@@ -154,14 +213,16 @@ export default defineWebPlugin({
       refresh();
     });
 
+    /** Stops `profile`'s host. Does nothing while the profile is being opened or stopped. */
     const stop = plugin.action("stop profile", async (profile: ProfileInfo) => {
-      setStopping(profile.name);
+      const mine = begin(profile.name, "Stopping");
+      if (mine === undefined) return;
       try {
         await client.channel.call(ProfileChannels.stop, { name: profile.name });
       } catch (error) {
         notify.report(error, `Could not stop ${profileTitle(profile)}`);
       } finally {
-        setStopping(undefined);
+        end(profile.name, mine);
       }
       refresh();
     });
@@ -345,10 +406,11 @@ export default defineWebPlugin({
       const profile = named(props.name);
       if (profile === undefined) return null;
       const command = profile.default ? "lemma" : `lemma --profile ${profile.name}`;
+      const op = opFor(profile.name);
       const state =
-        stopping() === profile.name
+        op._tag === "Stopping"
           ? "Stopping…"
-          : opening() === profile.name && !profile.running
+          : op._tag === "Opening" && !profile.running
             ? "Starting…"
             : profile.current
               ? "Current"
@@ -371,7 +433,7 @@ export default defineWebPlugin({
             ? null
             : h.button
                 .class("button small")
-                .disabled(opening() === profile.name)
+                .disabled(op._tag !== "Idle")
                 .on("click", () => (open(profile.name), undefined))
                 .children("Open"),
           Popover(h, {
@@ -382,7 +444,7 @@ export default defineWebPlugin({
             trigger: "Manage",
             children: (h, close) => [
               MenuItem(h, { label: "Rename", close, run: () => set(editing, true) }, { key: "rename" }),
-              profile.running && !profile.current && stopping() !== profile.name
+              profile.running && !profile.current && op._tag === "Idle"
                 ? MenuItem(h, { label: "Stop", close, run: () => stop(profile) }, { key: "stop" })
                 : null,
               h.div.class("menu-sep").attr("role", "separator"),
@@ -397,10 +459,7 @@ export default defineWebPlugin({
                         label: "Delete…",
                         danger: true,
                         close,
-                        run: () => {
-                          setDeleting(profile.name);
-                          dialogs.open(DELETE_DIALOG);
-                        },
+                        run: () => show({ _tag: "Delete", name: profile.name }),
                       },
                       { key: "delete" },
                     ),
@@ -421,7 +480,7 @@ export default defineWebPlugin({
       actions: view("NewProfileButton", (h) =>
         h.button
           .class("button small")
-          .on("click", () => (dialogs.open(NEW_DIALOG), undefined))
+          .on("click", () => (show({ _tag: "New" }), undefined))
           .children(PlusIcon(h), " New profile"),
       ),
     });
@@ -511,9 +570,6 @@ export default defineWebPlugin({
       });
     });
 
-    /** The profile the delete dialog asks about. */
-    const [deleting, setDeleting] = signal<string | undefined>();
-
     /** Asks before deleting a profile, saying what goes with it, and stops its host first. */
     const DeleteDialog = view<{ readonly profile: ProfileInfo; readonly close: () => void }>("DeleteProfileDialog", (h, props, model) => {
       const now = latest(model, "props", props);
@@ -571,28 +627,29 @@ export default defineWebPlugin({
       });
     });
 
+    /** Closes `which` while it is the dialog open: a call ending after another dialog took its place leaves that one. */
+    const closeIf = (which: (open: ProfilesDialog) => boolean) => () => {
+      if (which(untrack(() => get(dialog)))) show(closed);
+    };
+    const closeNew = closeIf((open) => open._tag === "New");
     slots.add(Layers, {
       id: NEW_DIALOG,
       order: 36,
-      component: view("NewProfileLayer", (h) => (dialogs.current() === NEW_DIALOG ? NewDialog(h, { props: { close: () => dialogs.open(undefined) } }) : null)),
+      component: view("NewProfileLayer", (h) =>
+        get(dialog)._tag === "New" && dialogs.current() === NEW_DIALOG ? NewDialog(h, { props: { close: closeNew } }) : null,
+      ),
     });
     slots.add(Layers, {
       id: DELETE_DIALOG,
       order: 36,
       component: view("DeleteProfileLayer", (h) => {
-        const name = dialogs.current() === DELETE_DIALOG ? deleting() : undefined;
-        const profile = name === undefined ? undefined : named(name);
+        const open = get(dialog);
+        const profile = open._tag === "Delete" && dialogs.current() === DELETE_DIALOG ? named(open.name) : undefined;
         if (profile === undefined) return null;
         // Keyed by the profile: another one asked about is a dialog of its own.
         return DeleteDialog(h, {
           key: profile.name,
-          props: {
-            profile,
-            close: () => {
-              dialogs.open(undefined);
-              setDeleting(undefined);
-            },
-          },
+          props: { profile, close: closeIf((now) => now._tag === "Delete" && now.name === profile.name) },
         });
       }),
     });
