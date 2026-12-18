@@ -77,6 +77,13 @@ export const seedHome = async (home: string, { threads }: { readonly threads: bo
   if (threads) await seedThreads(home);
 };
 
+/**
+ * A core on `home` running the sessions store the host runs, to write threads with. Its sweep of empty sessions is
+ * off: it runs as the store starts, and would delete a thread written as days old between its `create` and its first
+ * event.
+ */
+const seedCore = (home: string, cwd: string) => makeCore([pathsPlugin(home, { cwd }), sessions], { configs: { "sessions.files": { emptyAfter: 0 } } });
+
 /** A clock whose wall time is set, for events written as long ago as the threads say; the rest is the system's. */
 const setClock = () => {
   const system = Clock.Clock.defaultValue();
@@ -600,7 +607,7 @@ export const seedThreads = (home: string) => {
   return Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
-        const core = yield* makeCore([pathsPlugin(home, { cwd: lemma }), sessions]);
+        const core = yield* seedCore(home, lemma);
         return yield* core.run(body.pipe(Effect.provideService(Clock.Clock, clock)));
       }),
     ),
@@ -654,7 +661,7 @@ export const seedLongThread = (home: string, turns: number) => {
   return Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
-        const core = yield* makeCore([pathsPlugin(home, { cwd: lemma }), sessions]);
+        const core = yield* seedCore(home, lemma);
         const short = yield* core.run(thread("Short thread", 1, "The end of the short thread."));
         const long = yield* core.run(thread("Long thread", turns, "The end of the long thread."));
         return { short, long };
