@@ -16,6 +16,7 @@
     "./format": "./src/format.ts",
     "./drag": "./src/drag.ts",
     "./scroll": "./src/scroll.ts",
+    "./ops": "./src/ops.ts",
     "./vitest": "./vitest.web.ts",
     "./reactive": "./src/reactive.ts"
   },

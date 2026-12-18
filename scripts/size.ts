@@ -36,8 +36,11 @@ const BUDGET: Readonly<Record<string, number>> = {
   // into a plugin's own DOM (live.ts), and text fields that keep fast typing, which Effect UI would write back over.
   // Raised from 19,500 for actions (data.ts): what a view does, issued as an Effect UI Command, which every plugin
   // declares and performs the same way and a test checks as data, so the runtime holds it. And views loaded on demand
-  // (lazyViews), which keep what the first paint does not show out of the page's first script.
-  "packages/web": 20_500,
+  // (lazyViews), which keep what the first paint does not show out of the page's first script. Raised from 20,500 for
+  // work kept per target (ops.ts): a run's or a read's end applies only while its target still holds its seq, which the
+  // Plugins page, the keys and appearance pages, the branch menu, the mode menu, and the MCP switches each got wrong on
+  // their own, in plugins of six domains.
+  "packages/web": 21_500,
   "packages/client": 5_500,
 };
 

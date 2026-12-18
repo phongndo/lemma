@@ -63,6 +63,23 @@ clears.
 A target is fixed when the person acts. Code after an `await` uses the target
 it captured, never the one showing now.
 
+`@lemma/web/ops` keeps such work in an atom that lives as long as the owner
+it is made in (a plugin's setup, or an instance's `owned`):
+
+- `createOps<K, V>()` is work per target. `run(target, value, work)` starts
+  `work` once the target's earlier runs have ended, and shows `value` from
+  now. `of(target)` is `Running{ seq, value }`, `Failed{ seq, value, error }`,
+  or nothing. A run's end clears only its own `seq`, and `run` settles as
+  `work` does. To refuse work while a target runs, check `of(target)` or
+  `busy()` first.
+- `createLoads<K, V>()` is a read per key. `load(key, fetch)` keeps what the
+  key showed while it reads again (`value(key)`). Its answer applies only if
+  no later read of that key has started, so a late answer for one directory
+  never shows for another.
+
+Their moves (`opStarted`, `opEnded`, `loadStarted`, `loadEnded`) are pure
+functions, for a test or a Model of a component's own.
+
 A dialog's state carries its subject (`Closed | DeleteThreads{ ids }`). When
 the subject goes, the dialog closes.
 
