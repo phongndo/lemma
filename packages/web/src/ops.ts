@@ -83,28 +83,26 @@ export const createOps = <K, V = undefined>(): Ops<K, V> => {
   };
 };
 
-/** What a read for one key found: on its way (with what it found before), found, or failed. */
-export type Load<V> =
-  | { readonly _tag: "Loading"; readonly seq: number; readonly last: V | undefined }
+/** What a read for one key ended with: found, or failed. */
+export type Settled<V> =
   | { readonly _tag: "Loaded"; readonly seq: number; readonly value: V }
   | { readonly _tag: "Failed"; readonly seq: number; readonly error: unknown };
 
-/** What `load` shows: the value found, or the one found before while it is read again. */
+/** What a read for one key found: on its way (with what the read before ended with), or ended. */
+export type Load<V> = { readonly _tag: "Loading"; readonly seq: number; readonly last: Settled<V> | undefined } | Settled<V>;
+
+/** What `load` shows: how the latest read ended, or the read before while it is read again. */
+export const settled = <V>(load: Load<V> | undefined): Settled<V> | undefined => (load?._tag === "Loading" ? load.last : load);
+
+/** The value `load` shows (`settled`), if it is one that was found. */
 export const loaded = <V>(load: Load<V> | undefined): V | undefined => {
-  switch (load?._tag) {
-    case undefined:
-    case "Failed":
-      return undefined;
-    case "Loading":
-      return load.last;
-    case "Loaded":
-      return load.value;
-  }
+  const shown = settled(load);
+  return shown?._tag === "Loaded" ? shown.value : undefined;
 };
 
 /** `loads` with `key` read again by `seq`, keeping what it showed. */
 export const loadStarted = <K, V>(loads: ReadonlyMap<K, Load<V>>, key: K, seq: number): ReadonlyMap<K, Load<V>> =>
-  new Map(loads).set(key, { _tag: "Loading", seq, last: loaded(loads.get(key)) });
+  new Map(loads).set(key, { _tag: "Loading", seq, last: settled(loads.get(key)) });
 
 /** `loads` once `seq`'s read of `key` has answered; unchanged unless `key` still waits for `seq`. */
 export const loadEnded = <K, V>(

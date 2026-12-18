@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createLoads, createOps, loaded, loadEnded, loadStarted, opEnded, opStarted } from "../src/ops.ts";
+import { createLoads, createOps, loaded, loadEnded, loadStarted, opEnded, opStarted, settled as shownOf } from "../src/ops.ts";
 import type { Load, Op } from "../src/ops.ts";
 import { root } from "../src/reactive.ts";
 
@@ -94,9 +94,12 @@ describe("loadStarted and loadEnded", () => {
     loads = loadStarted(loads, "/a", 3);
     // An earlier read answering late applies nothing.
     loads = loadEnded(loads, "/a", 2, { value: "a2" });
-    expect(loads.get("/a")).toEqual({ _tag: "Loading", seq: 3, last: "a1" });
+    expect(loads.get("/a")).toEqual({ _tag: "Loading", seq: 3, last: { _tag: "Loaded", seq: 1, value: "a1" } });
     loads = loadEnded(loads, "/a", 3, { error: "gone" });
     expect(loaded(loads.get("/a"))).toBeUndefined();
+    // A failure shows while the key is read again, as a value would.
+    loads = loadStarted(loads, "/a", 4);
+    expect(shownOf(loads.get("/a"))).toEqual({ _tag: "Failed", seq: 3, error: "gone" });
   });
 });
 
