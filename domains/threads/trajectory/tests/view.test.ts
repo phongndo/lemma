@@ -2,7 +2,7 @@
 import type { EventData, SessionEvent } from "@lemma/sessions";
 import type { ThreadsService } from "@lemma/threads";
 import { assistant, branch, toolResult, user } from "@lemma/threads/testing";
-import { get, island, set, state } from "@lemma/web";
+import { get, island, registry, root, set, state } from "@lemma/web";
 import type { Island, NotifyService, SlotsService, WebPluginContext } from "@lemma/web";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { createTrajectory } from "../src/view.ts";
@@ -44,7 +44,7 @@ const turn = (id: string, text: string, n: number, request = false): EventData[]
 ];
 
 const mounted: Island<unknown>[] = [];
-const mount = (data: EventData[] = [...turn("t1", "first", 0), ...turn("t2", "second", 1)]) => {
+const mount = (data: EventData[] = [...turn("t1", "first", 0), ...turn("t2", "second", 1)], options: { readonly tab?: boolean } = {}) => {
   const events = state<readonly SessionEvent[]>(branch(...data));
   const threads = {
     branch: () => get(events),
@@ -68,7 +68,15 @@ const mount = (data: EventData[] = [...turn("t1", "first", 0), ...turn("t2", "se
       return () => window.removeEventListener(type, heard);
     },
   };
-  const component = createTrajectory({ threads, notify, slots, plugin });
+  // As the plugin makes one for a tab: in a root of its own, disposed as the tab closes.
+  let close = () => {};
+  const component =
+    options.tab === true
+      ? root((dispose) => {
+          close = dispose;
+          return createTrajectory({ threads, notify, slots, plugin });
+        })
+      : createTrajectory({ threads, notify, slots, plugin });
   /** Draws the view (again, once `hide` took it away), as a tab shown does. */
   const show = () => {
     const element = document.createElement("div");
@@ -77,7 +85,7 @@ const mount = (data: EventData[] = [...turn("t1", "first", 0), ...turn("t2", "se
     mounted.push(made);
     return { element, hide: () => (made.dispose(), element.remove()) };
   };
-  return { ...show(), show, events };
+  return { ...show(), show, events, close: () => close() };
 };
 afterEach(() => {
   for (const made of mounted.splice(0)) made.dispose();
@@ -256,5 +264,38 @@ describe("the trajectory view", () => {
     expect(again.querySelector<HTMLInputElement>(".dt-filter input")?.value).toBe("tool:bash");
     expect(rows(again)[1]!.getAttribute("aria-selected")).toBe("true");
     expect(again.querySelector("aside.trj-details .trj-mono")?.textContent).toBe("bash");
+  });
+});
+
+describe("the trajectory's own state", () => {
+  const nodes = () => registry.getNodes().size;
+  /** A tab's trace shown, then hidden. */
+  const showAndHide = async (tab: ReturnType<typeof mount>, element = tab.element, hide = tab.hide) => {
+    await vi.waitFor(() => expect(rows(element).length).toBe(6));
+    hide();
+  };
+
+  test("goes with what each showing made when it is hidden, and with its tab when the tab closes", async () => {
+    // Once first, for what any trace makes the first time (the page's own states).
+    const first = mount(undefined, { tab: true });
+    await showAndHide(first);
+    first.close();
+    const tab = mount(undefined, { tab: true });
+    await showAndHide(tab);
+    const shown = nodes();
+    for (let again = 0; again < 3; again++) {
+      const { element, hide } = tab.show();
+      await showAndHide(tab, element, hide);
+    }
+    await vi.waitFor(() => expect(nodes()).toBeLessThanOrEqual(shown));
+    // Closed, the tab leaves at most its scroller's stick to the end behind (`@lemma/web/scroll`'s, kept for the page).
+    const before = nodes();
+    tab.close();
+    const more = [mount(undefined, { tab: true }), mount(undefined, { tab: true }), mount(undefined, { tab: true })];
+    for (const each of more) {
+      await showAndHide(each);
+      each.close();
+    }
+    await vi.waitFor(() => expect(nodes()).toBeLessThanOrEqual(before + more.length));
   });
 });

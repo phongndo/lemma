@@ -4,8 +4,8 @@ import { wheeled } from "./scale.ts";
 import { copyText } from "@lemma/web/clipboard";
 import { createStickToBottom } from "@lemma/web/scroll";
 import type { ThreadsService } from "@lemma/threads";
-import { signal } from "@lemma/web";
-import type { Content, NotifyService, SlotsService, WebPluginContext } from "@lemma/web";
+import { currentOwner, get, peek, set, state, stateOf } from "@lemma/web";
+import type { Accessor, Content, NotifyService, Setter, SlotsService, State, WebPluginContext } from "@lemma/web";
 
 export interface TrajectoryDeps {
   readonly threads: ThreadsService;
@@ -22,8 +22,24 @@ export type SortKey = LedgerSort;
 /** One drawing, not a list of them: what a list of children holds, since lists of children do not nest. */
 export type One = Exclude<Content, readonly unknown[]>;
 
-/** The view's state (selection, filters, zoom) and what its pieces share, one per tab it shows in. */
+/**
+ * The view's state (selection, filters, zoom) and what its pieces share, one per tab it shows in: its states are the
+ * owner it is made under (the tab's), and go when it ends.
+ */
 export function createView(deps: TrajectoryDeps) {
+  const of = currentOwner();
+  function signal<T>(): [Accessor<T | undefined>, Setter<T | undefined>];
+  function signal<T>(initial: T): [Accessor<T>, Setter<T>];
+  function signal<T>(initial?: T): [Accessor<T>, Setter<T>] {
+    const made: State<T> = of === undefined ? state(initial as T) : stateOf(of, initial as T);
+    return [
+      () => get(made),
+      (next) => {
+        set(made, next);
+        return peek(made);
+      },
+    ];
+  }
   /**
    * Elements the pieces set and read: the filter field, and the table's scroller. `focusTab` asks the details' shown
    * tab to take the focus once it is drawn (↑ or ↓ from a tab).

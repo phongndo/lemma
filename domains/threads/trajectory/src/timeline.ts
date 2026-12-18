@@ -1,7 +1,7 @@
 import { formatDuration } from "@lemma/client/format";
 import { RECORD_KIND_LABEL, recordWithin } from "@lemma/sessions";
 import type { AssistantRecord, LedgerRecord, LedgerSpan, ToolRecord } from "@lemma/sessions";
-import { get, latest, local, peek, ref, set, view } from "@lemma/web";
+import { get, latest, local, owned, peek, ref, set, view, watch } from "@lemma/web";
 import { panned, place, ticks, ttftPercent } from "./scale.ts";
 import type { Scale } from "./scale.ts";
 import { clockTime } from "@lemma/web/format";
@@ -13,6 +13,36 @@ export interface OverviewProps {
   readonly now: number;
   readonly matches: (record: LedgerRecord) => boolean;
 }
+
+/**
+ * The span the pointer is over on the overview, at `x` px along its track, for the thread then shown. It names the
+ * span by its record's id, so the tooltip says what that record is now (a running span ends), and the thread, so it
+ * says nothing of another thread's span with the same id.
+ */
+export type Hover = { readonly _tag: "None" } | { readonly _tag: "Over"; readonly thread: string | undefined; readonly spanId: string; readonly x: number };
+
+export type HoverEvent =
+  | { readonly _tag: "Entered"; readonly thread: string | undefined; readonly spanId: string; readonly x: number }
+  | { readonly _tag: "Left"; readonly spanId: string }
+  | { readonly _tag: "ThreadShown" };
+
+export const NO_HOVER: Hover = { _tag: "None" };
+
+/** The hover after `event`: a span's leaving ends only its own hover (another's entered first is kept). */
+export const hoverAfter = (hover: Hover, event: HoverEvent): Hover => {
+  switch (event._tag) {
+    case "Entered":
+      return { _tag: "Over", thread: event.thread, spanId: event.spanId, x: event.x };
+    case "Left":
+      return hover._tag === "Over" && hover.spanId === event.spanId ? NO_HOVER : hover;
+    case "ThreadShown":
+      return NO_HOVER;
+  }
+};
+
+/** The span `hover` is over among `spans`, as it is now, while `thread` is the one it was over. */
+export const hoveredSpan = (hover: Hover, thread: string | undefined, spans: readonly LedgerSpan[]): LedgerSpan | undefined =>
+  hover._tag === "Over" && hover.thread === thread ? spans.find((span) => span.record.id === hover.spanId) : undefined;
 
 /** The overview: three lanes of spans over the session's active time, zoomed with the wheel and ranged by dragging. */
 export function createTimeline(shared: View) {
@@ -28,7 +58,10 @@ export function createTimeline(shared: View) {
   const Overview = view<OverviewProps>("TrajectoryOverview", (h, props, model) => {
     const now = latest(model, "props", props);
     const width = local(model, "width", 600);
-    const hover = local<{ span: LedgerSpan; x: number } | undefined>(model, "hover", undefined);
+    const hover = local<Hover>(model, "hover", NO_HOVER);
+    const moveHover = (event: HoverEvent) => set(hover, hoverAfter(peek(hover), event));
+    // Another thread shown, its spans replace these under a pointer that never left: what it was over is gone.
+    owned(model, "hover", () => watch(shared.deps.threads.activeId, () => moveHover({ _tag: "ThreadShown" }), { defer: true }));
     const drag = local<{ from: number; to: number } | undefined>(model, "drag", undefined);
     const pan = local<{ x: number; start: number; end: number } | undefined>(model, "pan", undefined);
     const track = local<HTMLDivElement | undefined>(model, "track", undefined);
@@ -45,7 +78,9 @@ export function createTimeline(shared: View) {
         ? []
         : ticks(zoom(), props.scale.msPerFraction, get(width)).map((tick) => ({ left: x(tick.at), label: formatDuration(tick.ms) }));
     const shownRange = equalDurations() ? undefined : (get(drag) ?? range());
-    const tip = get(hover);
+    const shownHover = get(hover);
+    const hovered = hoveredSpan(shownHover, shared.deps.threads.activeId(), props.ledgerSpans);
+    const tip = hovered === undefined || shownHover._tag !== "Over" ? undefined : { span: hovered, x: shownHover.x };
 
     const attach = (element: HTMLDivElement) => {
       set(track, element);
@@ -161,10 +196,15 @@ export function createTimeline(shared: View) {
                 })
                 .on("mouseenter", ({ x: clientX }) => {
                   const element = peek(track);
-                  set(hover, { span, x: clientX - (element?.getBoundingClientRect().left ?? 0) });
+                  moveHover({
+                    _tag: "Entered",
+                    thread: shared.deps.threads.activeId(),
+                    spanId: span.record.id,
+                    x: clientX - (element?.getBoundingClientRect().left ?? 0),
+                  });
                   return undefined;
                 })
-                .on("mouseleave", () => (set(hover, undefined), undefined))
+                .on("mouseleave", () => (moveHover({ _tag: "Left", spanId: span.record.id }), undefined))
                 .on("click", () => {
                   select({ type: "record", id: span.record.id });
                   rowElements.get(span.record.id)?.scrollIntoView({ block: "nearest" });

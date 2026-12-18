@@ -1,6 +1,6 @@
 import { createLedgerProjector, createTrajectoryProjector, ledgerSpans, parseLedgerFilter } from "@lemma/sessions";
 import type { LedgerRecord } from "@lemma/sessions";
-import { currentOwner, effect, memo, on, owned, ref, root, runWithOwner, signal, view } from "@lemma/web";
+import { currentOwner, effect, get, memo, on, owned, ref, root, runWithOwner, set, stateOf, view } from "@lemma/web";
 import { stepFor } from "@lemma/web/keys";
 import { createNow } from "@lemma/web/now";
 import { timeScale } from "./scale.ts";
@@ -80,8 +80,9 @@ export function createTrajectory(deps: TrajectoryDeps) {
     // The room the table has decides which of its columns fit (`Table`'s `level`). It is measured before the table is
     // first laid out, and again when the scroller's border box changes: only the pane's layout sets that, where the
     // scrollbars a change of the columns adds or takes away would change the content box in the frame it was observed.
-    const [width, setWidth] = signal(Infinity);
-    const level = memo(() => narrowLevel(width()));
+    const width = stateOf(currentOwner()!, Infinity);
+    const setWidth = (next: number) => set(width, next);
+    const level = memo(() => narrowLevel(get(width)));
     return { records, now, allSpans, spanById, scale, matches, visible, setWidth, level };
   };
 
