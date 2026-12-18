@@ -30,8 +30,41 @@ that reads other accessors, or atoms with `get`, is one too. Calling it inside
 a view, a `memo`, a `computed`, or an `effect` tracks it; calling it in an
 event handler or a timer is a plain read.
 
-What a plugin's `setup` makes lives until the plugin stops. An `effect` or a
-`memo` that throws is the plugin's fault, never its reader's.
+What a plugin's `setup` makes with `computed`, `memo`, and `effect` ends when
+the plugin stops. An `effect` or a `memo` that throws is the plugin's fault,
+never its reader's. A `state` lasts as long as the page, wherever it is made,
+since a cache makes its states under whichever code first asks for them. A
+state that should end with a plugin or an instance is
+`stateOf(currentOwner()!, initial)`, or `local` in a view.
+
+### State with cases
+
+Write a state that has cases as one tagged union, so a value that cannot
+happen cannot be written:
+
+```ts
+type Save =
+  | { readonly _tag: "Idle" }
+  | { readonly _tag: "Saving"; readonly seq: number; readonly value: string }
+  | { readonly _tag: "Failed"; readonly value: string; readonly error: string };
+```
+
+Not `saving: boolean` beside `error: string | undefined`, whose four
+combinations include ones no code means. Keep the moves between cases in pure
+functions beside the type, and test them without a page.
+
+Work in flight is a case, and carries what it is for: the target it was
+started on (a thread's id, a directory), and a `seq` or request id. A reply
+applies only while the state still holds that `seq` for that target; a late
+reply for an earlier target is dropped. Work on many targets at once is a
+`Map` from target to its case, not one `busy` field that the first `finally`
+clears.
+
+A target is fixed when the person acts. Code after an `await` uses the target
+it captured, never the one showing now.
+
+A dialog's state carries its subject (`Closed | DeleteThreads{ ids }`). When
+the subject goes, the dialog closes.
 
 ## Views
 

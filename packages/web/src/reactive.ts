@@ -134,7 +134,12 @@ export interface StateOptions<T> {
   readonly equals?: false | ((a: T, b: T) => boolean);
 }
 
-/** A state of the current owner's, starting at `initial`. It keeps its value while nothing reads it. */
+/**
+ * A state starting at `initial`, which keeps its value while nothing reads it and lasts as long as the page. It belongs
+ * to no owner, even where one is current: a cache makes its states under whichever code first asks (the router's state
+ * per route, a slot's items), and tying them to that code's owner would reset them when it ends. A state that should
+ * end with an instance or a plugin says so: `stateOf`, or `local` in a view.
+ */
 export const state = <T>(initial: T, options: StateOptions<T> = {}): State<T> => {
   const made = Atom.make(initial).pipe(Atom.keepAlive) as State<T>;
   if (options.equals === undefined) return made;
