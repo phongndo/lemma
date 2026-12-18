@@ -3,10 +3,12 @@ import type { ProviderInfo, SignIn, SignInStep } from "@lemma/llm";
 import { copyText } from "@lemma/web/clipboard";
 import { browserPlace, SignInPaste } from "@lemma/credentials/web";
 import { providerBrand, timeLeft, ProviderLogo } from "@lemma/llm/web";
-import { get, local, ref, set, signal, view } from "@lemma/web";
+import { effect, get, local, ref, set, signal, view } from "@lemma/web";
 import { createNow } from "@lemma/web/now";
 import type { View } from "@effect/ui";
-import type { Accessor, LiveH, WebPluginContext } from "@lemma/web";
+import type { Accessor, LiveH, State, WebPluginContext } from "@lemma/web";
+import { answerSettled, editing, pruneDeadlines, submitted, typed } from "./state.ts";
+import type { Answer, Deadlines } from "./state.ts";
 import { CopyButton, Dialog, ExternalIcon, Spinner } from "@lemma/look";
 
 const hostOf = (url: string) => {
@@ -47,20 +49,49 @@ const LinkBox = (h: LiveH, props: { readonly url: string; readonly label: string
 
 const Waiting = (h: LiveH, text: string) => h.p.class("connect-status").attr("role", "status").children(Spinner(h), h.span(text));
 
+/** Answers a step: resolves once the host took the answer, and rejects when it did not reach it. */
+type Send = (value: string) => Promise<void>;
+
+/** What a field needs to answer its step: how to send, and how to say a send failed. */
+interface Answering {
+  readonly answer: Send;
+  readonly report: (error: unknown) => void;
+}
+
+/**
+ * Sends `value` as the field's answer (`state`, a `local` of its), once: another Enter or click while it is sent, or
+ * once the host took it, sends nothing. One that did not reach the host is reported, and can be sent again.
+ */
+const sendOnce = (state: State<Answer>, value: string, props: Answering) => {
+  const before = get(state);
+  const after = submitted(typed(before, value));
+  if (after._tag !== "Sending" || before._tag !== "Editing") return;
+  set(state, after);
+  props.answer(value).then(
+    () => set(state, (now) => answerSettled(now, true)),
+    (error: unknown) => {
+      set(state, (now) => answerSettled(now, false));
+      props.report(error);
+    },
+  );
+};
+
 /** An API key to paste: stored on the host, with a link to where the provider issues one, and why the last was refused. */
-const KeyField = view<{
-  readonly provider: ProviderInfo;
-  readonly step: Step<"key">;
-  readonly answer: (value: string) => void;
-}>("ConnectKeyField", (h, props, model) => {
-  const value = local(model, "value", "");
+const KeyField = view<
+  Answering & {
+    readonly provider: ProviderInfo;
+    readonly step: Step<"key">;
+  }
+>("ConnectKeyField", (h, props, model) => {
+  const answer = local<Answer>(model, "answer", editing());
+  const now = get(answer);
   const keyUrl = providerBrand(props.provider.id).keyUrl;
-  const typed = get(value).trim();
+  const typedKey = now.value.trim();
   return h.form
     .class("connect-question")
     .on("submit", () => {
-      const answer = get(value).trim();
-      if (answer !== "") props.answer(answer);
+      const key = get(answer).value.trim();
+      if (key !== "") sendOnce(answer, key, props);
       return undefined;
     })
     .children(
@@ -77,13 +108,14 @@ const KeyField = view<{
             "aria-invalid": String(props.step.problem !== undefined),
             placeholder: "API key",
           })
-          .prop("value", get(value))
-          .on("input", ({ value: next }) => (set(value, next), undefined))
+          .prop("value", now.value)
+          .prop("readOnly", now._tag !== "Editing")
+          .on("input", ({ value: next }) => (set(answer, (was) => typed(was, next)), undefined))
           .onMount(focus),
         h.button
           .class("button button-primary")
           .attr("type", "submit")
-          .prop("disabled", typed === "")
+          .prop("disabled", typedKey === "" || now._tag !== "Editing")
           .children("Save"),
       ),
       h.p.class("connect-note").children(
@@ -106,16 +138,14 @@ const KeyField = view<{
 });
 
 /** A question the flow asks on its way (which account, which domain), in the dialog rather than over it. */
-const TextField = view<{
-  readonly step: Step<"text">;
-  readonly answer: (value: string) => void;
-}>("ConnectTextField", (h, props, model) => {
-  const value = local(model, "value", "");
+const TextField = view<Answering & { readonly step: Step<"text"> }>("ConnectTextField", (h, props, model) => {
+  const answer = local<Answer>(model, "answer", editing());
+  const now = get(answer);
   return (
     h.form
       .class("connect-question")
       // A blank answer is one: "blank for github.com".
-      .on("submit", () => (props.answer(get(value)), undefined))
+      .on("submit", () => (sendOnce(answer, get(answer).value, props), undefined))
       .children(
         h.label.class("connect-lead").attr("for", "connect-text").children(props.step.title),
         h.div.class("connect-form").children(
@@ -128,26 +158,24 @@ const TextField = view<{
               spellcheck: "false",
               placeholder: props.step.placeholder ?? "",
             })
-            .prop("value", get(value))
-            .on("input", ({ value: next }) => (set(value, next), undefined))
+            .prop("value", now.value)
+            .prop("readOnly", now._tag !== "Editing")
+            .on("input", ({ value: next }) => (set(answer, (was) => typed(was, next)), undefined))
             .onMount(focus),
-          h.button.class("button button-primary").attr("type", "submit").children("Continue"),
+          h.button
+            .class("button button-primary")
+            .attr("type", "submit")
+            .prop("disabled", now._tag !== "Editing")
+            .children("Continue"),
         ),
       )
   );
 });
 
-/** `key` is the step's: a new step's choices mount fresh, and the first takes focus. */
-const Choice = (
-  h: LiveH,
-  key: string,
-  props: {
-    readonly step: Step<"choice">;
-    readonly answer: (value: string) => void;
-  },
-) =>
-  h.div
-    .key(key)
+/** Drawn with the step's `key`: a new step's choices mount fresh, and the first takes focus. */
+const Choice = view<Answering & { readonly step: Step<"choice"> }>("ConnectChoice", (h, props, model) => {
+  const answer = local<Answer>(model, "answer", editing());
+  return h.div
     .class("connect-question")
     .attrs({ role: "group", "aria-label": props.step.title })
     .children(
@@ -158,7 +186,7 @@ const Choice = (
             .key(option.value)
             .class("connect-choice")
             .attr("type", "button")
-            .on("click", () => (props.answer(option.value), undefined))
+            .on("click", () => (sendOnce(answer, option.value, props), undefined))
             .children(
               h.span.class("connect-choice-label").children(option.label),
               option.description === undefined || option.description === "" ? null : h.span.class("connect-choice-desc").children(option.description),
@@ -167,12 +195,14 @@ const Choice = (
         }),
       ),
     );
+});
 
 /**
  * The one-time code to enter on the provider's site, how long it lasts, and the page to enter it on. Made in the
- * plugin's setup: its clock is the plugin's, ticking while a code shows.
+ * plugin's setup: its clock is the plugin's, ticking while a code shows, and its deadlines go with the sign-ins
+ * (`signIns`) that showed them.
  */
-const makeDeviceCode = (plugin: WebPluginContext<any>) => {
+const makeDeviceCode = (plugin: WebPluginContext<any>, signIns: Accessor<readonly SignIn[]>) => {
   const copyCode = plugin.action("copy code", (code: string) => copyText(code));
   /** How many codes show now: the clock ticks while one does. */
   const [showing, setShowing] = signal(0);
@@ -181,11 +211,17 @@ const makeDeviceCode = (plugin: WebPluginContext<any>) => {
    * Each code's deadline, counted from when this page first showed it, on its own clock: the host's may differ. A page
    * that opened late shows more time than is left, never less; the host ends the sign-in when the code expires.
    */
-  const deadlines = new Map<string, number | undefined>();
+  let deadlines: Deadlines = new Map();
   const deadlineOf = (step: Step<"code">) => {
-    if (!deadlines.has(step.code)) deadlines.set(step.code, step.expiresIn === undefined ? undefined : Date.now() + step.expiresIn * 1000);
+    if (!deadlines.has(step.code))
+      deadlines = new Map([...deadlines, [step.code, step.expiresIn === undefined ? undefined : Date.now() + step.expiresIn * 1000]]);
     return deadlines.get(step.code);
   };
+  // A code no running sign-in shows any more is not shown again: its deadline goes.
+  effect(() => {
+    const listed = signIns();
+    deadlines = pruneDeadlines(deadlines, listed);
+  });
   return (h: LiveH, key: string, step: Step<"code">) => {
     const deadline = deadlineOf(step);
     const left = deadline === undefined ? undefined : timeLeft(deadline, now());
@@ -223,18 +259,17 @@ const makeDeviceCode = (plugin: WebPluginContext<any>) => {
   };
 };
 
-interface StepProps {
+interface StepProps extends Answering {
   readonly provider: ProviderInfo;
   readonly signIn: Accessor<SignIn | undefined>;
-  readonly answer: (value: string) => void;
 }
 
 /**
  * The body for the sign-in's step now, drawn anew for each step: `key` (the step's, in the dialog) keys what it draws,
  * so a new step mounts fresh, focus and fields with it.
  */
-const makeStepBody = (plugin: WebPluginContext<any>) => {
-  const DeviceCode = makeDeviceCode(plugin);
+const makeStepBody = (plugin: WebPluginContext<any>, signIns: Accessor<readonly SignIn[]>) => {
+  const DeviceCode = makeDeviceCode(plugin, signIns);
   return (h: LiveH, key: string, props: StepProps): View.Children<any, never> => {
     const current = props.signIn()?.step;
     switch (current?.type) {
@@ -248,13 +283,14 @@ const makeStepBody = (plugin: WebPluginContext<any>) => {
               provider: props.provider,
               step: current,
               answer: props.answer,
+              report: props.report,
             },
           }),
         ];
       case "text":
-        return [TextField(h, { key, props: { step: current, answer: props.answer } })];
+        return [TextField(h, { key, props: { step: current, answer: props.answer, report: props.report } })];
       case "choice":
-        return [Choice(h, key, { step: current, answer: props.answer })];
+        return [Choice(h, { key, props: { step: current, answer: props.answer, report: props.report } })];
       case "code":
         return DeviceCode(h, key, current);
       case "browser":
@@ -284,6 +320,7 @@ const makeStepBody = (plugin: WebPluginContext<any>) => {
                 props: {
                   class: "connect-paste",
                   placeholder: current.paste.placeholder,
+                  // Its failure (a wrong address, a sign-in gone by) is the paste field's to show.
                   submit: props.answer,
                 },
               }),
@@ -299,8 +336,10 @@ export interface ConnectDialogProps {
   /** How it connects, when the title does not say: `Sign in with ChatGPT`, `API key`. */
   readonly method?: string | undefined;
   readonly signIn: Accessor<SignIn | undefined>;
-  /** Answers the sign-in's open step. */
-  readonly answer: (signIn: SignIn, value: string) => void;
+  /** Answers the sign-in's open step. Rejects when the answer did not reach it. */
+  readonly answer: (signIn: SignIn, value: string) => Promise<void>;
+  /** Says that an answer typed or picked did not reach the sign-in. The pasted address's field says so itself. */
+  readonly report: (error: unknown) => void;
   readonly onCancel: () => void;
 }
 
@@ -308,14 +347,15 @@ export interface ConnectDialogProps {
  * Connecting a provider in one place, whichever way: what its sign-in on the host asks now (`SignIn.step`), whichever
  * client started it. The API key to paste, or the page to open (here, or copied into a browser anywhere) and the code to
  * enter there, what it waits for, and the flow's other questions. Answers go to the host, which moves the sign-in on.
- * Closing it cancels the login. Made with the plugin's handle, for its actions and its clock.
+ * Closing it cancels the login. Made with the plugin's handle, for its actions and its clock, and with the sign-ins the
+ * host lists, which its device codes' deadlines go with.
  */
-export const makeConnectDialog = (plugin: WebPluginContext<any>) => {
-  const StepBody = makeStepBody(plugin);
+export const makeConnectDialog = (plugin: WebPluginContext<any>, signIns: Accessor<readonly SignIn[]>) => {
+  const StepBody = makeStepBody(plugin, signIns);
   return view<ConnectDialogProps>("ConnectDialog", (h, props) => {
-    const answer = (value: string) => {
+    const answer = (value: string): Promise<void> => {
       const signIn = props.signIn();
-      if (signIn !== undefined) props.answer(signIn, value);
+      return signIn === undefined ? Promise.reject(new Error("The sign-in has ended")) : props.answer(signIn, value);
     };
     const signIn = props.signIn();
     /**
@@ -380,6 +420,7 @@ export const makeConnectDialog = (plugin: WebPluginContext<any>) => {
               provider: props.provider,
               signIn: props.signIn,
               answer,
+              report: props.report,
             })),
       ],
     });

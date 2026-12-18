@@ -1,5 +1,4 @@
 import { Schema } from "effect";
-import { asksAnswer } from "@lemma/llm";
 import type { AuthType, ProviderInfo, SignIn } from "@lemma/llm";
 import {
   customProviderSpec,
@@ -20,18 +19,54 @@ import { Dialogs, Layers } from "@lemma/frame";
 import { Settings, SettingsGroups, SettingsSections } from "@lemma/settings";
 import type { SettingsEntry } from "@lemma/settings";
 import { ComposerNotices, ErrorActions } from "@lemma/threads";
-import { Notify, Slots, WebPlugins, defineWebPlugin, effect, memo, on, perform, provide, ref, root, signal, view } from "@lemma/web";
+import {
+  Notify,
+  Slots,
+  WebPlugins,
+  batch,
+  currentOwner,
+  defineWebPlugin,
+  effect,
+  get,
+  memo,
+  on,
+  perform,
+  provide,
+  ref,
+  root,
+  set,
+  signal,
+  stateOf,
+  untrack,
+  view,
+} from "@lemma/web";
 import { ConnectProvider, errorAction } from "./error-action.ts";
 import type { LiveH } from "@lemma/web";
 import { Dialog, FilterIcon, iconView, KeyIcon, MenuItem, pickSvg, PlusIcon, Popover, SearchField, Spinner } from "@lemma/look";
 import { makeConnectDialog } from "./connect.ts";
 import { makeCustomProviderDialog } from "./custom.ts";
+import {
+  cancelled,
+  closed,
+  CUSTOM_DIALOG,
+  dialogId,
+  ended,
+  heard,
+  hiddenOwn,
+  idle,
+  live,
+  LOGOUT_DIALOG,
+  pruneDropped,
+  quietKeyLost,
+  reconcileDialog,
+  shownOwn,
+  waitsOnPerson,
+} from "./state.ts";
+import type { Connect, Dropped, ProvidersDialog } from "./state.ts";
 import styles from "./providers.css?inline";
 
 const SECTION = "providers";
 const CONNECT_DIALOG = "providers.connect";
-const CUSTOM_DIALOG = "providers.custom";
-const LOGOUT_DIALOG = "providers.logout";
 const GROUPS = ["Results", "Connected", "Popular", "All providers"];
 
 type Method = ProviderInfo["auth"][number];
@@ -218,46 +253,73 @@ export default defineWebPlugin({
         { defer: true },
       ),
     );
-    /** The login this client started, shown in the connect dialog until it ends or is cancelled. */
-    const [connecting, setConnecting] = signal<{
-      readonly provider: ProviderInfo;
-      readonly method?: string;
-    }>();
-    /** A provider whose sign-in this page answers itself (a new custom provider's key), so no dialog shows for it. */
-    const [quiet, setQuiet] = signal<string>();
-    /** Sign-ins this client cancelled: their dialog closes at once, before the host lists them ended. */
-    const [dropped, setDropped] = signal<ReadonlySet<number>>(new Set());
-    const running = (provider: string) =>
-      models.signIns().find((signIn) => signIn.provider === provider && signIn.ended === undefined && !dropped().has(signIn.startedAt));
-    /** Whether a sign-in waits on the person: a page to open, a code to enter, or something to answer. */
-    const waitsOnPerson = (signIn: SignIn) => asksAnswer(signIn.step) || signIn.step.type === "browser" || signIn.step.type === "code";
+    // The plugin's own: they end when it stops.
+    const owner = currentOwner()!;
+    /** The login this page started (`Connect`): shown in the connect dialog until it ends or is cancelled. */
+    const connect = stateOf<Connect>(owner, idle);
+    /** Numbers this page's logins: only a login's own end moves `connect` back to Idle. */
+    let logins = 0;
+    /** Sign-ins this page closed: their dialog closes at once, before the host lists them ended. */
+    const dropped = stateOf<Dropped>(owner, new Map());
+    // Each goes once the host has ended its sign-in, or no longer lists it.
+    effect(() => {
+      const signIns = models.signIns();
+      const now = get(dropped);
+      const next = pruneDropped(now, signIns);
+      if (next !== now) untrack(() => set(dropped, next));
+    });
+    const running = (provider: string) => {
+      const signIn = live(models.signIns(), provider);
+      return signIn !== undefined && get(dropped).get(provider) === signIn.startedAt ? undefined : signIn;
+    };
     /** Whom the dialog is for: this client's login, else a sign-in another client started that waits on the person. */
     const shown = memo(() => {
-      const own = connecting();
+      const own = shownOwn(get(connect));
       if (own !== undefined) return running(own.provider.id) === undefined && models.loggingIn() !== own.provider.id ? undefined : own;
-      const elsewhere = models.signIns().find((signIn) => signIn.provider !== quiet() && running(signIn.provider) === signIn && waitsOnPerson(signIn));
+      const hidden = hiddenOwn(get(connect));
+      const elsewhere = models.signIns().find((signIn) => signIn.provider !== hidden && running(signIn.provider) === signIn && waitsOnPerson(signIn));
       const provider = elsewhere === undefined ? undefined : models.providers().find((candidate) => candidate.id === elsewhere.provider);
       return provider === undefined ? undefined : { provider };
     });
-    const login = async (provider: ProviderInfo, type: AuthType, options: { readonly quiet?: boolean } = {}) => {
-      const own = !options.quiet && models.loggingIn() === undefined;
-      if (options.quiet) setQuiet(provider.id);
-      if (own) {
+    const MOVED_ON = "The sign-in moved on before your answer reached it";
+    // This page's login moves on as the host lists its sign-in: a quiet key answers its step once, and is gone.
+    effect(() => {
+      const now = get(connect);
+      const next = heard(now, models.signIns());
+      if (next.connect === now) return;
+      untrack(() => {
+        set(connect, next.connect);
+        const sent = next.answer;
+        if (sent === undefined || next.connect._tag === "Idle") return;
+        const { seq } = next.connect;
+        models.answerSignIn(sent.signIn, sent.value).catch((error) => {
+          // It did not reach the host: the dialog shows the sign-in, which asks the person for a key.
+          set(connect, (later) => quietKeyLost(later, seq, sent.signIn.startedAt));
+          notify.report(error, MOVED_ON);
+        });
+      });
+    });
+    /**
+     * Starts a login to `provider`, with the connect dialog for it, or with `key` to answer its key step quietly. One
+     * runs at a time: undefined when another this page started runs, else whether the provider connected.
+     */
+    const login = async (provider: ProviderInfo, type: AuthType, options: { readonly key?: string } = {}): Promise<boolean | undefined> => {
+      if (untrack(() => get(connect))._tag !== "Idle" || models.loggingIn() !== undefined) return undefined;
+      const seq = ++logins;
+      if (options.key !== undefined) set(connect, { _tag: "QuietKey", seq, provider, key: options.key });
+      else {
         const method = provider.auth.find((candidate) => candidate.type === type);
         // "Sign in with GitHub Copilot" under "Connect GitHub Copilot" says nothing new.
         const label = method === undefined || method.name === provider.name ? undefined : type === "api_key" ? "API key" : methodLabel(method);
-        setConnecting({
-          provider,
-          ...(label === undefined ? {} : { method: label }),
-        });
+        set(connect, { _tag: "Starting", seq, provider, method: label });
         setReturning(provider.id);
       }
       try {
         const ok = await models.login(provider, type);
         if (ok && welcome() && models.configured()) settings.open(undefined);
+        return ok;
       } finally {
-        if (options.quiet) setQuiet(undefined);
-        if (own) setConnecting(undefined);
+        set(connect, (now) => ended(now, seq));
       }
     };
     // A modal while it shows, held as the open dialog: the app's keys wait, and another dialog gives way to the login.
@@ -273,13 +335,16 @@ export default defineWebPlugin({
     });
     const cancelConnect = (provider: ProviderInfo) => {
       const signIn = running(provider.id);
-      if (signIn !== undefined) setDropped((all) => new Set([...all, signIn.startedAt]));
-      if (connecting()?.provider.id === provider.id) setConnecting(undefined);
+      batch(() => {
+        if (signIn !== undefined) set(dropped, (all) => new Map([...all, [provider.id, signIn.startedAt]]));
+        set(connect, (now) => cancelled(now, provider.id));
+      });
       void models.cancelLogin(provider);
     };
-    const answer = (signIn: SignIn, value: string) =>
-      void models.answerSignIn(signIn, value).catch((error) => notify.report(error, "The sign-in moved on before your answer reached it"));
-    const ConnectDialog = makeConnectDialog(plugin);
+    /** Answers a sign-in's step. Rejects when the answer did not reach it: the field says so, or takes it again. */
+    const answer = (signIn: SignIn, value: string) => models.answerSignIn(signIn, value);
+    const reportAnswer = (error: unknown) => notify.report(error, MOVED_ON);
+    const ConnectDialog = makeConnectDialog(plugin, models.signIns);
     slots.add(Layers, {
       id: CONNECT_DIALOG,
       order: 40,
@@ -296,41 +361,67 @@ export default defineWebPlugin({
             method: current?.method,
             signIn: () => running(id),
             answer,
+            report: reportAnswer,
             onCancel: () => cancelConnect(provider),
           },
         });
       }),
     });
-    /** The provider the logout dialog asks about. */
-    const [leaving, setLeaving] = signal<ProviderInfo>();
-    const logout = (provider: ProviderInfo) => {
-      setLeaving(provider);
-      dialogs.open(LOGOUT_DIALOG);
+
+    /** Its own dialog open now (the connect dialog apart), with the provider it asks about. */
+    const dialog = stateOf<ProvidersDialog>(owner, closed);
+    /** Opens `next` (or closes, with `Closed`) as the page's dialog. */
+    const show = (next: ProvidersDialog) =>
+      batch(() => {
+        set(dialog, next);
+        dialogs.open(dialogId(next));
+      });
+    // It closes when the page shows another dialog or none, and the logout dialog when its provider goes or is logged
+    // out elsewhere, so the page is never held modal by a dialog that draws nothing.
+    effect(() => {
+      const now = get(dialog);
+      const next = reconcileDialog(now, dialogs.current(), models.providers());
+      if (next === now) return;
+      untrack(() => {
+        if (dialogs.current() === dialogId(now)) show(next);
+        else set(dialog, next);
+      });
+    });
+    /** Closes `which` while it is the dialog open: a call ending after another dialog took its place leaves that one. */
+    const closeIf = (which: (open: ProvidersDialog) => boolean) => () => {
+      if (which(untrack(() => get(dialog)))) show(closed);
     };
+    const logout = (provider: ProviderInfo) => show({ _tag: "Logout", provider: provider.id });
     slots.add(Layers, {
       id: LOGOUT_DIALOG,
       order: 40,
       component: view("ProvidersLogoutLayer", (h) => {
-        const provider = dialogs.current() === LOGOUT_DIALOG ? leaving() : undefined;
+        const open = get(dialog);
+        // The provider as it is listed now.
+        const provider =
+          open._tag === "Logout" && dialogs.current() === LOGOUT_DIALOG
+            ? models.providers().find((candidate) => candidate.id === open.provider && candidate.configured)
+            : undefined;
         if (provider === undefined) return null;
         return LogoutDialog(h, {
+          key: provider.id,
           props: {
             provider,
             logout: () => void models.logout(provider),
-            close: () => dialogs.open(undefined),
+            close: closeIf((now) => now._tag === "Logout" && now.provider === provider.id),
           },
         });
       }),
     });
-    const closeCustom = () => dialogs.current() === CUSTOM_DIALOG && dialogs.open(undefined);
+    const closeCustom = closeIf((now) => now._tag === "Custom");
     const CustomProviderDialog = makeCustomProviderDialog(plugin);
     slots.add(Layers, {
       id: CUSTOM_DIALOG,
       order: 40,
       component: view("ProvidersCustomLayer", (h) =>
-        dialogs.current() === CUSTOM_DIALOG
+        get(dialog)._tag === "Custom" && dialogs.current() === CUSTOM_DIALOG
           ? CustomProviderDialog(h, {
-              props: { add: addCustom, onClose: () => void closeCustom() },
+              props: { add: addCustom, onClose: closeCustom },
             })
           : null,
       ),
@@ -340,23 +431,6 @@ export default defineWebPlugin({
       settings.open(SECTION);
     };
 
-    /** Keys typed with a new custom provider, answered for it when its sign-in asks; a refused one is the dialog's to fix. */
-    const pendingKeys = new Map<string, string>();
-    effect(() => {
-      for (const signIn of models.signIns()) {
-        if (signIn.ended !== undefined || signIn.step.type !== "key") continue;
-        const key = pendingKeys.get(signIn.provider);
-        if (signIn.step.problem === undefined) {
-          if (key === undefined) continue;
-          pendingKeys.delete(signIn.provider);
-          answer(signIn, key);
-        } else {
-          // Refused (the key typed with it, answered above): the dialog shows why, and takes another.
-          pendingKeys.delete(signIn.provider);
-          if (quiet() === signIn.provider) setQuiet(undefined);
-        }
-      }
-    });
     const setLogo = (provider: ProviderInfo, svg: string | undefined) => models.setLogo(provider, svg);
     const custom: CustomActions = {
       changeLogo: plugin.action("change a logo", async (provider: ProviderInfo) => {
@@ -371,10 +445,9 @@ export default defineWebPlugin({
     const addCustom = async (draft: CustomProviderDraft, key: string, logo: string | undefined): Promise<boolean> => {
       try {
         const provider = await models.addCustom(customProviderSpec(draft));
-        if (key !== "") {
-          pendingKeys.set(provider.id, key);
-          await login(provider, "api_key", { quiet: true });
-        }
+        // Its key answers its own sign-in, and goes with it whatever it comes to.
+        if (key !== "" && (await login(provider, "api_key", { key })) === undefined)
+          notify.toast({ level: "warning", message: `Added ${provider.name} without its key, as another sign-in runs. Connect it once that ends.` });
         if (logo !== undefined) await setLogo(provider, logo);
         return true;
       } catch (error) {
@@ -629,7 +702,7 @@ export default defineWebPlugin({
     // Last: adding a custom provider, while browsing (it answers no search).
     const customEntry: SettingsEntry = {
       text: "provider add custom openai compatible ollama gateway",
-      view: view("CustomProviderEntry", (h) => customProviderRow(h, () => dialogs.open(CUSTOM_DIALOG))),
+      view: view("CustomProviderEntry", (h) => customProviderRow(h, () => show({ _tag: "Custom" }))),
     };
     slots.add(SettingsGroups, {
       id: `${SECTION}.custom`,
@@ -656,7 +729,7 @@ export default defineWebPlugin({
       ),
     });
     // A request a provider refused for want of a working sign-in or key: connecting it again is what fixes it.
-    const connect = plugin.action("connect", (provider: ProviderInfo, type: AuthType) => login(provider, type));
+    const connectAgain = plugin.action("connect", (provider: ProviderInfo, type: AuthType) => login(provider, type));
     slots.add(ErrorActions, {
       id: SECTION,
       order: 10,
@@ -664,7 +737,7 @@ export default defineWebPlugin({
         errorAction({ providers: models.providers, loggingIn: models.loggingIn }),
         perform(ConnectProvider, ({ provider, type }) => {
           const found = models.providers().find((candidate) => candidate.id === provider);
-          if (found !== undefined) connect(found, type as AuthType);
+          if (found !== undefined) connectAgain(found, type as AuthType);
         }),
       ),
     });

@@ -33,8 +33,18 @@ its row as the default of `ProviderRowPart`
   (`ErrorActions`).
 - **Logging out** forgets Lemma's copy of the key or sign-in. The provider
   honors it until you revoke it there, which the dialog links to.
+- **Answers go once.** A key, a text answer, or a choice is sent once: Enter
+  or a click again sends nothing while it is on its way. One that did not
+  reach the sign-in is reported, and can be sent again. A pasted address that
+  did not finish the sign-in says why under its field.
 - **Custom providers.** The key never enters config. It answers the new
-  provider's `api_key` sign-in, so the host checks and stores it as any key.
-  Removing a custom provider logs out of it first, unless its key comes from the
-  environment or it needs none.
+  provider's `api_key` sign-in, so the host checks and stores it as any key,
+  with no connect dialog unless the host refuses it. The key is held only while
+  that sign-in runs, so it never answers a later one. While another sign-in
+  from this page runs, the provider is added without its key, and a toast says
+  so. Removing a custom provider logs out of it first, unless its key comes
+  from the environment or it needs none.
+- **Dialogs close with what they are about.** The logout dialog closes when
+  its provider is no longer listed or connected, as when another client
+  removed it.
 - **Enter in the search** starts the first unconnected match's sign-in.
