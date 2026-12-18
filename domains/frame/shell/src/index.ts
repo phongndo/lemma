@@ -3,7 +3,7 @@ import { dragEdge } from "@lemma/web/drag";
 import { onLookChange, tokenColor } from "@lemma/web/paint";
 import { Actions } from "@lemma/actions";
 import { Docks, FRAME_CONTRACT, Layers, Layout, MainRegion, SidebarRegion, nothingFocused } from "@lemma/frame";
-import { Contained, Each, Root, Slots, afterDraw, defineWebPlugin, ref, signal, view } from "@lemma/web";
+import { Contained, Each, Root, Slots, afterDraw, defineWebPlugin, effect, ref, signal, untrack, view } from "@lemma/web";
 import { iconView } from "@lemma/look";
 import styles from "./shell.css?inline";
 
@@ -79,7 +79,9 @@ export default defineWebPlugin({
       // Focus in what the change hides (the sidebar, a closed drawer now; a header's toggle as it comes back) goes to the toggle in sight.
       refocus();
     });
-    const sidebarHidden = () => slots.first(SidebarRegion) !== undefined && (narrow() ? !drawer() : collapsed());
+    /** A plugin fills the sidebar region: with none, there is nothing to toggle, nor a drawer to open. */
+    const hasSidebar = () => slots.first(SidebarRegion) !== undefined;
+    const sidebarHidden = () => hasSidebar() && (narrow() ? !drawer() : collapsed());
     const width = () => {
       const room = viewport();
       // A drawer is over the page, not beside it: it leaves the page no room to keep, only a strip to close it by.
@@ -125,8 +127,13 @@ export default defineWebPlugin({
       refocus(opener);
       opener = undefined;
     };
-    /** On narrow screens the sidebar is a drawer; otherwise it collapses in place. */
+    // The region emptied while the drawer was open (its plugin turned off): the drawer closes, scrim and all.
+    effect(() => {
+      if (!hasSidebar()) untrack(closeDrawer);
+    });
+    /** On narrow screens the sidebar is a drawer; otherwise it collapses in place. With no sidebar, nothing happens. */
     const toggleSidebar = () => {
+      if (!hasSidebar()) return;
       if (narrow()) return drawer() ? closeDrawer() : openDrawer();
       const had = document.activeElement;
       setCollapsedSaved(!collapsed());
@@ -140,6 +147,8 @@ export default defineWebPlugin({
       category: "View",
       icon: iconView("sidebar"),
       keys: "mod+b",
+      // With no sidebar there is nothing to toggle: the key goes on to whatever else has it.
+      when: hasSidebar,
       run: toggleSidebar,
     });
     slots.add(Actions, {
