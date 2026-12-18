@@ -1,4 +1,4 @@
-import { fieldText, get, latest, local, peek, ref, set, textValue, view } from "@lemma/web";
+import { get, latest, local, peek, ref, set, view } from "@lemma/web";
 import type { ConfigField } from "@lemma/contracts";
 import { configEdit, configText, Toggle } from "@lemma/look";
 import type { ConfigFormProps } from "@lemma/look";
@@ -85,7 +85,7 @@ export const ConfigForm = view<ConfigFormProps>("ConfigForm", (h, props, model) 
             : configText(field.default),
       })
       .disabled(busy)
-      .prop(textValue, fieldText(draft(field.key, base)))
+      .prop("value", draft(field.key, base))
       .on("input", ({ value: text }) => (keep(field.key, base, text), undefined))
       .onMount(
         ref<HTMLInputElement>((input) => {

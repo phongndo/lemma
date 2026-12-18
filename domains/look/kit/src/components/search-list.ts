@@ -1,4 +1,4 @@
-import { fieldText, latest, local, peek, Portal, ref, textValue, view } from "@lemma/web";
+import { latest, local, peek, Portal, ref, view } from "@lemma/web";
 import { listKey, quickKey, wrapStep } from "@lemma/web/keys";
 import { createQuickHold } from "@lemma/web/quick-pick";
 import type { SearchListProps } from "@lemma/look";
@@ -142,7 +142,7 @@ export const SearchList = view<SearchListProps>("SearchList", (h, props, model) 
                   // Read-only, not disabled: a disabled field drops the focus, and with it Escape and typing once it is not.
                   readonly: props.readOnly === true ? "" : undefined,
                 })
-                .prop(textValue, fieldText(props.value))
+                .prop("value", props.value)
                 .on("input", ({ value }) => (props.onInput(value), undefined))
                 .onMount(
                   ref<HTMLInputElement>((field) => {

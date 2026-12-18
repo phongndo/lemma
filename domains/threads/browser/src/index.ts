@@ -3,26 +3,7 @@ import { Pane, Views } from "@lemma/threads";
 import type { ThreadViewProps } from "@lemma/threads";
 import { Actions, keysFor, overridesFrom } from "@lemma/actions";
 import { Layers } from "@lemma/frame";
-import {
-  batch,
-  defineWebPlugin,
-  effect,
-  fieldText,
-  get,
-  latest,
-  local,
-  Notify,
-  onUnmount,
-  owned,
-  ref,
-  set,
-  signal,
-  Slots,
-  textValue,
-  untrack,
-  view,
-  WebPlugins,
-} from "@lemma/web";
+import { batch, defineWebPlugin, effect, get, latest, local, Notify, onUnmount, owned, ref, set, signal, Slots, untrack, view, WebPlugins } from "@lemma/web";
 import { ArrowLeftIcon, CodeIcon, ExternalIcon, RefreshIcon, XIcon, iconView } from "@lemma/look";
 import { SEARCH, addressOf, hostOf } from "./address.ts";
 import { takenFromPages } from "./keys.ts";
@@ -111,7 +92,7 @@ const BrowserTab = view<BrowserTabProps>("BrowserTab", (h, props, model) => {
           .key("address")
           .class("browser-address")
           .attrs({ placeholder: "Search or type an address", "aria-label": "Address", spellcheck: "false", autocomplete: "off" })
-          .prop(textValue, fieldText(get(typed) ?? url ?? ""))
+          .prop("value", get(typed) ?? url ?? "")
           .on("input", ({ value }) => (set(typed, value), undefined))
           .onMount(
             ref<HTMLInputElement>((input) => {

@@ -1,4 +1,4 @@
-import { effect, fieldText, latest, onCleanup, owned, ref, root, signal, textValue, untrack, view } from "@lemma/web";
+import { effect, latest, onCleanup, owned, ref, root, signal, untrack, view } from "@lemma/web";
 import { ChevronDownIcon, SearchIcon, XIcon } from "@lemma/look";
 import { findMatches, pieceAt, step } from "./find.ts";
 
@@ -167,7 +167,7 @@ export const FindBar = view<FindBarProps>("ChatFindBar", (h, props, model) => {
       h.input
         .class("chat-find-input")
         .attrs({ type: "text", placeholder: "Find in thread", "aria-label": "Find in thread", spellcheck: "false", autocomplete: "off" })
-        .prop(textValue, fieldText(find.query()))
+        .prop("value", find.query())
         .on("input", ({ value }) => (find.ask(value), undefined))
         .onMount(ref<HTMLInputElement>(find.placeInput)),
       find.query().trim() !== ""

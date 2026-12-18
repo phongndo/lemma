@@ -1,6 +1,6 @@
 import type { ConfigField } from "@lemma/contracts";
 import { errorMessage } from "@lemma/contracts";
-import { fieldText, get, latest, local, ref, set, textValue, view } from "@lemma/web";
+import { get, latest, local, ref, set, view } from "@lemma/web";
 import { configEdit, configText } from "./config.ts";
 import type { ConfigFormProps, IconName, IconProps, PopoverProps, SearchFieldProps, SegmentedProps, ToggleProps } from "./parts.ts";
 
@@ -26,7 +26,7 @@ export const SearchFieldFallback = view<SearchFieldProps>("SearchFieldFallback",
   return h.div(
     h.input
       .attrs({ type: "search", placeholder: props.placeholder, "aria-label": props.label })
-      .prop(textValue, fieldText(props.value))
+      .prop("value", props.value)
       .on("input", ({ value }) => (props.onInput(value), undefined))
       .onMount(
         ref<HTMLInputElement>((input) => {

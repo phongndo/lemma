@@ -4,25 +4,7 @@ import { Dialogs, Layers } from "@lemma/frame";
 import { SettingsGroups, SettingsMenu, SettingsRoute, SettingsSections } from "@lemma/settings";
 import { Dialog, filled, iconView, identicon, MenuItem, PlusIcon, Popover } from "@lemma/look";
 import { copyAndTell } from "@lemma/web/clipboard";
-import {
-  Client,
-  defineWebPlugin,
-  fieldText,
-  get,
-  latest,
-  local,
-  memo,
-  Notify,
-  owned,
-  ref,
-  Router,
-  set,
-  signal,
-  Slots,
-  textValue,
-  untrack,
-  view,
-} from "@lemma/web";
+import { Client, defineWebPlugin, get, latest, local, memo, Notify, owned, ref, Router, set, signal, Slots, untrack, view } from "@lemma/web";
 import type { Content, LiveH } from "@lemma/web";
 import { errorMessage } from "@lemma/contracts";
 import styles from "./web.css?inline";
@@ -325,7 +307,7 @@ export default defineWebPlugin({
           placeholder: ownTitle(props.profile),
           maxlength: String(MAX_TITLE_LENGTH),
         })
-        .prop(textValue, fieldText(get(draft)))
+        .prop("value", get(draft))
         .on("input", ({ value }) => (set(draft, value), undefined))
         .onMount(
           ref<HTMLInputElement>((input) => {
@@ -519,7 +501,7 @@ export default defineWebPlugin({
               h.input
                 .class("field")
                 .attrs({ "aria-label": "Name", placeholder: "Name", maxlength: String(MAX_TITLE_LENGTH), "data-autofocus": "" })
-                .prop(textValue, fieldText(get(title)))
+                .prop("value", get(title))
                 .on("input", ({ value }) => (set(title, value), undefined)),
             ),
           text

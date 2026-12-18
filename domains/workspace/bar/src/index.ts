@@ -6,7 +6,7 @@ import { ActionMenu, Dialogs, Layers } from "@lemma/frame";
 import { SectionIds, SettingsGroups } from "@lemma/settings";
 import type { SettingsEntry } from "@lemma/settings";
 import { ComposerNotices, ThreadCard, Threads, ThreadStart, threadCount } from "@lemma/threads";
-import { Client, defineWebPlugin, fieldText, get, local, Notify, owned, set, signal, Slots, textValue, view } from "@lemma/web";
+import { Client, defineWebPlugin, get, local, Notify, owned, set, signal, Slots, view } from "@lemma/web";
 import { copyAndTell } from "@lemma/web/clipboard";
 import type { DialogsService } from "@lemma/frame";
 import type { ThreadsService } from "@lemma/threads";
@@ -450,7 +450,7 @@ const BranchPicker = view<BranchPickerProps>("BranchPicker", (h, props, model) =
           spellcheck: "false",
           "data-autofocus": "",
         })
-        .prop(textValue, fieldText(query()))
+        .prop("value", query())
         .on("input", ({ value }) => (set(queryState, value), undefined)),
       h.div.class("menu-list").children(
         canCreate()

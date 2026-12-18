@@ -1,6 +1,6 @@
 import type { InteractionRequest } from "@lemma/contracts";
 import { focusStep } from "@lemma/web/keys";
-import { fieldText, get, latest, local, peek, ref, set, textValue, view } from "@lemma/web";
+import { get, latest, local, peek, ref, set, view } from "@lemma/web";
 import type { Content, InteractionsService, LiveH } from "@lemma/web";
 import { ConfigForm, Dialog } from "@lemma/look";
 
@@ -55,7 +55,7 @@ const Ask = view<QuestionProps<"ask">>("Ask", (h, props, model) => {
         autocomplete: props.request.secret ? "off" : "on",
         placeholder: props.request.placeholder ?? "",
       })
-      .prop(textValue, fieldText(get(value)))
+      .prop("value", get(value))
       .on("input", ({ value: typed }) => (set(value, typed), undefined))
       .onMount(
         ref<HTMLInputElement>((input) => {

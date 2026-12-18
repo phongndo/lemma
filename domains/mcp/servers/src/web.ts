@@ -2,7 +2,7 @@ import { SignInPaste } from "@lemma/credentials/web";
 import { Settings } from "@lemma/settings";
 import { McpChannels } from "@lemma/mcp";
 import type { Exposure, McpAuthStatus, McpServerChange, McpServerConfig, McpServerStatus, McpState, McpToolInfo } from "@lemma/mcp";
-import { Client, defineWebPlugin, fieldText, get, local, memo, Notify, set, signal, Slots, textValue, view } from "@lemma/web";
+import { Client, defineWebPlugin, get, local, memo, Notify, set, signal, Slots, view } from "@lemma/web";
 import type { Accessor, Content, LiveH, LiveModel, State } from "@lemma/web";
 import {
   AlertIcon,
@@ -250,12 +250,12 @@ const RowsEditor = (
           h.input
             .class("field")
             .attrs({ "aria-label": `${props.label}: name`, placeholder: props.namePlaceholder, spellcheck: "false" })
-            .prop(textValue, fieldText(row.name))
+            .prop("value", row.name)
             .on("input", ({ value }) => (change(index, { name: value }), undefined)),
           h.input
             .class("field")
             .attrs({ "aria-label": `${props.label}: value`, placeholder: props.valuePlaceholder, spellcheck: "false" })
-            .prop(textValue, fieldText(row.value))
+            .prop("value", row.value)
             .on("input", ({ value }) => (change(index, { value }), undefined)),
           h.button
             .class("icon-button")
@@ -296,7 +296,7 @@ const IconField = view<{ readonly value: string; readonly onChange: (icon: strin
         : h.input
             .class("field")
             .attrs({ placeholder: "https://example.com/icon.svg", "aria-label": "Icon address", spellcheck: "false" })
-            .prop(textValue, fieldText(props.value))
+            .prop("value", props.value)
             .on("input", ({ value }) => (change(value), undefined)),
       icon !== ""
         ? h.button
@@ -344,7 +344,7 @@ const ServerForm = view<ServerFormProps>("ServerForm", (h, props, model) => {
             h.input
               .class("field")
               .attrs({ placeholder: "github", spellcheck: "false", "data-autofocus": "" })
-              .prop(textValue, fieldText(current.name))
+              .prop("value", current.name)
               .on("input", ({ value }) => (update({ name: value }), undefined)),
           )
         : null,
@@ -364,7 +364,7 @@ const ServerForm = view<ServerFormProps>("ServerForm", (h, props, model) => {
               h.input
                 .class("field")
                 .attrs({ placeholder: "npx -y @modelcontextprotocol/server-filesystem .", spellcheck: "false" })
-                .prop(textValue, fieldText(current.command))
+                .prop("value", current.command)
                 .on("input", ({ value }) => (update({ command: value }), undefined)),
             ),
             RowsEditor(h, {
@@ -381,7 +381,7 @@ const ServerForm = view<ServerFormProps>("ServerForm", (h, props, model) => {
               h.input
                 .class("field")
                 .attrs({ placeholder: "https://example.com/mcp", spellcheck: "false" })
-                .prop(textValue, fieldText(current.url))
+                .prop("value", current.url)
                 .on("input", ({ value }) => (update({ url: value }), undefined)),
             ),
             RowsEditor(h, {
@@ -397,7 +397,7 @@ const ServerForm = view<ServerFormProps>("ServerForm", (h, props, model) => {
         h.input
           .class("field")
           .attr("placeholder", "What it offers, for the model")
-          .prop(textValue, fieldText(current.description))
+          .prop("value", current.description)
           .on("input", ({ value }) => (update({ description: value }), undefined)),
       ),
       IconField(h, { props: { value: current.icon ?? "", onChange: (icon) => update({ icon }) } }),
@@ -470,7 +470,7 @@ const AddServer = view<{ readonly context: Context; readonly added: (id: string)
             h.textarea
               .class("field")
               .attrs({ rows: "9", placeholder: EXAMPLE, spellcheck: "false", "data-autofocus": "" })
-              .prop(textValue, fieldText(get(text)))
+              .prop("value", get(text))
               .on("input", ({ value }) => (set(text, value), undefined)),
           ),
           one
@@ -479,7 +479,7 @@ const AddServer = view<{ readonly context: Context; readonly added: (id: string)
                 h.input
                   .class("field")
                   .attrs({ placeholder: "github", spellcheck: "false" })
-                  .prop(textValue, fieldText(get(name)))
+                  .prop("value", get(name))
                   .on("input", ({ value }) => (set(name, value), undefined)),
               )
             : null,

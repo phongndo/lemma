@@ -3,13 +3,11 @@ import { UiSchema } from "@effect/ui";
 import { BrowserHost, Html } from "@effect/ui/html";
 import { Effect, Fiber, Layer, Schema } from "effect";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { fieldText, lazyViews, live, local, onUnmount, owned, Portal, ref, textValue, view } from "../src/live.ts";
+import { lazyViews, live, local, onUnmount, owned, Portal, ref, view } from "../src/live.ts";
 import { effect, get, registry, root, set, signal, state } from "../src/reactive.ts";
 
 /** Waits until `check` passes: a change is drawn once it has been taken in, not at once. */
 const until = (check: () => void) => vi.waitFor(check);
-/** The next animation frame, in which a field writes its controlled value back. */
-const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 const running: Fiber.Fiber<unknown, unknown>[] = [];
 const mount = (component: unknown, props: unknown = {}) => {
   const element = document.createElement("div");
@@ -54,23 +52,6 @@ describe("live views", () => {
       for (let turn = 0; turn < 5; turn++) await Promise.resolve();
       expect(element.textContent).toBe(next);
     }
-  });
-
-  test("a field whose value an atom holds keeps fast typing: no keystroke is written over", async () => {
-    const text = state("");
-    const Field = view("Field", (h) => h.input.prop("value", get(text)).on("input", ({ value }) => (set(text, value), undefined)));
-    const element = mount(Field);
-    await until(() => expect(element.querySelector("input")).not.toBeNull());
-    const input = element.querySelector("input")!;
-    // The field writes its controlled value back in an animation frame: one falls after each keystroke, as when typing.
-    for (const character of "quick brown fox") {
-      input.value += character;
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-      await nextFrame();
-    }
-    await nextFrame();
-    expect(input.value).toBe("quick brown fox");
-    expect(get(text)).toBe("quick brown fox");
   });
 
   test("take props of any shape, and a caller's content in a slot", async () => {
@@ -247,49 +228,28 @@ describe("faults", () => {
 });
 
 describe("text fields", () => {
-  test("a field set with textValue keeps fast typing, and takes a text set from elsewhere", async () => {
+  test("a field whose value an atom holds takes each keystroke, and a text set from elsewhere", async () => {
     const text = state("");
-    let late = true;
-    const Field = view("Field", (h) =>
-      h.input.prop(textValue, fieldText(get(text))).on("input", ({ value }) => {
-        // The atom follows a keystroke late, as a busy page's does; or at once.
-        if (late) setTimeout(() => set(text, value), 30);
-        else set(text, value);
-        return undefined;
-      }),
-    );
+    const Field = view("Field", (h) => h.input.prop("value", get(text)).on("input", ({ value }) => (set(text, value), undefined)));
     const element = mount(Field);
     await until(() => expect(element.querySelector("input")).not.toBeNull());
-    const input = element.querySelector("input")!;
-    for (const typedNow of ["a", "ab", "abc"]) {
-      input.value = typedNow;
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-    }
-    await until(() => expect(get(text)).toBe("abc"));
-    expect(input.value).toBe("abc");
-    set(text, "");
-    await until(() => expect(input.value).toBe(""));
-    // Typed and cleared before the view drew what was typed: the clear still lands.
-    late = false;
-    input.value = "xyz";
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-    set(text, "");
-    await until(() => expect(input.value).toBe(""));
-  });
-});
-
-describe("text fields, restored", () => {
-  test("a restore that matches an older keystroke still lands", async () => {
-    const text = state("abc");
-    const Field = view("Restored", (h) => h.input.prop(textValue, fieldText(get(text))).on("input", ({ value }) => (set(text, value), undefined)));
-    const element = mount(Field);
-    await until(() => expect(element.querySelector("input")?.value).toBe("abc"));
     const input = element.querySelector("input")!;
     const type = (value: string) => {
       input.value = value;
       input.dispatchEvent(new Event("input", { bubbles: true }));
     };
-    // Deleted, typed again, typed on, then put back by the page before any of it was drawn.
+    for (const typedNow of ["a", "ab", "abc"]) type(typedNow);
+    await until(() => expect(get(text)).toBe("abc"));
+    expect(input.value).toBe("abc");
+    set(text, "");
+    await until(() => expect(input.value).toBe(""));
+    // Typed and cleared in one turn, before any draw: the clear lands.
+    type("xyz");
+    set(text, "");
+    await until(() => expect(input.value).toBe(""));
+    // Deleted, typed again, typed on, then put back by the page before any of it was drawn: the page's text lands.
+    set(text, "abc");
+    await until(() => expect(input.value).toBe("abc"));
     type("ab");
     type("abc");
     type("abcd");

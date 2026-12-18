@@ -1,7 +1,7 @@
 import { CUSTOM_APIS, customProviderProblem } from "@lemma/llm/web";
 import type { CustomProviderDraft } from "@lemma/llm/web";
 import { Dialog, PlusIcon, Spinner, SvgDrop, svgSource } from "@lemma/look";
-import { fieldText, get, local, set, textValue, view } from "@lemma/web";
+import { get, local, set, view } from "@lemma/web";
 import type { Content, WebPluginContext } from "@lemma/web";
 
 export interface CustomProviderDialogProps {
@@ -78,7 +78,7 @@ export const makeCustomProviderDialog = (plugin: WebPluginContext<any>) => {
             h.input
               .class("field")
               .attrs({ "data-autofocus": "", placeholder: "Ollama" })
-              .prop(textValue, fieldText(get(name)))
+              .prop("value", get(name))
               .on("input", ({ value }) => (set(name, value), undefined)),
           ),
           field(
@@ -89,7 +89,7 @@ export const makeCustomProviderDialog = (plugin: WebPluginContext<any>) => {
                 spellcheck: "false",
                 placeholder: "http://localhost:11434/v1",
               })
-              .prop(textValue, fieldText(get(baseUrl)))
+              .prop("value", get(baseUrl))
               .on("input", ({ value }) => (set(baseUrl, value), undefined)),
           ),
           h.label.class("custom-provider-field").children(
@@ -108,7 +108,7 @@ export const makeCustomProviderDialog = (plugin: WebPluginContext<any>) => {
                 spellcheck: "false",
                 placeholder: "qwen3:8b, llama3.2",
               })
-              .prop(textValue, fieldText(get(modelIds)))
+              .prop("value", get(modelIds))
               .on("input", ({ value }) => (set(modelIds, value), undefined)),
           ),
           h.label.class("custom-provider-field").children(
@@ -120,7 +120,7 @@ export const makeCustomProviderDialog = (plugin: WebPluginContext<any>) => {
                 autocomplete: "off",
                 placeholder: "Optional; local servers need none",
               })
-              .prop(textValue, fieldText(get(key)))
+              .prop("value", get(key))
               .on("input", ({ value }) => (set(key, value), undefined)),
             h.small("Stored in the host's credential store, not in config."),
           ),

@@ -1,4 +1,4 @@
-import { fieldText, latest, ref, textValue, view } from "@lemma/web";
+import { latest, ref, view } from "@lemma/web";
 import type { Accessor, Content, LiveH } from "@lemma/web";
 import { clearsOnEscape, rowKeys } from "./keys.ts";
 
@@ -34,7 +34,7 @@ export const FilterField = view<FilterFieldProps>("FilterField", (h, props, mode
     props.children,
     h.input
       .attrs({ type: props.type, "aria-label": props.label, placeholder: props.placeholder, autocomplete: "off", spellcheck: "false" })
-      .prop(textValue, fieldText(props.value))
+      .prop("value", props.value)
       .on("input", ({ value }) => (props.onInput(value), undefined))
       .onMount(
         ref<HTMLInputElement>((input) => {

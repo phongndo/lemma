@@ -8,7 +8,7 @@ import { ActionMenu, Dialogs, Layers } from "@lemma/frame";
 import { Settings, SettingsGroups, SettingsSections } from "@lemma/settings";
 import type { SettingsEntry, SettingsGroup } from "@lemma/settings";
 import { Threads, threadCount } from "@lemma/threads";
-import { Client, Contained, defineWebPlugin, effect, fieldText, get, local, memo, on, owned, peek, ref, set, signal, Slots, textValue, view } from "@lemma/web";
+import { Client, Contained, defineWebPlugin, effect, get, local, memo, on, owned, peek, ref, set, signal, Slots, view } from "@lemma/web";
 import type { Content, LiveH, SlotItem, SlotsService, ClientService, WebPluginContext } from "@lemma/web";
 import type { ThreadsService } from "@lemma/threads";
 import type { WorkspaceService } from "@lemma/workspace/web";
@@ -234,7 +234,7 @@ const NameRow = view<{ workspace: WorkspaceService; cwd: string }>("ProjectNameR
     children: h.input
       .class("field", "project-name")
       .attrs({ "aria-label": "Project name", placeholder: folderName(cwd) })
-      .prop(textValue, fieldText(get(draft) ?? saved()))
+      .prop("value", get(draft) ?? saved())
       .on("input", ({ value }) => (set(draft, value), undefined))
       .onMount(
         ref<HTMLInputElement>((input) => {

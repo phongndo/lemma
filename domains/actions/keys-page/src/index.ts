@@ -9,7 +9,6 @@ import {
   currentOwner,
   defineWebPlugin,
   effect,
-  fieldText,
   get,
   latest,
   local,
@@ -20,7 +19,6 @@ import {
   set,
   signal,
   Slots,
-  textValue,
   view,
   WebPlugins,
 } from "@lemma/web";
@@ -371,7 +369,7 @@ const AddBinding = view<AddBindingProps>("AddBinding", (h, props, model) => {
           SearchIcon(h),
           h.input
             .attrs({ placeholder: "Search commands", "aria-label": "Search commands", autocomplete: "off", spellcheck: "false", "data-autofocus": "" })
-            .prop(textValue, fieldText(get(query)))
+            .prop("value", get(query))
             .on("input", ({ value }) => (set(query, value), undefined)),
         ),
         h.div

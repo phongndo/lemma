@@ -61,8 +61,7 @@ JSX maps onto the builder as follows:
 | `<div class="a">…</div>`                      | `h.div.class("a").children(…)`, or `h.div(…)`                          |
 | `classList={{ on: cond }}`                    | `.class("base", cond && "on")`                                         |
 | `attr={value}`                                | `.attr("attr", value)`, `.attrs({ … })` (strings; `undefined` removes) |
-| a text field's `value`                        | `.prop(textValue, fieldText(v))` (below)                               |
-| `checked`, a select's `value`                 | `.prop("checked", v)`: controlled, held against the DOM                |
+| `value`, `checked`, a select's `value`        | `.prop("value", v)`: controlled, held against the DOM (below)          |
 | `style={{ "--x": 1, color }}`                 | `.style({ "--x": "1", color })` (camelCase properties)                 |
 | `onClick={() => run()}`                       | `.on("click", () => (run(), undefined))`                               |
 | `onInput={(e) => set(e.currentTarget.value)}` | `.on("input", ({ value }) => (set(value), undefined))`                 |
@@ -82,14 +81,15 @@ the event itself (to call `preventDefault` on some keys, or to read
 A listener on the document or the window goes through the plugin's
 `plugin.listen`.
 
-A view draws in a later task than the change it follows. Code that moves
-focus or scrolls in what a change draws waits for it with `afterDraw(() => …)`.
+A view draws the change it follows in a microtask, before the next event or
+paint: Effect UI flushes its draws there, and a view hears an atom it read as
+the atom changes. Code that moves focus or scrolls in what a change draws, and
+needs it laid out, waits with `afterDraw(() => …)`.
 
-A text field shows its text through `textValue`. Effect UI writes a `value`
-it is given back after every event, and a view draws a keystroke's new text a
-few tasks later, so fast typing would be written over. `textValue` never
-writes back what the field itself just reported, and writes any other text (a
-clear after sending).
+A field's controlled `value` is held against the DOM: Effect UI writes it back
+in the animation frame after an `input`. So a handler sets the state the field
+shows in the handler itself, not after an `await`, or the field shows the old
+text until the new one is drawn.
 
 `ref`'s function runs once, when the element is placed, and what it returns
 runs when the element goes. A listener it attaches reads the current draw's

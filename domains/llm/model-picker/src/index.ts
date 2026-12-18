@@ -8,7 +8,7 @@ import type { PaletteItem } from "@lemma/actions";
 import { SectionIds, SettingsGroups } from "@lemma/settings";
 import type { SettingsEntry } from "@lemma/settings";
 import { ComposerControls, PromptCommands, ThreadsActionIds } from "@lemma/threads";
-import { defineWebPlugin, fieldText, get, latest, local, peek, ref, set, signal, Slots, textValue, view } from "@lemma/web";
+import { defineWebPlugin, get, latest, local, peek, ref, set, signal, Slots, view } from "@lemma/web";
 import type { Accessor, Content, LiveH, LiveModel, Setter, SlotComponent } from "@lemma/web";
 import { matchesKeys, withKeys } from "@lemma/web/keys";
 import type { ModelsService } from "@lemma/llm/web";
@@ -288,7 +288,7 @@ const ModelPicker = view<ModelPickerProps_>("ModelPicker", (h, props, model) => 
         SearchIcon(h),
         h.input
           .attrs({ placeholder: "Search models", "aria-label": "Search models", autocomplete: "off", spellcheck: "false", "data-autofocus": "" })
-          .prop(textValue, fieldText(typed))
+          .prop("value", typed)
           .on("input", ({ value }) => (set(query, value), undefined))
           .onMount(
             ref<HTMLInputElement>((input) => {

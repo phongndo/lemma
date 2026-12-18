@@ -1,4 +1,4 @@
-import { fieldText, get, local, set, textValue, view } from "@lemma/web";
+import { get, local, set, view } from "@lemma/web";
 import { errorMessage } from "@lemma/contracts";
 
 /*
@@ -65,7 +65,7 @@ export const SignInPaste = view<SignInPasteProps>("SignInPaste", (h, props, mode
                 "aria-label": "The address the browser landed on",
                 placeholder: props.placeholder ?? "Paste the address",
               })
-              .prop(textValue, fieldText(get(value)))
+              .prop("value", get(value))
               .on("input", ({ value: typed }) => (set(value, typed), undefined)),
             h.button
               .class("button", "small")

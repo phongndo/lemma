@@ -3,7 +3,7 @@ import type { ProviderInfo, SignIn, SignInStep } from "@lemma/llm";
 import { copyText } from "@lemma/web/clipboard";
 import { browserPlace, SignInPaste } from "@lemma/credentials/web";
 import { providerBrand, timeLeft, ProviderLogo } from "@lemma/llm/web";
-import { fieldText, get, local, ref, set, signal, textValue, view } from "@lemma/web";
+import { get, local, ref, set, signal, view } from "@lemma/web";
 import { createNow } from "@lemma/web/now";
 import type { View } from "@effect/ui";
 import type { Accessor, LiveH, WebPluginContext } from "@lemma/web";
@@ -77,7 +77,7 @@ const KeyField = view<{
             "aria-invalid": String(props.step.problem !== undefined),
             placeholder: "API key",
           })
-          .prop(textValue, fieldText(get(value)))
+          .prop("value", get(value))
           .on("input", ({ value: next }) => (set(value, next), undefined))
           .onMount(focus),
         h.button
@@ -128,7 +128,7 @@ const TextField = view<{
               spellcheck: "false",
               placeholder: props.step.placeholder ?? "",
             })
-            .prop(textValue, fieldText(get(value)))
+            .prop("value", get(value))
             .on("input", ({ value: next }) => (set(value, next), undefined))
             .onMount(focus),
           h.button.class("button button-primary").attr("type", "submit").children("Continue"),

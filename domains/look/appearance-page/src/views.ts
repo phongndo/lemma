@@ -1,4 +1,4 @@
-import { fieldText, get, latest, local, peek, ref, set, textValue, view } from "@lemma/web";
+import { get, latest, local, peek, ref, set, view } from "@lemma/web";
 import type { Accessor, SlotItem } from "@lemma/web";
 import { fontAvailable } from "./fonts.ts";
 import { tokenColor } from "@lemma/web/paint";
@@ -364,7 +364,7 @@ export const FontSetting = view<{ readonly deps: Deps; readonly kind: "ui" | "mo
                 spellcheck: "false",
                 placeholder: props.kind === "ui" ? "Inter, sans-serif" : "Iosevka, monospace",
               })
-              .prop(textValue, fieldText(typed !== undefined && typed.base === base ? typed.text : base))
+              .prop("value", typed !== undefined && typed.base === base ? typed.text : base)
               .on("input", ({ value: text }) => (set(draft, { text, base }), undefined))
               .onMount(
                 ref<HTMLInputElement>((element) => {

@@ -12,7 +12,6 @@ import {
   currentOwner,
   defineWebPlugin,
   effect,
-  fieldText,
   memo,
   onCleanup,
   Pages,
@@ -22,7 +21,6 @@ import {
   runWithOwner,
   signal,
   Slots,
-  textValue,
   untrack,
   view,
   watch,
@@ -235,7 +233,7 @@ export default defineWebPlugin({
                 autocomplete: "off",
                 spellcheck: "false",
               })
-              .prop(textValue, fieldText(query()))
+              .prop("value", query())
               .on("input", ({ value }) => (setQuery(value), undefined))
               .onMount(ref(attachSearch)),
             query() === "" ? h.span.class("search-key").attr("data-tip", "Press / to search").children("/") : null,

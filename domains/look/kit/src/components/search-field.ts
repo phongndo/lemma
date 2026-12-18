@@ -1,4 +1,4 @@
-import { fieldText, latest, ref, textValue, view } from "@lemma/web";
+import { latest, ref, view } from "@lemma/web";
 import type { SearchFieldProps } from "@lemma/look";
 import { SearchIcon } from "@lemma/look";
 
@@ -14,7 +14,7 @@ export const SearchField = view<SearchFieldProps>("SearchField", (h, props, mode
       SearchIcon(h),
       h.input
         .attrs({ type: "search", placeholder: props.placeholder, "aria-label": props.label, autocomplete: "off", spellcheck: "false" })
-        .prop(textValue, fieldText(props.value))
+        .prop("value", props.value)
         .on("input", ({ value }) => (props.onInput(value), undefined))
         .onMount(
           ref<HTMLInputElement>((input) => {
