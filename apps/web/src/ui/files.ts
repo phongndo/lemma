@@ -25,8 +25,8 @@ const isPlugin = (value: unknown): value is Plugin =>
  * Loads the web halves and stylesheets the host lists into the page. A web
  * half (a script) is an ES module whose
  * default export is a plugin, or a function that receives
- * `api` (Solid, the contracts, `defineWebPlugin`, the app's components and
- * bundled plugins) and returns one; it runs with the page's permissions
+ * `api` (`ui/api.ts`: `defineWebPlugin`, Effect UI's views, the page's atoms,
+ * the contracts, and the bundled plugins) and returns one; it runs with the page's permissions
  * and token. It must be the plugin its file is named for (`WebFile.plugin`):
  * the host knows a web half's id by that, without running it. A stylesheet
  * is linked after the app's own, so it can override any `--` token; a

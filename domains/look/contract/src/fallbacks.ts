@@ -5,7 +5,7 @@ import { configEdit, configText } from "./config.ts";
 import type { ConfigFormProps, IconName, IconProps, PopoverProps, SearchFieldProps, SegmentedProps, ToggleProps } from "./parts.ts";
 
 /*
- * The fallbacks `ui/contracts.ts` declares with its parts (which parts have
+ * The fallbacks `parts.ts` declares with its parts (which parts have
  * one, and why, is said there). Each is native markup with no styling beyond
  * the foundation's base styles, and draws no component or part
  * (`check-boundaries` holds this file and the contracts to that).
