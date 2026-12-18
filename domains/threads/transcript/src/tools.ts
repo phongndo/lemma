@@ -221,8 +221,9 @@ function DefaultBody(
  */
 const hiddenWhileEmpty = ref<HTMLElement>((box) => {
   const check = () => {
-    // A view that draws nothing leaves an empty text.
-    const empty = box.textContent === "" && box.firstElementChild === null;
+    // A view that draws nothing leaves an empty text. An element child says it drew something without reading every text
+    // under it, which a page's display holds much of.
+    const empty = box.firstElementChild === null && box.textContent === "";
     if (box.hidden !== empty) box.hidden = empty;
   };
   check();
