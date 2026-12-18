@@ -3,9 +3,30 @@ import { Pane, Views } from "@lemma/threads";
 import type { ThreadViewProps } from "@lemma/threads";
 import { Actions, keysFor, overridesFrom } from "@lemma/actions";
 import { Layers } from "@lemma/frame";
-import { batch, defineWebPlugin, effect, get, latest, local, Notify, onUnmount, owned, ref, set, signal, Slots, untrack, view, WebPlugins } from "@lemma/web";
+import {
+  batch,
+  defineWebPlugin,
+  effect,
+  get,
+  latest,
+  local,
+  Notify,
+  onUnmount,
+  owned,
+  peek,
+  ref,
+  set,
+  signal,
+  Slots,
+  untrack,
+  view,
+  watch,
+  WebPlugins,
+} from "@lemma/web";
 import { ArrowLeftIcon, CodeIcon, ExternalIcon, RefreshIcon, XIcon, iconView } from "@lemma/look";
 import { SEARCH, addressOf, hostOf } from "./address.ts";
+import { SHOWING, barAfter, barText } from "./bar.ts";
+import type { Bar, BarEvent } from "./bar.ts";
 import { takenFromPages } from "./keys.ts";
 import { PageLayer, bridge, createPages } from "./pages.ts";
 import type { Page, Pages } from "./pages.ts";
@@ -38,7 +59,10 @@ interface BrowserTabProps {
 const BrowserTab = view<BrowserTabProps>("BrowserTab", (h, props, model) => {
   const now = latest(model, "props", props);
   const page: Page = owned(model, "page", () => props.pages.pageFor(props.tab ?? MAIN));
-  const typed = local<string | undefined>(model, "typed", undefined);
+  /** The address bar: what is typed over the page's address, until it is sent, Escape, or the page goes elsewhere (`Bar`). */
+  const bar = local<Bar>(model, "bar", SHOWING);
+  const moveBar = (event: BarEvent) => set(bar, barAfter(peek(bar), event));
+  owned(model, "bar", () => watch(page.url, (url) => moveBar({ _tag: "UrlChanged", url }), { defer: true }));
   const place = local<HTMLElement | undefined>(model, "place", undefined);
   const bag = owned(model, "bag", () => ({ input: undefined as HTMLInputElement | undefined }));
   // The page shows in its place unless there is nothing to show yet, or it failed and says why instead.
@@ -47,7 +71,7 @@ const BrowserTab = view<BrowserTabProps>("BrowserTab", (h, props, model) => {
   const go = (text: string) => {
     const next = addressOf(text, now().search());
     if (next === undefined) return;
-    set(typed, undefined);
+    moveBar({ _tag: "Sent" });
     bag.input?.blur();
     page.go(next);
   };
@@ -92,8 +116,8 @@ const BrowserTab = view<BrowserTabProps>("BrowserTab", (h, props, model) => {
           .key("address")
           .class("browser-address")
           .attrs({ placeholder: "Search or type an address", "aria-label": "Address", spellcheck: "false", autocomplete: "off" })
-          .prop("value", get(typed) ?? url ?? "")
-          .on("input", ({ value }) => (set(typed, value), undefined))
+          .prop("value", barText(get(bar), url))
+          .on("input", ({ value }) => (moveBar({ _tag: "Typed", draft: value, url: page.url() }), undefined))
           .onMount(
             ref<HTMLInputElement>((input) => {
               bag.input = input;
@@ -103,7 +127,7 @@ const BrowserTab = view<BrowserTabProps>("BrowserTab", (h, props, model) => {
                 // Back to the page's address, and out of the field.
                 event.preventDefault();
                 event.stopPropagation();
-                set(typed, undefined);
+                moveBar({ _tag: "Cancelled" });
                 input.value = page.url() ?? "";
                 input.blur();
               };

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { island, view } from "@lemma/web";
+import { island, registry, root, view } from "@lemma/web";
 import { PageLayer, createPages } from "../src/pages.ts";
 
 const islands: { readonly dispose: () => void }[] = [];
@@ -50,5 +50,37 @@ describe("the pages' layer", () => {
     // Its tab closing lets go of it.
     pages.keepOnly(new Set(["tab-2"]));
     await vi.waitFor(() => expect(element.querySelectorAll(".browser-page").length).toBe(1));
+  });
+});
+
+describe("a tab's page", () => {
+  test("goes, with its frame and all it holds, as its tab closes", async () => {
+    const nodes = () => registry.getNodes().size;
+    const pages = root(() => createPages());
+    const element = document.createElement("div");
+    islands.push(
+      island(
+        view("Layer", (h) => PageLayer(h, { pages, listen })),
+        {},
+        element,
+      ),
+    );
+    /** A tab opened at a page, shown, read as its toolbar reads it, then closed. */
+    const openAndClose = async (tab: string) => {
+      const page = pages.pageFor(tab, "http://localhost:5173/");
+      await vi.waitFor(() => expect(element.querySelectorAll(".browser-page").length).toBe(1));
+      const place = document.createElement("div");
+      document.body.append(place);
+      page.setPlace(place);
+      void [page.url(), page.title(), page.loading(), page.failure(), page.canGoBack(), page.devtools(), page.place()];
+      page.go("http://localhost:5173/next");
+      pages.keepOnly(new Set());
+      await vi.waitFor(() => expect(element.querySelectorAll(".browser-page").length).toBe(0));
+      place.remove();
+    };
+    await openAndClose("tab-0");
+    const before = nodes();
+    for (let tab = 1; tab <= 5; tab++) await openAndClose(`tab-${tab}`);
+    await vi.waitFor(() => expect(nodes()).toBeLessThanOrEqual(before));
   });
 });

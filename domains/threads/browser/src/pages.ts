@@ -1,6 +1,10 @@
-import { effect, onCleanup, owned, ref, signal, untrack, view } from "@lemma/web";
-import type { Accessor, LiveH } from "@lemma/web";
+import { currentOwner, effect, get, local, onCleanup, owned, peek, ref, root, runWithOwner, set, signal, state, stateOf, untrack, view } from "@lemma/web";
+import type { Accessor, LiveH, Owner, Setter, State } from "@lemma/web";
 import { loadJson, recordOf, save } from "@lemma/web/storage";
+import { BLANK, LOADING, failureOf, isLoading, loadAfter } from "./load.ts";
+import type { Failure, Load, LoadEvent } from "./load.ts";
+
+export type { Failure } from "./load.ts";
 
 /** The desktop app's bridge for pages (`window.lemmaDesktop.browser`, `apps/desktop/src/preload.cjs`), in its window. */
 export interface BrowserBridge {
@@ -13,12 +17,6 @@ export interface BrowserBridge {
 }
 
 export const bridge = (window as Window & { lemmaDesktop?: { readonly browser?: BrowserBridge } }).lemmaDesktop?.browser;
-
-/** What a page failed to load. */
-export interface Failure {
-  readonly url: string;
-  readonly description: string;
-}
 
 /** One tab's page, as the toolbar and its tab's name read it. */
 export interface Page {
@@ -84,16 +82,38 @@ const ABORTED = -3;
 /** Keeps where a tab's page is: only a web address, which it can be opened at again. */
 type Remember = (tab: string, url: string) => void;
 
+/** A state as an accessor and its setter, which lives as long as `of` (a page's root), or the page with no owner. */
+const signalIn = <T>(of: Owner | undefined, initial: T): [Accessor<T>, Setter<T>] => {
+  const made: State<T> = of === undefined ? state(initial) : stateOf(of, initial);
+  return [
+    () => get(made),
+    (next) => {
+      set(made, next);
+      return peek(made);
+    },
+  ];
+};
+
+/** A page's load (`Load`), and what its toolbar reads of it: whether it is loading, and why it shows nothing. */
+const loadIn = (of: Owner | undefined, start: string | undefined) => {
+  const [load, setLoad] = signalIn<Load>(of, start === undefined ? BLANK : LOADING);
+  return {
+    move: (event: LoadEvent) => setLoad((current) => loadAfter(current, event)),
+    loading: () => isLoading(load()),
+    failure: () => failureOf(load()),
+  };
+};
+
 /** A page in Chromium, with its history, title, and DevTools: the desktop app's `<webview>`. */
 const webviewPage = (tab: string, partition: string, start: string | undefined, remember: Remember): Page => {
-  const [url, setUrl] = signal(start);
-  const [title, setTitle] = signal<string>();
-  const [loading, setLoading] = signal(start !== undefined);
-  const [failure, setFailure] = signal<Failure>();
-  const [canGoBack, setCanGoBack] = signal(false);
-  const [canGoForward, setCanGoForward] = signal(false);
-  const [devtools, setDevtools] = signal(false);
-  const [place, setPlace] = signal<HTMLElement>();
+  const of = currentOwner();
+  const [url, setUrl] = signalIn(of, start);
+  const [title, setTitle] = signalIn<string | undefined>(of, undefined);
+  const { move, loading, failure } = loadIn(of, start);
+  const [canGoBack, setCanGoBack] = signalIn(of, false);
+  const [canGoForward, setCanGoForward] = signalIn(of, false);
+  const [devtools, setDevtools] = signalIn(of, false);
+  const [place, setPlace] = signalIn<HTMLElement | undefined>(of, undefined);
   const element = document.createElement("webview") as Webview;
   // Read before it attaches, and only then: the partition, and that a page may open windows (the app decides where).
   element.setAttribute("partition", partition);
@@ -117,8 +137,7 @@ const webviewPage = (tab: string, partition: string, start: string | undefined, 
   });
   on("did-start-navigation", (event) => {
     if (event.isMainFrame !== true || event.isInPlace === true) return;
-    setLoading(true);
-    setFailure(undefined);
+    move({ _tag: "Started" });
   });
   on("did-navigate", (event) => {
     if (event.url !== undefined) shows(event.url);
@@ -132,23 +151,20 @@ const webviewPage = (tab: string, partition: string, start: string | undefined, 
   on("did-fail-load", (event) => {
     if (event.isMainFrame !== true || event.errorCode === ABORTED) return;
     const failed = event.validatedURL ?? url() ?? "";
-    setFailure({ url: failed, description: event.errorDescription ?? "It could not be reached." });
+    move({ _tag: "Failed", failure: { url: failed, description: event.errorDescription ?? "It could not be reached." } });
     shows(failed);
   });
   on("did-stop-loading", () => {
-    setLoading(false);
+    move({ _tag: "Stopped" });
     if (ready) history();
   });
-  on("render-process-gone", () => {
-    setLoading(false);
-    setFailure({ url: url() ?? "", description: "The page crashed." });
-  });
+  on("render-process-gone", () => move({ _tag: "Crashed", url: untrack(url) ?? "" }));
   on("devtools-opened", () => setDevtools(true));
   on("devtools-closed", () => setDevtools(false));
   // A click in the page reaches the app only as focus on this element: as a press outside them, it closes the app's menus.
   on("focus", () => element.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })));
   const go = (next: string) => {
-    setFailure(undefined);
+    move({ _tag: "Started" });
     if (!ready) return void element.setAttribute("src", next);
     if (next === url()) return void element.reload();
     element.loadURL(next).catch(() => {
@@ -169,9 +185,11 @@ const webviewPage = (tab: string, partition: string, start: string | undefined, 
     back: () => ready && element.goBack(),
     forward: () => ready && element.goForward(),
     reload: () => {
-      setFailure(undefined);
+      const current = untrack(url);
+      if (!ready && current === undefined) return;
+      move({ _tag: "Started" });
       if (ready) element.reload();
-      else if (url() !== undefined) element.setAttribute("src", url()!);
+      else element.setAttribute("src", current!);
     },
     stop: () => ready && element.stop(),
     toggleDevtools: () => {
@@ -188,18 +206,19 @@ const webviewPage = (tab: string, partition: string, start: string | undefined, 
 
 /** A page in a frame, outside the desktop app: only what lets itself be framed shows (a local dev server does). */
 const framedPage = (tab: string, start: string | undefined, remember: Remember): Page => {
-  const [url, setUrl] = signal(start);
-  const [loading, setLoading] = signal(start !== undefined);
-  const [place, setPlace] = signal<HTMLElement>();
+  const of = currentOwner();
+  const [url, setUrl] = signalIn(of, start);
+  const { move, loading } = loadIn(of, start);
+  const [place, setPlace] = signalIn<HTMLElement | undefined>(of, undefined);
   const element = document.createElement("iframe");
   element.title = "Browser";
   element.setAttribute("sandbox", "allow-scripts allow-same-origin allow-forms allow-popups allow-modals");
   element.dataset.paneTab = tab;
-  element.addEventListener("load", () => setLoading(false));
+  element.addEventListener("load", () => move({ _tag: "Stopped" }));
   const go = (next: string) => {
     setUrl(next);
     remember(tab, next);
-    setLoading(true);
+    move({ _tag: "Started" });
     element.src = next;
   };
   if (start !== undefined) element.src = start;
@@ -221,7 +240,7 @@ const framedPage = (tab: string, start: string | undefined, remember: Remember):
       const current = url();
       if (current !== undefined) go(current);
     },
-    stop: () => setLoading(false),
+    stop: () => move({ _tag: "Stopped" }),
     toggleDevtools: () => undefined,
     place,
     setPlace,
@@ -236,6 +255,8 @@ const framedPage = (tab: string, start: string | undefined, remember: Remember):
  * where it shows. Where each was is kept across reloads.
  */
 export function createPages() {
+  /** The pages' maker: each page is made in a root of its own under it, which ends as its tab closes, or with it. */
+  const owner = currentOwner();
   const [list, setList] = signal<readonly Page[]>([]);
   const [saved, setSaved] = signal<Readonly<Record<string, string>>>(
     loadJson(
@@ -250,6 +271,11 @@ export function createPages() {
     save(PAGES_KEY, JSON.stringify(untrack(saved)));
   };
   const byTab = new Map<string, Page>();
+  const ends = new Map<string, () => void>();
+  onCleanup(() => {
+    for (const end of ends.values()) end();
+    ends.clear();
+  });
   const get = (tab: string): Page | undefined => {
     list();
     return byTab.get(tab);
@@ -261,7 +287,15 @@ export function createPages() {
     const known = byTab.get(tab);
     if (known !== undefined) return known;
     const at = start ?? untrack(saved)[tab];
-    const page = bridge === undefined ? framedPage(tab, at, remember) : webviewPage(tab, bridge.partition, at, remember);
+    // Its tab's, not the view drawing it first, whose instance may go while the tab stays.
+    const page = untrack(() =>
+      runWithOwner(owner, () =>
+        root((dispose) => {
+          ends.set(tab, dispose);
+          return bridge === undefined ? framedPage(tab, at, remember) : webviewPage(tab, bridge.partition, at, remember);
+        }),
+      ),
+    );
     byTab.set(tab, page);
     setList([...untrack(list), page]);
     return page;
@@ -270,7 +304,11 @@ export function createPages() {
   const keepOnly = (tabs: ReadonlySet<string>) =>
     untrack(() => {
       const gone = list().filter((page) => !tabs.has(page.tab));
-      for (const page of gone) byTab.delete(page.tab);
+      for (const page of gone) {
+        byTab.delete(page.tab);
+        ends.get(page.tab)?.();
+        ends.delete(page.tab);
+      }
       if (gone.length > 0) setList(list().filter((page) => tabs.has(page.tab)));
       const kept = Object.entries(saved()).filter(([tab]) => tabs.has(tab));
       if (kept.length === Object.keys(saved()).length) return;
@@ -299,7 +337,8 @@ interface Box {
  */
 const PageFrame = view<{ readonly page: Page; readonly listen: Listen }>("PageFrame", (h, props, model) => {
   const { page } = props;
-  const [box, setBox] = owned(model, "box", () => signal<Box>());
+  const box = local<Box | undefined>(model, "box", undefined);
+  const setBox = (next: Box | undefined) => set(box, next);
   /** Its last size: out of sight it keeps it, so the page lays out the same again. */
   const size = owned(model, "size", () => ({ width: 800, height: 600 }));
   owned(model, "follow", () =>
@@ -315,7 +354,7 @@ const PageFrame = view<{ readonly page: Page; readonly listen: Listen }>("PageFr
       const measure = () => {
         const rect = place.getBoundingClientRect();
         const next = { x: Math.round(rect.left), y: Math.round(rect.top), width: Math.round(rect.width), height: Math.round(rect.height) };
-        const last = untrack(box);
+        const last = peek(box);
         if (last === undefined || last.x !== next.x || last.y !== next.y || last.width !== next.width || last.height !== next.height) setBox(next);
       };
       measure();
@@ -326,7 +365,7 @@ const PageFrame = view<{ readonly page: Page; readonly listen: Listen }>("PageFr
       onCleanup(props.listen(window, "resize", measure));
     }),
   );
-  const shown = box();
+  const shown = get(box);
   let style: Record<string, string>;
   if (shown !== undefined && shown.width > 0 && shown.height > 0) {
     size.width = shown.width;
