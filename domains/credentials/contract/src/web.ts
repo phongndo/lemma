@@ -15,8 +15,19 @@ export const browserPlace = (hostname: string): "here" | "elsewhere" => (/^(loca
 export interface SignInPasteProps {
   readonly class?: string;
   readonly placeholder?: string | undefined;
-  readonly submit: (address: string) => unknown;
+  /** Finishes the sign-in with the address. Returns the call, so its failure shows under the field. */
+  readonly submit: (address: string) => PromiseLike<unknown>;
 }
+
+/** Where a pasted address is: none sent, or one on its way, or one refused (`error`: why). */
+export type PasteSend = { readonly _tag: "Idle" } | { readonly _tag: "Sending" } | { readonly _tag: "Failed"; readonly error: string };
+
+/** Sends while none is on its way; a new send clears what the last one failed with. Undefined when it sends nothing. */
+export const pasteSent = (send: PasteSend): PasteSend | undefined => (send._tag === "Sending" ? undefined : { _tag: "Sending" });
+
+/** What the send on its way came to: Idle once the sign-in took it, else why it failed. */
+export const pasteSettled = (send: PasteSend, error: string | undefined): PasteSend =>
+  send._tag !== "Sending" ? send : error === undefined ? { _tag: "Idle" } : { _tag: "Failed", error };
 
 /**
  * For a browser that cannot reach the host (on another device), whose sign-in ends on a page that does not load: the
@@ -26,23 +37,23 @@ export interface SignInPasteProps {
  */
 export const SignInPaste = view<SignInPasteProps>("SignInPaste", (h, props, model) => {
   const value = local(model, "value", "");
-  const error = local<string | undefined>(model, "error", undefined);
-  const sending = local(model, "sending", false);
+  const sending = local<PasteSend>(model, "send", { _tag: "Idle" });
   // Nothing it runs rejects: a failing `submit` is shown, not thrown.
   const send = async () => {
     const address = get(value).trim();
-    if (address === "" || get(sending)) return;
-    set(sending, true);
-    set(error, undefined);
+    const next = pasteSent(get(sending));
+    if (address === "" || next === undefined) return;
+    set(sending, next);
+    let failed: string | undefined;
     try {
       await props.submit(address);
     } catch (cause) {
-      set(error, errorMessage(cause));
-    } finally {
-      set(sending, false);
+      failed = errorMessage(cause);
     }
+    set(sending, (now) => pasteSettled(now, failed));
   };
-  const message = get(error);
+  const now = get(sending);
+  const message = now._tag === "Failed" ? now.error : undefined;
   return (
     h.details
       .attr("class", props.class)
@@ -70,8 +81,8 @@ export const SignInPaste = view<SignInPasteProps>("SignInPaste", (h, props, mode
             h.button
               .class("button", "small")
               .attr("type", "submit")
-              .prop("disabled", get(sending) || get(value).trim() === "")
-              .children(get(sending) ? "Signing in…" : "Continue"),
+              .prop("disabled", now._tag === "Sending" || get(value).trim() === "")
+              .children(now._tag === "Sending" ? "Signing in…" : "Continue"),
           ),
         message ? h.p.attr("role", "alert").children(message) : null,
       )
