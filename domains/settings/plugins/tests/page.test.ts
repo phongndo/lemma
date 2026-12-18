@@ -182,4 +182,23 @@ describe("Settings › Plugins", () => {
     saves[2]!.fail(new Error("folder must be absolute"));
     await vi.waitFor(() => expect(reports).toEqual(["Could not save notes folder: folder must be absolute"]));
   });
+
+  it("shows another plugin's settings afresh: what was typed and refused in one stays with it", async () => {
+    const model = { key: "model", title: "Model", type: "integer", optional: true } as const;
+    const { section, params } = start([
+      status("alpha", { configFields: [model], config: { values: { model: 1 }, secretsSet: [] } }),
+      status("beta", { configFields: [model], config: { values: { model: 2 }, secretsSet: [] } }),
+    ]);
+    set(params, { plugin: "alpha", kind: "host", tab: "plugins.settings" });
+    const element = mount(section.body);
+    const field = () => element.querySelector<HTMLInputElement>('input[type="text"]');
+    await vi.waitFor(() => expect(field()?.value).toBe("1"));
+    // What is not a whole number is refused, saying why.
+    field()!.value = "x";
+    field()!.dispatchEvent(new Event("change"));
+    expect(field()!.validationMessage).not.toBe("");
+    set(params, { plugin: "beta", kind: "host", tab: "plugins.settings" });
+    await vi.waitFor(() => expect(field()?.value).toBe("2"));
+    expect(field()!.validationMessage).toBe("");
+  });
 });

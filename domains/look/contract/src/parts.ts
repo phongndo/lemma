@@ -206,7 +206,10 @@ export interface ConfigFormProps {
 
 /**
  * A plugin's settings, projected from its config Schema, or any values asked for so (a `form` question). Its fallback
- * is a text input per field, read as `lemma plugins config` reads a value.
+ * is a text input per field, read as `lemma plugins config` reads a value. What was typed, a field's error, and a save
+ * under way are the form's own, by field key. A caller that shows the form for another plugin or question in the same
+ * place keys it by that one, so another plugin's field of the same key starts afresh. The Plugins page keys its tab's
+ * body by plugin, and the questions dialog keys each question by its request.
  */
 export const ConfigFormPart = definePart<ConfigFormProps>("config-form", ConfigFormFallback);
 
