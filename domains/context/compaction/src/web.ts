@@ -4,7 +4,7 @@ import type { ModelsService } from "@lemma/llm/web";
 import { PromptCommands, ThreadCard, Threads } from "@lemma/threads";
 import { iconView } from "@lemma/look";
 import type { ThreadsService } from "@lemma/threads";
-import { Notify, Slots, WebPlugins, defineWebPlugin, memo, view } from "@lemma/web";
+import { Notify, Slots, WebPlugins, defineWebPlugin, memo, owned, view } from "@lemma/web";
 import { measuredTokens } from "./compact.ts";
 import { Config } from "./config.ts";
 import { lastCacheHit, percent } from "./meter.ts";
@@ -16,18 +16,22 @@ const WARN_BEFORE = 0.1;
 const RADIUS = 6;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 
-/** The thread card's context row: a ring of how full the context is, and how much of the last reply's input the cache served. */
-const makeContextRow = (threads: ThreadsService, models: ModelsService, at: () => number) => {
-  const tokens = memo(() => measuredTokens(threads.branch()));
-  const cacheHit = memo(() => lastCacheHit(threads.branch()));
-  return view("ContextRow", (h) => {
-    const model = models.selected();
-    if (model === undefined) return null;
+/**
+ * The thread card's context row: a ring of how full the context is, and how much of the last reply's input the cache
+ * served. Each is a pass over the branch, made as the row first draws and ended as it goes: with the card closed, an
+ * event costs nothing here.
+ */
+const makeContextRow = (threads: ThreadsService, models: ModelsService, at: () => number) =>
+  view("ContextRow", (h, _props, model) => {
+    const tokens = owned(model, "tokens", () => memo(() => measuredTokens(threads.branch())));
+    const cacheHit = owned(model, "cacheHit", () => memo(() => lastCacheHit(threads.branch())));
+    const selected = models.selected();
+    if (selected === undefined) return null;
     const limit = at();
     const used = tokens();
     const hit = cacheHit();
-    const share = used === undefined || model.contextWindow === undefined ? undefined : used / model.contextWindow;
-    const window = `${model.name}'s ${formatTokens(model.contextWindow)} window`;
+    const share = used === undefined || selected.contextWindow === undefined ? undefined : used / selected.contextWindow;
+    const window = `${selected.name}'s ${formatTokens(selected.contextWindow)} window`;
     const context =
       share === undefined
         ? `Context: not measured since the last summary or before the first reply; ${window}`
@@ -72,7 +76,6 @@ const makeContextRow = (threads: ThreadsService, models: ModelsService, at: () =
         ),
       );
   });
-};
 
 /**
  * `context.compaction`'s web half: how full the open thread's context is, as the host half measures it, against the
