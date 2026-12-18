@@ -4,7 +4,7 @@ import { BrowserHost, Html } from "@effect/ui/html";
 import { Effect, Fiber, Layer, Schema } from "effect";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { Each, partView, providePageSlots } from "../src/parts.ts";
-import { live, local, view } from "../src/live.ts";
+import { live, local, owned, view } from "../src/live.ts";
 import type { Content } from "../src/live.ts";
 import { get, pageState, set, state } from "../src/reactive.ts";
 import { defineSlot, definePart } from "../src/slots.ts";
@@ -117,6 +117,27 @@ describe("drawing slots", () => {
     element.querySelector("button")!.click();
     await until(() => expect(element.querySelector(".boxed button")?.textContent).toBe("n=2"));
     expect(element.querySelector(".boxed h3")?.textContent).toBe("T");
+  });
+
+  test("Each with a key of the caller's keeps each item's own instance as items are added before it", async () => {
+    const slots = fakeSlots();
+    providePageSlots(slots.service);
+    const Rows = defineSlot<Region>("test.keyed");
+    const mounts: string[] = [];
+    const Mounted = (label: string) =>
+      view(`Mounted`, (h, _props, model) => {
+        owned(model, "mounted", () => mounts.push(label));
+        return h.li(label);
+      });
+    // The same items each time: an item added again as a new object mounts fresh.
+    const [a, b, z] = ["a", "b", "z"].map((id) => ({ id, component: Mounted(id) }));
+    const List = view("List", (h) => h.ul(Each(h, { slot: Rows, key: "rows" })));
+    const element = mount(List);
+    slots.put(Rows, [a!, b!]);
+    await until(() => expect(element.textContent).toBe("ab"));
+    slots.put(Rows, [z!, a!, b!]);
+    await until(() => expect(element.textContent).toBe("zab"));
+    expect(mounts).toEqual(["a", "b", "z"]);
   });
 
   test("an item added again (a restart) mounts fresh", async () => {

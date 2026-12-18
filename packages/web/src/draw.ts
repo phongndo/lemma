@@ -84,7 +84,10 @@ export type SlotContent = { readonly [name: string]: View.Input<any> };
 
 interface Drawn<P> {
   readonly props?: P;
-  /** Tells this drawing apart from others of the same item in one view, where their order may change (a list's rows). */
+  /**
+   * Tells this drawing apart from others of the same item in one view, where their order may change (a list's rows).
+   * It goes beside the item's own key, so each item `Each` draws keeps its own instance.
+   */
   readonly key?: string;
   /** Content for the component's slots, written with the caller's `h`: its handlers and children are the caller's. */
   readonly slots?: SlotContent;
@@ -102,7 +105,7 @@ const call = (
   fallback: () => View.Input<any>,
 ): Drawing =>
   (component as unknown as (h: H, options: object) => Drawing)(h, {
-    key: occurrence(h, given.key ?? key),
+    key: occurrence(h, given.key === undefined ? key : `${given.key}:${key}`),
     ...(given.props === undefined ? {} : { props: given.props }),
     ...(given.slots === undefined ? {} : { slots: given.slots }),
     onFailure: (failure: { readonly cause: Cause.Cause<unknown> }) => {
