@@ -1,18 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ProfileInfo } from "@lemma/profiles";
-import {
-  beginOp,
-  closed,
-  DELETE_DIALOG,
-  endOp,
-  listingAnswered,
-  listingAsked,
-  listingFailed,
-  NEW_DIALOG,
-  opOf,
-  reconcileDialog,
-  unlisted,
-} from "../src/ops.ts";
+import { beginOp, endOp, listingAnswered, listingAsked, listingFailed, opOf, unlisted } from "../src/ops.ts";
 import type { ProfileOps } from "../src/ops.ts";
 
 const profile = (name: string): ProfileInfo => ({ name, default: false, current: false, running: false, avatar: { kind: "pattern", seed: name } });
@@ -61,22 +49,5 @@ describe("the profiles listed", () => {
     expect(listingFailed(asked, 2)).toBe(asked);
     expect(listingFailed(asked, 3)).toEqual({ _tag: "Listed", profiles: [profile("alpha")] });
     expect(listingFailed(shown, 1)).toBe(shown);
-  });
-});
-
-describe("the dialog of the profiles'", () => {
-  const listed = [profile("alpha")];
-  it("stays open while the page shows it and its profile is listed", () => {
-    const deleting = { _tag: "Delete", name: "alpha" } as const;
-    expect(reconcileDialog(deleting, DELETE_DIALOG, listed)).toBe(deleting);
-    expect(reconcileDialog({ _tag: "New" }, NEW_DIALOG, [])).toEqual({ _tag: "New" });
-    expect(reconcileDialog(closed, undefined, listed)).toBe(closed);
-  });
-
-  it("closes when its profile goes, or the page shows another dialog or none", () => {
-    expect(reconcileDialog({ _tag: "Delete", name: "beta" }, DELETE_DIALOG, listed)).toEqual(closed);
-    expect(reconcileDialog({ _tag: "Delete", name: "alpha" }, "providers.connect", listed)).toEqual(closed);
-    expect(reconcileDialog({ _tag: "Delete", name: "alpha" }, undefined, listed)).toEqual(closed);
-    expect(reconcileDialog({ _tag: "New" }, DELETE_DIALOG, listed)).toEqual(closed);
   });
 });

@@ -1,46 +1,14 @@
 import { MAX_TITLE_LENGTH, ProfileChannels, profileNameFor, profilePage, profileTitle, titleProblem } from "@lemma/profiles";
 import type { AvatarChange, ProfileAvatar, ProfileInfo } from "@lemma/profiles";
-import { Dialogs, Layers } from "@lemma/frame";
+import { dialogOpen, Dialogs, Layers } from "@lemma/frame";
 import { SettingsGroups, SettingsMenu, SettingsRoute, SettingsSections } from "@lemma/settings";
 import { Dialog, filled, iconView, identicon, MenuItem, PlusIcon, Popover } from "@lemma/look";
 import { copyAndTell } from "@lemma/web/clipboard";
-import {
-  batch,
-  Client,
-  currentOwner,
-  defineWebPlugin,
-  effect,
-  get,
-  latest,
-  local,
-  memo,
-  Notify,
-  owned,
-  ref,
-  Router,
-  set,
-  Slots,
-  stateOf,
-  untrack,
-  view,
-} from "@lemma/web";
+import { Client, currentOwner, defineWebPlugin, get, latest, local, memo, Notify, owned, ref, Router, set, Slots, stateOf, untrack, view } from "@lemma/web";
 import type { Content, LiveH } from "@lemma/web";
 import { errorMessage, HostError } from "@lemma/contracts";
-import {
-  beginOp,
-  closed,
-  DELETE_DIALOG,
-  dialogId,
-  endOp,
-  listingAnswered,
-  listingAsked,
-  listingFailed,
-  NEW_DIALOG,
-  opOf,
-  reconcileDialog,
-  unlisted,
-} from "./ops.ts";
-import type { Listing, ProfileOp, ProfileOps, ProfilesDialog } from "./ops.ts";
+import { beginOp, DELETE_DIALOG, endOp, listingAnswered, listingAsked, listingFailed, NEW_DIALOG, opOf, unlisted } from "./ops.ts";
+import type { Listing, ProfileOp, ProfileOps } from "./ops.ts";
 import styles from "./web.css?inline";
 
 const SECTION = "profiles";
@@ -183,25 +151,11 @@ export default defineWebPlugin({
     };
     const end = (name: string, mine: number) => set(ops, (now) => endOp(now, name, mine));
 
-    /** Its dialog open now, with the profile it asks about. */
-    const dialog = stateOf<ProfilesDialog>(owner, closed);
-    /** Opens `next` (or closes, with `Closed`) as the page's dialog. */
-    const show = (next: ProfilesDialog) =>
-      batch(() => {
-        set(dialog, next);
-        dialogs.open(dialogId(next));
-      });
-    // It closes when the page shows another dialog or none, and the delete dialog when its profile goes, so the page
-    // is never held modal by a dialog that draws nothing.
-    effect(() => {
-      const now = get(dialog);
-      const next = reconcileDialog(now, dialogs.current(), profiles());
-      if (next === now) return;
-      untrack(() => {
-        if (dialogs.current() === dialogId(now)) show(next);
-        else set(dialog, next);
-      });
-    });
+    /**
+     * Asks before deleting `name`: the profile is the dialog's subject, and it closes when the profile is no longer
+     * listed, so the page is never held modal by a dialog that draws nothing.
+     */
+    const askDelete = (name: string) => dialogs.open(DELETE_DIALOG, { subject: name, holds: () => profiles().some((profile) => profile.name === name) });
 
     /**
      * Opens `name`: in the desktop app, a window of its own; in a browser, a new tab at its address (this tab when the
@@ -492,7 +446,7 @@ export default defineWebPlugin({
                         label: "Delete…",
                         danger: true,
                         close,
-                        run: () => show({ _tag: "Delete", name: profile.name }),
+                        run: () => askDelete(profile.name),
                       },
                       { key: "delete" },
                     ),
@@ -513,7 +467,7 @@ export default defineWebPlugin({
       actions: view("NewProfileButton", (h) =>
         h.button
           .class("button small")
-          .on("click", () => (show({ _tag: "New" }), undefined))
+          .on("click", () => (dialogs.open(NEW_DIALOG), undefined))
           .children(PlusIcon(h), " New profile"),
       ),
     });
@@ -660,30 +614,23 @@ export default defineWebPlugin({
       });
     });
 
-    /** Closes `which` while it is the dialog open: a call ending after another dialog took its place leaves that one. */
-    const closeIf = (which: (open: ProfilesDialog) => boolean) => () => {
-      if (which(untrack(() => get(dialog)))) show(closed);
-    };
-    const closeNew = closeIf((open) => open._tag === "New");
+    // Each opening draws afresh, and closes only itself: a call ending after another dialog took its place leaves that one.
     slots.add(Layers, {
       id: NEW_DIALOG,
       order: 36,
-      component: view("NewProfileLayer", (h) =>
-        get(dialog)._tag === "New" && dialogs.current() === NEW_DIALOG ? NewDialog(h, { props: { close: closeNew } }) : null,
-      ),
+      component: view("NewProfileLayer", (h) => {
+        const open = dialogOpen(dialogs.state(), NEW_DIALOG);
+        return open === undefined ? null : NewDialog(h, { key: `new-${open.seq}`, props: { close: () => dialogs.close(open.seq) } });
+      }),
     });
     slots.add(Layers, {
       id: DELETE_DIALOG,
       order: 36,
       component: view("DeleteProfileLayer", (h) => {
-        const open = get(dialog);
-        const profile = open._tag === "Delete" && dialogs.current() === DELETE_DIALOG ? named(open.name) : undefined;
-        if (profile === undefined) return null;
-        // Keyed by the profile: another one asked about is a dialog of its own.
-        return DeleteDialog(h, {
-          key: profile.name,
-          props: { profile, close: closeIf((now) => now._tag === "Delete" && now.name === profile.name) },
-        });
+        const open = dialogOpen(dialogs.state(), DELETE_DIALOG);
+        const profile = open === undefined ? undefined : named(open.subject as string);
+        if (open === undefined || profile === undefined) return null;
+        return DeleteDialog(h, { key: `delete-${open.seq}`, props: { profile, close: () => dialogs.close(open.seq) } });
       }),
     });
   },

@@ -50,35 +50,3 @@ export const listingAnswered = (listing: Listing, seq: number, profiles: readonl
  */
 export const listingFailed = (listing: Listing, seq: number): Listing =>
   listing._tag === "Listing" && listing.seq === seq ? { _tag: "Listed", profiles: listing.profiles } : listing;
-
-/** Which dialog of the web half's is open, with the profile it asks about. */
-export type ProfilesDialog = { readonly _tag: "Closed" } | { readonly _tag: "New" } | { readonly _tag: "Delete"; readonly name: string };
-
-export const closed: ProfilesDialog = { _tag: "Closed" };
-
-/** The id `dialog` is open as in `Dialogs`. */
-export const dialogId = (dialog: ProfilesDialog): string | undefined => {
-  switch (dialog._tag) {
-    case "Closed":
-      return undefined;
-    case "New":
-      return NEW_DIALOG;
-    case "Delete":
-      return DELETE_DIALOG;
-  }
-};
-
-/**
- * What stays open of `dialog`, given the dialog the page shows (`shown`) and the profiles listed. It closes when the
- * page shows another dialog or none, and the delete dialog closes when its profile is no longer listed.
- */
-export const reconcileDialog = (dialog: ProfilesDialog, shown: string | undefined, profiles: readonly ProfileInfo[]): ProfilesDialog => {
-  switch (dialog._tag) {
-    case "Closed":
-      return dialog;
-    case "New":
-      return shown === NEW_DIALOG ? dialog : closed;
-    case "Delete":
-      return shown === DELETE_DIALOG && profiles.some((profile) => profile.name === dialog.name) ? dialog : closed;
-  }
-};

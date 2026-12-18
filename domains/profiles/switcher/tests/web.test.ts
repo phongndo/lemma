@@ -3,12 +3,13 @@ import { BrowserHost } from "@effect/ui/html";
 import { Effect, Fiber, Layer } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HostError } from "@lemma/contracts";
-import { Layers } from "@lemma/frame";
+import { createDialogs, Layers } from "@lemma/frame";
+import type { DialogsService } from "@lemma/frame";
 import { DialogPart, MenuItemPart, PopoverPart } from "@lemma/look";
 import type { DialogProps, MenuItemProps, PopoverProps } from "@lemma/look";
 import type { ProfileInfo } from "@lemma/profiles";
 import { SettingsGroups, SettingsMenu } from "@lemma/settings";
-import { extendWebPlugin, get, providePageSlots, root, set, state, view } from "@lemma/web";
+import { extendWebPlugin, providePageSlots, root, view } from "@lemma/web";
 import type { Slot, SlotItem, SlotsService } from "@lemma/web";
 
 /** A promise and what settles it, for a call a test answers when it chooses. */
@@ -90,7 +91,8 @@ const start = () => {
   extendWebPlugin(plugin, (given) => ((definition = given), given));
   const added = new Map<string, any>();
   const calls: { readonly id: string; readonly payload: unknown; readonly reply: ReturnType<typeof deferred<unknown>> }[] = [];
-  const current = state<string | undefined>(undefined);
+  // The frame's own dialogs, made under the plugin's owner below.
+  let dialogs!: DialogsService;
   let connected: (() => void) | undefined;
   const report = vi.fn();
   const services = {
@@ -107,7 +109,9 @@ const start = () => {
     },
     router: { href: () => "#" },
     notify: { report, toast: () => 0, dismiss: () => {} },
-    dialogs: { current: () => get(current), open: (id: string | undefined) => set(current, id) },
+    get dialogs() {
+      return dialogs;
+    },
   };
   const context = {
     id: "profiles.switcher",
@@ -120,6 +124,7 @@ const start = () => {
   // As the runtime runs it: under an owner of its own, which ends as the plugin stops.
   root((dispose) => {
     stops.push(dispose);
+    dialogs = createDialogs();
     definition.setup(services, context);
   });
   /** Answers the calls to `id` not answered yet, oldest first. */
@@ -140,7 +145,7 @@ const start = () => {
     const group = added.get(`${SettingsGroups.name}:profiles.list`);
     return view("Rows", (h) => h.div((group.entries() as { view: any }[]).map((entry, index) => entry.view(h, { key: String(index), props: {} })) as never));
   };
-  return { added, calls, answered, current, report, connected: () => connected?.(), answer, pending, listProfiles, rows };
+  return { added, calls, answered, current: () => dialogs.current(), dialogs, report, connected: () => connected?.(), answer, pending, listProfiles, rows };
 };
 
 const button = (element: HTMLElement, text: string, within = "") =>
@@ -227,11 +232,11 @@ describe("profiles.switcher's web half", () => {
     await vi.waitFor(() => expect(element.querySelectorAll(".profiles-row").length).toBe(2));
     button(rowOf(element, "Alpha"), "Delete…")!.click();
     await vi.waitFor(() => expect(layer.querySelector(".profiles-dialog")).not.toBeNull());
-    expect(get(page.current)).toBe("profiles.delete");
+    expect(page.current()).toBe("profiles.delete");
     // Deleted from another client: the next listing has no Alpha.
     page.listProfiles([profile("default")]);
     await vi.waitFor(() => expect(layer.querySelector(".profiles-dialog")).toBeNull());
-    expect(get(page.current)).toBeUndefined();
+    expect(page.current()).toBeUndefined();
   });
 
   it("keeps the profiles and the delete dialog when a listing fails, and reports it", async () => {
@@ -252,7 +257,7 @@ describe("profiles.switcher's web half", () => {
     await microtasks();
     expect(element.querySelectorAll(".profiles-row").length).toBe(3);
     expect(layer.querySelector(".profiles-dialog")).not.toBeNull();
-    expect(get(page.current)).toBe("profiles.delete");
+    expect(page.current()).toBe("profiles.delete");
   });
 
   it("shows no profiles when the host does not serve the list", async () => {
