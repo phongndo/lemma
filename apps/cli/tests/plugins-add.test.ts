@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readdir, readlink, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -20,7 +20,10 @@ describe("a plugin's source", () => {
     expect(parseSource("git+https://example.com/notes.git", "/")).toEqual({ kind: "git", url: "https://example.com/notes.git" });
     expect(parseSource("git@example.com:someone/notes.git", "/")).toEqual({ kind: "git", url: "git@example.com:someone/notes.git" });
     expect(parseSource("https://example.com/someone/notes", "/")).toEqual({ kind: "git", url: "https://example.com/someone/notes" });
-    for (const spec of ["notes", "notes@1.2.0", "@acme/notes", "file:../notes.tgz"]) expect(parseSource(spec, "/")).toEqual({ kind: "npm", spec });
+    for (const spec of ["notes", "notes@1.2.0", "@acme/notes", "file:/work/notes.tgz"]) expect(parseSource(spec, "/")).toEqual({ kind: "npm", spec });
+    // npm packs in a folder of its own: a path it is given is found from where the command ran.
+    expect(parseSource("file:../notes.tgz", "/work/here")).toEqual({ kind: "npm", spec: "file:/work/notes.tgz" });
+    expect(parseSource("../notes.tgz", "/work/here")).toEqual({ kind: "npm", spec: "/work/notes.tgz" });
   });
 });
 
@@ -83,11 +86,17 @@ describe("lemma plugins new and add", () => {
     expect(answer(await invoke(["plugins", "add", marked, "--json"], join(root, "home-4")))).toMatchObject({ error: { code: "NotConfirmed" } });
     expect(existsSync(mark)).toBe(false);
 
-    // Packed with no scripts, and only what the host does not supply installed: here a package of its own, not Effect.
+    // Packed with no scripts, and only what the host does not supply installed: here a folder npm links and a package
+    // it copies, with a command, not Effect.
     const tiny = join(root, "tiny");
     await mkdir(tiny);
     await writeFile(join(tiny, "package.json"), JSON.stringify({ name: "tiny", version: "1.0.0", main: "index.js" }));
     await writeFile(join(tiny, "index.js"), "module.exports = 1;\n");
+    const tool = join(root, "tool");
+    await mkdir(tool);
+    await writeFile(join(tool, "package.json"), JSON.stringify({ name: "tool", version: "1.0.0", bin: { tool: "cli.js" } }));
+    await writeFile(join(tool, "cli.js"), "#!/usr/bin/env node\n");
+    await sh(tool, "npm", "pack", "--ignore-scripts", "--pack-destination", root);
     const needs = join(root, "needs");
     await mkdir(needs);
     const manifest = {
@@ -95,7 +104,7 @@ describe("lemma plugins new and add", () => {
       version: "1.0.0",
       type: "module",
       scripts: { prepare: `node -e "require('fs').writeFileSync('PREPARED', '')"` },
-      dependencies: { effect: "4.1.6", "@lemma/core": "workspace:*", tiny: `file:${tiny}` },
+      dependencies: { effect: "4.1.6", "@lemma/core": "workspace:*", tiny: `file:${tiny}`, tool: `file:${join(root, "tool-1.0.0.tgz")}` },
       lemma: { host: "./host.js" },
     };
     await writeFile(join(needs, "package.json"), JSON.stringify(manifest));
@@ -103,22 +112,30 @@ describe("lemma plugins new and add", () => {
       join(needs, "host.js"),
       `import { definePlugin } from "@lemma/core/plain";\nexport default definePlugin({ id: "needs", uses: [], setup: () => {} });\n`,
     );
-    const withDeps = await invoke(["plugins", "add", `file:${needs}`, "--yes", "--json"], home);
+    // A path npm is given is found from where the command ran, not from where npm packs it.
+    const withDeps = await invoke(["plugins", "add", "file:./needs", "--yes", "--json"], home, root);
     expect(withDeps.code, withDeps.err).toBe(0);
     const installed = join(home, "plugins", "needs");
     expect(existsSync(join(needs, "PREPARED"))).toBe(false);
-    expect(existsSync(join(installed, "node_modules", "tiny", "index.js"))).toBe(true);
     expect(existsSync(join(installed, "node_modules", "effect"))).toBe(false);
     expect(JSON.parse(readFileSync(join(installed, "package.json"), "utf8"))).toMatchObject({ dependencies: manifest.dependencies });
+    // npm's links are relative, in it (the command) and out of it (the folder): both still resolve where it is installed.
+    expect(existsSync(join(installed, "node_modules", "tiny", "index.js"))).toBe(true);
+    expect((await lstat(join(installed, "node_modules", "tool"))).isSymbolicLink()).toBe(false);
+    expect(await realpath(join(installed, "node_modules", ".bin", "tool"))).toBe(join(await realpath(installed), "node_modules", "tool", "cli.js"));
 
-    // A web half alone is named for its package.
-    const webOnly = join(root, "web-only");
-    await mkdir(webOnly);
+    // A web half alone is named for its package. A folder in a node_modules is copied, but for the node_modules in it,
+    // and a relative link in it is copied as it is.
+    const webOnly = join(root, "node_modules", "web-only");
+    await mkdir(join(webOnly, "node_modules", "left-behind"), { recursive: true });
     await writeFile(join(webOnly, "package.json"), JSON.stringify({ name: "@acme/shade", version: "1.0.0", lemma: { web: "./web.js" } }));
     await writeFile(join(webOnly, "web.js"), `export default ({ defineWebPlugin }) => defineWebPlugin({ id: "shade", api: 6, setup: () => {} });\n`);
+    await symlink("web.js", join(webOnly, "alias.js"));
     const shade = await invoke(["plugins", "add", webOnly, "--yes", "--json"], home);
     expect(shade.code, shade.err).toBe(0);
     expect(existsSync(join(home, "plugins", "shade", "web.js"))).toBe(true);
+    expect(existsSync(join(home, "plugins", "shade", "node_modules"))).toBe(false);
+    expect(await readlink(join(home, "plugins", "shade", "alias.js"))).toBe("web.js");
 
     // A package that is no plugin is not installed.
     await sh(

@@ -1,8 +1,8 @@
 import { execFile } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { cp, lstat, mkdir, mkdtemp, readdir, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { promisify } from "node:util";
 import { Effect } from "effect";
 import type { Scope } from "effect";
@@ -34,17 +34,20 @@ export type Source =
 /**
  * What `source` names: a folder on disk that exists (`./x`, `/x`, `~/x`); a git repository (`git+https://…`,
  * `git+file://…`, `git@…`, `github:owner/repo`, an `https://` address, or one ending `.git`), with an optional `#ref`;
- * else what npm packs (`name`, `name@1.2`, `@scope/name`, `file:../x.tgz`).
+ * else what npm packs (`name`, `name@1.2`, `@scope/name`, `./x.tgz`, `file:../x.tgz`), a path found from `cwd`.
  */
 export const parseSource = (source: string, cwd: string): Source => {
-  const local = source.startsWith("~/") ? join(homedir(), source.slice(2)) : resolve(cwd, source);
-  if (/^(\.|\/|~\/)/.test(source) && existsSync(local)) return { kind: "path", path: local };
+  const at = (path: string) => (path.startsWith("~/") ? join(homedir(), path.slice(2)) : resolve(cwd, path));
+  const local = /^(\.|\/|~\/)/.test(source) ? at(source) : undefined;
+  if (local !== undefined && statSync(local, { throwIfNoEntry: false })?.isDirectory() === true) return { kind: "path", path: local };
   const [address, ref] = source.split("#", 2) as [string, string | undefined];
   const github = /^github:([\w.-]+\/[\w.-]+)$/.exec(address);
   if (github !== null) return { kind: "git", url: `https://github.com/${github[1]}.git`, ...(ref === undefined ? {} : { ref }) };
   if (address.startsWith("git+") || address.startsWith("git@") || address.endsWith(".git") || /^https?:\/\//.test(address))
     return { kind: "git", url: address.replace(/^git\+/, ""), ...(ref === undefined ? {} : { ref }) };
-  return { kind: "npm", spec: source };
+  // npm packs in the stage, not here, so a path it is given is made absolute first.
+  const file = /^file:(?!\/)(.+)$/.exec(source)?.[1];
+  return { kind: "npm", spec: local ?? (file === undefined ? source : `file:${at(file)}`) };
 };
 
 /** What the host supplies a plugin (docs/configuration.md, "Your plugins"): not installed into it. */
@@ -85,7 +88,15 @@ const fetchInto = (source: Source, stage: string) =>
     const folder = join(stage, "plugin");
     switch (source.kind) {
       case "path":
-        yield* Effect.promise(() => cp(source.path, folder, { recursive: true, filter: (from) => !/\/(node_modules|\.git)(\/|$)/.test(from) }));
+        // Its dependencies and history stay behind, matched within it, so a folder that is itself in one is copied too.
+        // Its links are copied as they are, so a relative one in it points in the copy, not in the folder it came from.
+        yield* Effect.promise(() =>
+          cp(source.path, folder, {
+            recursive: true,
+            verbatimSymlinks: true,
+            filter: (from) => !/(^|[\\/])(node_modules|\.git)([\\/]|$)/.test(relative(source.path, from)),
+          }),
+        );
         return { folder, resolved: source.path };
       case "git": {
         const args = ["clone", "--depth", "1", ...(source.ref === undefined ? [] : ["--branch", source.ref]), "--", source.url, folder];
