@@ -21,6 +21,8 @@ const fakeConnection = () => {
   const statusListeners = new Set<(status: ConnectionStatus) => void>();
   const eventListeners = new Set<(event: RuntimeEvent) => void>();
   const opened: Opened[] = [];
+  /** What the host does with a stream before its opening returns, if anything. */
+  let answer: ((stream: Opened) => void) | undefined;
   const connection: Followable = {
     status: () => status,
     onStatus: (listener) => {
@@ -46,6 +48,7 @@ const fakeConnection = () => {
           closed: false,
         };
         opened.push(stream);
+        answer?.(stream);
         return () => void (stream.closed = true);
       }) as Followable["channel"]["open"],
     },
@@ -62,6 +65,7 @@ const fakeConnection = () => {
       for (const listener of eventListeners) listener(event);
     },
     listeners: () => statusListeners.size + eventListeners.size,
+    answerAtOnce: (then: ((stream: Opened) => void) | undefined) => void (answer = then),
   };
 };
 
@@ -134,6 +138,28 @@ describe("follow", () => {
     fake.emit(listing);
     expect(fake.opened).toHaveLength(4);
     close();
+  });
+
+  it("follows a stream that sends or ends before its opening returns", () => {
+    const fake = fakeConnection();
+    fake.answerAtOnce((stream) => stream.send("subscribed"));
+    const elements: unknown[] = [];
+    const close = follow(fake.connection, "test.feed", undefined, (element) => void elements.push(element));
+    expect(elements).toEqual(["subscribed"]);
+    // It has sent: a listing, then an ending, says nothing about the ending, and it waits for the next listing.
+    fake.answerAtOnce(undefined);
+    fake.emit(listing);
+    fake.opened[0]!.end(notFound);
+    expect(fake.opened).toHaveLength(1);
+    // An opening that ends at once, nothing serving it, waits too.
+    fake.answerAtOnce((stream) => stream.end(notFound));
+    fake.emit(listing);
+    expect(fake.opened).toHaveLength(2);
+    fake.answerAtOnce(undefined);
+    fake.emit(listing);
+    expect(fake.opened).toHaveLength(3);
+    close();
+    expect(fake.opened[2]!.closed).toBe(true);
   });
 
   it("stops following when closed from its onEnd, as one that gives up on an ending does", () => {
