@@ -4,6 +4,7 @@ import { PluginTabs, SectionIds, Settings, SettingsGroups, SettingsSections } fr
 import type { PluginTab } from "@lemma/settings";
 import type { PluginStatus } from "@lemma/contracts";
 import { Client, HostPlugins, Notify, Slots, WebPlugins, defineWebPlugin, memo, signal, view } from "@lemma/web";
+import { createOps } from "@lemma/web/ops";
 import type { Content, LiveH, PluginsService } from "@lemma/web";
 import { RefreshIcon, Spinner, iconView } from "@lemma/look";
 import { PluginsInspector, faults, overview, settingsTab } from "./inspector.ts";
@@ -38,16 +39,12 @@ export default defineWebPlugin({
     const filter = memo(() => params().filter ?? "");
     const setFilter = (next: string) => settings.setParams({ filter: next === "" ? undefined : next });
     const [confirming, setConfirming] = signal<Confirmation>();
-    const [busy, setBusy] = signal<string>();
+    // Each change by what it changes (`<kind>:<id>`, or "reload"), so its end clears only its own.
+    const changes = createOps<string>();
     const services: Readonly<Record<PluginKind, PluginsService>> = { host, web: webPlugins };
-    const run = async (key: string, action: () => Promise<void>) => {
-      setBusy(key);
-      try {
-        await action();
-      } finally {
-        setBusy(undefined);
-      }
-    };
+    /** Runs one change at a time: one asked for while another runs is refused, as the page's controls are off then. */
+    const run = (key: string, action: () => Promise<void>): Promise<void> => (changes.busy() ? Promise.resolve() : changes.run(key, undefined, action));
+    const running = (key: string) => changes.of(key)?._tag === "Running";
     // The host defers a change asked for here only when it restarts the transport serving the request: it applies once
     // the reply is out, dropping the connection.
     const deferredNote = "the host restarts the transport once this reply is out, and this page reconnects";
@@ -66,7 +63,8 @@ export default defineWebPlugin({
       setTab,
       confirming,
       setConfirming,
-      busy,
+      busy: changes.busy,
+      running,
       restart: (kind, target, force) =>
         void run(`${kind}:${target.id}`, async () => {
           try {
@@ -179,9 +177,9 @@ export default defineWebPlugin({
         h.button
           .class("icon-button")
           .attrs({ "aria-label": "Reload config", "data-tip": "Reload config: re-read the config files and apply them" })
-          .prop("disabled", busy() !== undefined)
+          .prop("disabled", changes.busy())
           .on("click", () => (reloadConfig(), undefined))
-          .children(busy() === "reload" ? Spinner(h) : RefreshIcon(h)),
+          .children(running("reload") ? Spinner(h) : RefreshIcon(h)),
       ),
     });
     // What the settings search finds; picking one opens it in the inspector.

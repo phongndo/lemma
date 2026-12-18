@@ -72,8 +72,10 @@ export interface Inspector {
   readonly setTab: (tab: Tab) => void;
   readonly confirming: () => Confirmation | undefined;
   readonly setConfirming: (next: Confirmation | undefined) => void;
-  /** `<kind>:<id>` of the change running, which locks the others; "reload" while config reloads. */
-  readonly busy: () => string | undefined;
+  /** Whether a change runs, which locks the others. */
+  readonly busy: () => boolean;
+  /** Whether the change of `key` runs: `<kind>:<id>`, or "reload" while config reloads. */
+  readonly running: (key: string) => boolean;
   readonly restart: (kind: PluginKind, plugin: PluginStatus, force: boolean) => void;
   readonly toggle: (kind: PluginKind, plugin: PluginStatus, enabled: boolean) => void;
   readonly configure: (kind: PluginKind, plugin: PluginStatus, values: Readonly<Record<string, unknown>>) => Promise<void>;
@@ -108,7 +110,7 @@ const askToggle = (inspector: Inspector, kind: PluginKind, plugin: PluginStatus,
 const restartButton = (h: LiveH, inspector: Inspector, kind: PluginKind, plugin: PluginStatus, force: boolean) =>
   h.button
     .class("button small")
-    .prop("disabled", inspector.busy() !== undefined)
+    .prop("disabled", inspector.busy())
     .on("click", () => (inspector.restart(kind, plugin, force), undefined))
     .children("Restart");
 
@@ -128,9 +130,12 @@ const confirm = (h: LiveH, inspector: Inspector, plugin: PluginStatus, pending: 
         .class("button small")
         .on("click", () => (inspector.setConfirming(undefined), undefined))
         .children("Cancel"),
+      // Off while another change runs, as the switch is: the question stays until it can be answered.
       h.button
         .class("button small")
+        .prop("disabled", inspector.busy())
         .on("click", () => {
+          if (inspector.busy()) return undefined;
           const { kind, enabled } = pending;
           inspector.setConfirming(undefined);
           inspector.toggle(kind, plugin, enabled);
@@ -238,13 +243,13 @@ const row = (h: LiveH, inspector: Inspector, entry: KindedPlugin, stop: boolean,
           // A click among the controls is theirs, not the row's: it does not select the plugin.
           .on("click", () => undefined)
           .children(
-            inspector.busy() === key ? Spinner(h) : null,
+            inspector.running(key) ? Spinner(h) : null,
             recoverable(plugin) ? restartButton(h, inspector, kind, plugin, false) : null,
             h.span.attr("data-tip", plugin.locked ?? (plugin.enabled ? `Turn ${plugin.id} off` : `Turn ${plugin.id} on`)).children(
               Toggle(h, {
                 label: `${plugin.id} on`,
                 checked: plugin.enabled,
-                disabled: plugin.locked !== undefined || inspector.busy() !== undefined,
+                disabled: plugin.locked !== undefined || inspector.busy(),
                 onChange: (enabled) => askToggle(inspector, kind, plugin, enabled),
               }),
             ),
@@ -320,7 +325,7 @@ export const settingsTab = (h: LiveH, inspector: Inspector, kind: PluginKind, pl
       fields: plugin.configFields,
       config: plugin.config,
       file,
-      disabled: inspector.busy() !== undefined,
+      disabled: inspector.busy(),
       onSave: (values) => inspector.configure(kind, plugin, values),
     }),
     h.details
