@@ -505,6 +505,21 @@ describe("focus after a sign-in", () => {
   });
 });
 
+describe("removing a custom provider", () => {
+  it("leaves its key to the host's removal, which says when it failed", async () => {
+    const page = start([keyOnly({ configured: true, source: "stored" })]);
+    const failure = new Error("Could not forget the ollama key: The store is locked");
+    vi.mocked(page.models.removeCustom).mockRejectedValueOnce(failure);
+    const rows = mount(page.rows);
+    await vi.waitFor(() => expect(button(rows, "Remove provider")).toBeDefined());
+    button(rows, "Remove provider")!.click();
+    await vi.waitFor(() => expect(page.report).toHaveBeenCalledWith(failure, "Could not remove Ollama"));
+    // A logout of its own first would leave the provider keyless where its removal failed, or the key where it worked.
+    expect(page.models.logout).not.toHaveBeenCalled();
+    expect(page.models.removeCustom).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("the logout dialog", () => {
   it("closes when its provider goes", async () => {
     const page = start([keyOnly({ configured: true, source: "stored" })]);

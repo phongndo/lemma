@@ -506,15 +506,10 @@ export default defineWebPlugin({
         return false;
       }
     };
-    const removeCustom = async (provider: ProviderInfo) => {
-      try {
-        // A key it stored goes with it.
-        if (provider.configured && !fromEnv(provider.source) && provider.source !== "no key required") await models.logout(provider);
-        await models.removeCustom(provider);
-      } catch (error) {
-        notify.report(error, `Could not remove ${provider.name}`);
-      }
-    };
+    // The host forgets the key it stored for the provider first, and keeps the provider when it cannot: one call, so a
+    // key never outlives its provider for a later one of the same name to inherit.
+    const removeCustom = (provider: ProviderInfo) =>
+      models.removeCustom(provider).catch((error: unknown) => notify.report(error, `Could not remove ${provider.name}`));
     const groups = memo(() => providerGroups(models.providers(), query(), filter()));
 
     /** A sign-in to it runs on the host, whichever client started it. */

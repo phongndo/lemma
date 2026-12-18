@@ -51,8 +51,9 @@ its row as the default of `ProviderRowPart`
   with no connect dialog unless the host refuses it. The key is held only while
   that sign-in runs, so it never answers a later one. While another sign-in
   from this page runs, the provider is added without its key, and a toast says
-  so. Removing a custom provider logs out of it first, unless its key comes
-  from the environment or it needs none.
+  so. Removing a custom provider forgets the key the host stored for it, in
+  the same call (`Models.removeCustom`). When the key cannot be forgotten, the
+  provider stays and the failure is reported.
 - **Dialogs close with what they are about.** The logout dialog closes when
   its provider is no longer listed or connected, as when another client
   removed it.

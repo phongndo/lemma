@@ -37,7 +37,10 @@ export interface ModelsService {
   readonly logout: (provider: ProviderInfo) => Promise<void>;
   /** Adds a provider of the user's; resolves with it once the host lists it. Rejects when the host refuses. */
   readonly addCustom: (spec: CustomProviderSpec) => Promise<ProviderInfo>;
-  /** Removes a provider `addCustom` added, and its logo; resolves once the host no longer lists it. */
+  /**
+   * Removes a provider `addCustom` added, with its logo and the key the host stored for it; resolves once the host no
+   * longer lists it. Rejects, keeping the provider, when the host could not forget its key.
+   */
   readonly removeCustom: (provider: ProviderInfo) => Promise<void>;
   /** Sets or clears a custom provider's logo (SVG the caller has checked); resolves once the host lists it. */
   readonly setLogo: (provider: ProviderInfo, svg: string | undefined) => Promise<void>;
