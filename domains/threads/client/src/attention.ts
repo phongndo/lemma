@@ -1,4 +1,4 @@
-import { effect, memo, on, signal, untrack } from "@lemma/web";
+import { effect, memo, on, ownSignal, untrack } from "@lemma/web";
 import type { Accessor, SlotsService } from "@lemma/web";
 import type { SessionInfo, TurnEndReason } from "@lemma/sessions";
 import { attentionOf, isUnseenEnd, tells, ThreadWaits, waitingOn } from "@lemma/threads";
@@ -40,13 +40,13 @@ export const createAttention = (
 ): AttentionStore => {
   /** The person is looking at this window: the page shows, and its window has focus. */
   const looking = () => document.visibilityState === "visible" && document.hasFocus();
-  const [attending, setAttending] = signal(looking());
+  const [attending, setAttending] = ownSignal(looking());
   const lookAgain = () => setAttending(looking());
   plugin.listen(document, "visibilitychange", lookAgain);
   plugin.listen(window, "focus", lookAgain);
   plugin.listen(window, "blur", lookAgain);
 
-  const [unseen, setUnseen] = signal<Readonly<Record<string, UnseenEnd>>>({});
+  const [unseen, setUnseen] = ownSignal<Readonly<Record<string, UnseenEnd>>>({});
   const listed = () => new Set(untrack(threads.list).map((session) => session.id));
   const stored = sharedRecord(plugin, UNSEEN_KEY, isUnseen, (after, before) => {
     const mine = listed();
@@ -123,7 +123,7 @@ export const createAttention = (
     for (const id of gone) markSeen(id);
   });
   /** When this page saw each turn start, and each thread begin waiting: what attention counts from. */
-  const [startedAt, setStartedAt] = signal<Readonly<Record<string, number>>>({});
+  const [startedAt, setStartedAt] = ownSignal<Readonly<Record<string, number>>>({});
   effect(
     on(threads.running, (now, before) => {
       const started = now.filter((id) => !(before ?? []).includes(id));

@@ -1,4 +1,4 @@
-import { signal } from "@lemma/web";
+import { ownSignal } from "@lemma/web";
 import type { AskedSubject } from "@lemma/devtools/web";
 
 /**
@@ -6,7 +6,7 @@ import type { AskedSubject } from "@lemma/devtools/web";
  * rises with each ask, so a panel takes the same subject asked again. Make it in setup: it lasts as long as the plugin.
  */
 export const createAsks = () => {
-  const [asks, setAsks] = signal<Readonly<Record<string, AskedSubject>>>({});
+  const [asks, setAsks] = ownSignal<Readonly<Record<string, AskedSubject>>>({});
   let seq = 0;
   return {
     /** Asks `panel` for `subject`. */

@@ -1,4 +1,4 @@
-import { effect, on, signal, untrack } from "@lemma/web";
+import { effect, on, ownSignal, untrack } from "@lemma/web";
 import type { Accessor, ClientService, SlotsService } from "@lemma/web";
 import { SessionChannels } from "@lemma/sessions";
 import type { SessionInfo } from "@lemma/sessions";
@@ -55,7 +55,7 @@ export const manageBlankThreads = (deps: BlankDeps): BlankThreads => {
   const { client, slots, list, loaded, activeId, active, pendingCwd, drafted, unsent } = deps;
   const made = new Set(loadStrings(MADE_KEY, "session"));
   /** Told each change to `made`, for what follows which blank threads are this tab's. */
-  const [madeChanged, setMadeChanged] = signal(0);
+  const [madeChanged, setMadeChanged] = ownSignal(0);
   const keepMade = () => {
     save(MADE_KEY, JSON.stringify([...made]), "session");
     setMadeChanged((count) => count + 1);

@@ -3,7 +3,7 @@ import type { ProviderInfo, SignIn, SignInStep } from "@lemma/llm";
 import { copyText } from "@lemma/web/clipboard";
 import { browserPlace, SignInPaste } from "@lemma/credentials/web";
 import { providerBrand, timeLeft, ProviderLogo } from "@lemma/llm/web";
-import { effect, get, local, ref, set, signal, view } from "@lemma/web";
+import { effect, get, local, ref, set, ownSignal, view } from "@lemma/web";
 import { createNow } from "@lemma/web/now";
 import type { View } from "@effect/ui";
 import type { Accessor, LiveH, State, WebPluginContext } from "@lemma/web";
@@ -205,7 +205,7 @@ const Choice = view<Answering & { readonly step: Step<"choice"> }>("ConnectChoic
 const makeDeviceCode = (plugin: WebPluginContext<any>, signIns: Accessor<readonly SignIn[]>) => {
   const copyCode = plugin.action("copy code", (code: string) => copyText(code));
   /** How many codes show now: the clock ticks while one does. */
-  const [showing, setShowing] = signal(0);
+  const [showing, setShowing] = ownSignal(0);
   const now = createNow(1000, () => showing() > 0);
   /**
    * Each code's deadline, counted from when this page first showed it, on its own clock: the host's may differ. A page

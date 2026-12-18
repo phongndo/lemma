@@ -1,6 +1,6 @@
 import { paint, unpaint } from "@lemma/web/paint";
 import { Accents, APPEARANCE_PLUGIN, AppearanceConfig, Fonts, LOOK_CONTRACT, resolveLook, Themes } from "@lemma/look";
-import { Slots, defineWebPlugin, effect, memo, signal } from "@lemma/web";
+import { Slots, defineWebPlugin, effect, memo, ownSignal } from "@lemma/web";
 import { ACCENTS, FONTS, THEMES } from "./presets.ts";
 
 const isColor = (value: string) => CSS.supports("color", value);
@@ -28,7 +28,7 @@ export default defineWebPlugin({
     for (const [index, font] of FONTS.entries()) slots.add(Fonts, { ...font, order: 10 * (index + 1) });
 
     const dark = window.matchMedia("(prefers-color-scheme: dark)");
-    const [prefersDark, setPrefersDark] = signal(dark.matches);
+    const [prefersDark, setPrefersDark] = ownSignal(dark.matches);
     const onScheme = () => setPrefersDark(dark.matches);
     plugin.listen(dark, "change", onScheme);
 

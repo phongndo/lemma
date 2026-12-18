@@ -4,7 +4,7 @@ import { definePlugin as definePlainPlugin, PluginStopped } from "@lemma/core/pl
 import type { PlainSetup } from "@lemma/core/plain";
 import type { AnyRoute } from "@lemma/router";
 import { owners } from "./owner.ts";
-import { root } from "./reactive.ts";
+import { root, whileSettingUp } from "./reactive.ts";
 import { Client, Slots, WebApi } from "./runtime.ts";
 import type { ClientService } from "./runtime.ts";
 import type { SlotsService } from "./slots.ts";
@@ -253,7 +253,7 @@ export function defineWebPlugin<const Requires extends Capabilities = {}, const 
         const made = root((dispose) => {
           plugin.onCleanup(dispose);
           try {
-            return setup();
+            return whileSettingUp(definition.id, setup);
           } catch (error) {
             onError(error);
             return undefined;

@@ -1,4 +1,4 @@
-import { effect, signal } from "@lemma/web";
+import { effect, ownSignal } from "@lemma/web";
 import type { Accessor } from "@lemma/web";
 import type { SessionInfo } from "@lemma/sessions";
 import { written } from "@lemma/threads";
@@ -46,7 +46,7 @@ export const createDrafts = (
     if (changed) tell();
   });
   const held = new Map<string, ThreadDraft>(Object.entries(stored.read()).map(([id, text]) => [id, { text, images: [] }] as const));
-  const [drafts, setDrafts] = signal<ReadonlyMap<string, ThreadDraft>>(new Map(held));
+  const [drafts, setDrafts] = ownSignal<ReadonlyMap<string, ThreadDraft>>(new Map(held));
   let telling: (() => void) | undefined;
   const tell = () => {
     telling?.();

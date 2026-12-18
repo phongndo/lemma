@@ -5,7 +5,7 @@ import { ActionIds, Actions, shownKeysOf } from "@lemma/actions";
 import { Threads, SidebarRowPart } from "@lemma/threads";
 import { inDesktop, Layout, SidebarActions, SidebarRegion } from "@lemma/frame";
 import { Workspace } from "@lemma/workspace/web";
-import { Slots, WebPlugins, defineWebPlugin, effect, memo, on, signal, untrack, view } from "@lemma/web";
+import { Slots, WebPlugins, defineWebPlugin, effect, memo, on, ownSignal, untrack, view } from "@lemma/web";
 import type { Action } from "@lemma/actions";
 import type { Content, LiveH, SlotItem } from "@lemma/web";
 import { CommandIcon, PenSquareIcon, SearchIcon, iconView } from "@lemma/look";
@@ -57,7 +57,7 @@ export default defineWebPlugin({
     // Times tick once a second while a turn runs (its time shows), else once a minute.
     const now = createNow(() => (threads.running().length > 0 ? 1000 : 60_000));
 
-    const [marks, setMarksRaw] = signal<Marks>(loadMarks());
+    const [marks, setMarksRaw] = ownSignal<Marks>(loadMarks());
     const setMarks = (next: Marks) => {
       if (next === untrack(marks)) return;
       setMarksRaw(next);
@@ -78,7 +78,7 @@ export default defineWebPlugin({
     /** The threads ⌘1 … ⌘9 and stepping go through: as listed, pinned first, the archived not among them. */
     const order = () => [...lists().pinned, ...lists().active];
     // While ⌘ is held alone (`onHold`), the first nine show the keys that go to them.
-    const [holding, setHolding] = signal<Readonly<Record<number, string>>>({});
+    const [holding, setHolding] = ownSignal<Readonly<Record<number, string>>>({});
     const shortcuts = memo((): ReadonlyMap<string, string> => {
       const keys = holding();
       if (Object.keys(keys).length === 0) return new Map();

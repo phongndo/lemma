@@ -28,6 +28,7 @@ import {
   view,
   effect as createEffect,
   root as createRoot,
+  ownSignal,
   signal as createSignal,
 } from "@lemma/web";
 import type { Part, SlotsService, ClientService } from "@lemma/web";
@@ -289,7 +290,7 @@ const counter = defineWebPlugin({
   id: "counter",
   provides: { counter: Counter },
   setup: () => {
-    const [count, setCount] = createSignal(0);
+    const [count, setCount] = ownSignal(0);
     return { counter: { count, add: () => setCount(count() + 1) } };
   },
 });

@@ -2,7 +2,7 @@ import { SignInPaste } from "@lemma/credentials/web";
 import { Settings } from "@lemma/settings";
 import { McpChannels } from "@lemma/mcp";
 import type { Exposure, McpAuthStatus, McpServerChange, McpServerConfig, McpServerStatus, McpState, McpToolInfo } from "@lemma/mcp";
-import { Client, defineWebPlugin, get, local, memo, Notify, set, signal, Slots, view } from "@lemma/web";
+import { Client, defineWebPlugin, get, local, memo, Notify, set, ownSignal, Slots, view } from "@lemma/web";
 import type { Accessor, Content, LiveH, LiveModel, State } from "@lemma/web";
 import {
   AlertIcon,
@@ -656,7 +656,7 @@ export default defineWebPlugin({
   requires: { slots: Slots, client: Client, notify: Notify, settings: Settings },
   styles: `${pageStyles}\n${styles}`,
   setup: ({ slots, client, notify, settings }, plugin) => {
-    const [state, setState] = signal<McpState>();
+    const [state, setState] = ownSignal<McpState | undefined>(undefined);
     // The state when subscribed, and again after every change: a server connecting, failing, or the file edited.
     plugin.onCleanup(client.follow(McpChannels.changes, undefined, setState));
     const reported = <A>(what: string, work: () => Promise<A>) =>

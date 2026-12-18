@@ -1,6 +1,6 @@
 import { describeReload } from "@lemma/contracts";
 import { Actions } from "@lemma/actions";
-import { Client, Notify, Slots, defineWebPlugin, signal } from "@lemma/web";
+import { Client, Notify, Slots, defineWebPlugin, ownSignal } from "@lemma/web";
 import { iconView } from "@lemma/look";
 
 const ACTION = "reload.app";
@@ -39,7 +39,7 @@ export default defineWebPlugin({
   setup: ({ client, slots, notify }) => {
     const left = takeReport();
     if (left !== undefined) notify.toast({ level: "info", message: `Reloaded: ${left}` });
-    const [reloading, setReloading] = signal(false);
+    const [reloading, setReloading] = ownSignal(false);
     /**
      * Hears, from now on, the connection coming back after it dropped: a
      * reload the host defers is one that restarts the transport serving the

@@ -1,7 +1,7 @@
 import { Actions } from "@lemma/actions";
 import { ComposerTakeovers, Threads, ThreadsActionIds, ThreadWaits, ToolViews } from "@lemma/threads";
 import { ChatIcon, ChevronDownIcon, XIcon } from "@lemma/look";
-import { Client, Notify, Slots, currentOwner, defineWebPlugin, memo, root, runWithOwner, signal, untrack, view } from "@lemma/web";
+import { Client, Notify, Slots, currentOwner, defineWebPlugin, memo, root, runWithOwner, ownSignal, untrack, view } from "@lemma/web";
 import { dropped, forgotten, makeAsking } from "./asking.ts";
 import type { Asking } from "./asking.ts";
 import { QuestionCard } from "./card.ts";
@@ -61,7 +61,7 @@ export default defineWebPlugin({
       return made.asking;
     };
 
-    const [open, setOpen] = signal<readonly OpenQuestions[]>([]);
+    const [open, setOpen] = ownSignal<readonly OpenQuestions[]>([]);
     /** When each call was last in a list, kept while it is listed or its answers are (`forgotten`). */
     const seen = new Map<string, number>();
     /** The next list is the first since the stream opened again (`dropped`). */

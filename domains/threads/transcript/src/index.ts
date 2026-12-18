@@ -76,7 +76,7 @@ import {
   ref,
   run,
   set,
-  state,
+  ownState,
   untrack,
   view,
 } from "@lemma/web";
@@ -801,7 +801,7 @@ export default defineWebPlugin({
       equals: sameSteps,
     });
     /** Opens the find bar of the transcript shown, if one is. */
-    const findOpen = state<(() => void) | undefined>(undefined);
+    const findOpen = ownState<(() => void) | undefined>(undefined);
     const setFind = (open: (() => void) | undefined) => set(findOpen, () => open);
     const now = createNow(1000, threads.busy);
     // A call's start, kept across its streamed and logged rows so its timer does not restart when the message lands: the

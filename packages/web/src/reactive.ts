@@ -176,6 +176,23 @@ export const whileDrawing = <A>(name: string | undefined, run: () => A): A => {
   }
 };
 
+/** The plugin whose setup runs now, and the owner it runs as: a `state` made right under that owner is reported (see `state`). */
+let setup: { readonly id: string; readonly owner: Owner | undefined } | undefined;
+
+/** Runs `run` as plugin `id`'s setup, for `define.ts`, as the owner current now (the plugin's). */
+export const whileSettingUp = <A>(id: string, run: () => A): A => {
+  const before = setup;
+  setup = { id, owner };
+  try {
+    return run();
+  } finally {
+    setup = before;
+  }
+};
+
+/** The plugins reported for a state their setup made, each once. */
+const setUp = new Set<string>();
+
 /** The views reported for what they made as they drew, each once. */
 const reported = new Set<string>();
 
@@ -199,11 +216,11 @@ const unowned = (what: string) => {
  * A state starting at `initial`, which keeps its value while nothing reads it and lasts as long as the page. It belongs
  * to no owner, even where one is current: a cache makes its states under whichever code first asks (the router's state
  * per route, a slot's items), and tying them to that code's owner would reset them when it ends. A state that should
- * end with an instance or a plugin says so: `stateOf`, or `local` in a view.
+ * end with an instance or a plugin says so: `ownState`, `ownSignal`, `stateOf`, or `local` in a view.
  *
  * Made as a view draws (in its render, or an `owned` maker it runs), a state is one per draw or per instance that
- * nothing frees, so it is reported, once per view, as an error. A cache that a view's read may make first is
- * `pageState`, which says so.
+ * nothing frees, so it is reported, once per view, as an error. Made in a plugin's setup, it is one per restart, so it
+ * is reported once per plugin too. A cache that a view's read or a setup may make first is `pageState`, which says so.
  */
 export const state = <T>(initial: T, options: StateOptions<T> = {}): State<T> => {
   leaked(
@@ -211,6 +228,13 @@ export const state = <T>(initial: T, options: StateOptions<T> = {}): State<T> =>
     "which lasts as long as the page and is never freed. " +
       "Its own state is local(model, name, initial); what an owned maker builds is ownState(initial); a cache made on first read is pageState(initial).",
   );
+  if (setup !== undefined && setup.owner === owner && !setUp.has(setup.id)) {
+    setUp.add(setup.id);
+    console.error(
+      `lemma web: plugin "${setup.id}" made a state in its setup, which lasts as long as the page, so each restart leaves one behind. ` +
+        "What it keeps for itself is ownState(initial) or ownSignal(initial), which end when it stops; a cache for the page's life is pageState(initial).",
+    );
+  }
   return pageState(initial, options);
 };
 
@@ -338,31 +362,29 @@ export type Accessor<T> = () => T;
 /** Sets a `signal`: to a value, or to what a function makes of the current one (wrap a function value: `set(() => fn)`). */
 export type Setter<T> = (next: T | ((current: T) => T)) => T;
 
+/** A state as an accessor and its setter. */
+const asSignal = <T>(made: State<T>): [Accessor<T>, Setter<T>] => [
+  () => get(made),
+  (next) => {
+    set(made, next);
+    return registry.get(made);
+  },
+];
+
 /** A state as an accessor and its setter, as Solid's `createSignal` gives: `const [count, setCount] = signal(0)`. */
 export function signal<T>(): [Accessor<T | undefined>, Setter<T | undefined>];
 export function signal<T>(initial: T, options?: StateOptions<T>): [Accessor<T>, Setter<T>];
 export function signal<T>(initial?: T, options: StateOptions<T> = {}): [Accessor<T>, Setter<T>] {
-  const made = state(initial as T, options);
-  return [
-    () => get(made),
-    (next) => {
-      set(made, next);
-      return registry.get(made);
-    },
-  ];
+  return asSignal(state(initial as T, options));
 }
 
 /** A `signal` that lives as long as `of` (`stateOf`): an instance's or a plugin's own, gone with it. */
 export function signalOf<T>(of: Owner, initial: T, options: StateOptions<T> = {}): [Accessor<T>, Setter<T>] {
-  const made = stateOf(of, initial, options);
-  return [
-    () => get(made),
-    (next) => {
-      set(made, next);
-      return registry.get(made);
-    },
-  ];
+  return asSignal(stateOf(of, initial, options));
 }
+
+/** A `signal` of the current owner's (`ownState`): what a plugin's setup or an `owned` maker keeps for itself, gone with it. */
+export const ownSignal = <T>(initial: T, options: StateOptions<T> = {}): [Accessor<T>, Setter<T>] => asSignal(ownState(initial, options));
 
 /** A `computed` read as an accessor, as Solid's `createMemo` gives. */
 export const memo = <T>(run: () => T, options: StateOptions<T> = {}): Accessor<T> => {

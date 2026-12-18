@@ -2,7 +2,7 @@ import { Devtools, DevtoolsPanels, TRACE_PANEL } from "@lemma/devtools/web";
 import type { DevtoolsService } from "@lemma/devtools/web";
 import type { LedgerRecord } from "@lemma/sessions";
 import { TrajectoryActions } from "@lemma/threads";
-import { Client, defineWebPlugin, effect, HostPlugins, lazyViews, memo, on, PageTrace, Router, signal, Slots, view, WebPlugins } from "@lemma/web";
+import { Client, defineWebPlugin, effect, HostPlugins, lazyViews, memo, on, PageTrace, Router, ownSignal, Slots, view, WebPlugins } from "@lemma/web";
 import type { Accessor, ClientService, PageTraceService, PluginsService, RouterService, WebPluginContext } from "@lemma/web";
 import styles from "./trace.css?inline";
 
@@ -76,9 +76,9 @@ export default defineWebPlugin({
     web: WebPlugins,
   },
   setup: ({ slots, client, page, devtools, router, host, web }, plugin) => {
-    const [which, setWhich] = signal<Which>("host");
-    const [mode, setMode] = signal<Mode>("spans");
-    const [query, setQuery] = signal("");
+    const [which, setWhich] = ownSignal<Which>("host");
+    const [mode, setMode] = ownSignal<Mode>("spans");
+    const [query, setQuery] = ownSignal("");
     const state: PanelState = { which, setWhich, mode, setMode, query, setQuery };
     /** A subject: `trace:page` picks the page's trace (the host's otherwise), and the rest is the filter. */
     const take = (asked: string) => {

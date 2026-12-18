@@ -3,7 +3,7 @@ import { Actions } from "@lemma/actions";
 import { PluginTabs, SectionIds, Settings, SettingsGroups, SettingsSections } from "@lemma/settings";
 import type { PluginTab } from "@lemma/settings";
 import type { PluginStatus } from "@lemma/contracts";
-import { Client, HostPlugins, Notify, Slots, WebPlugins, defineWebPlugin, memo, signal, view } from "@lemma/web";
+import { Client, HostPlugins, Notify, Slots, WebPlugins, defineWebPlugin, memo, ownSignal, view } from "@lemma/web";
 import { createOps } from "@lemma/web/ops";
 import type { Content, LiveH, PluginsService } from "@lemma/web";
 import { RefreshIcon, Spinner, iconView } from "@lemma/look";
@@ -38,7 +38,7 @@ export default defineWebPlugin({
     // A memo: a change of selection or tab in the address is no change of filter.
     const filter = memo(() => params().filter ?? "");
     const setFilter = (next: string) => settings.setParams({ filter: next === "" ? undefined : next });
-    const [confirming, setConfirming] = signal<Confirmation>();
+    const [confirming, setConfirming] = ownSignal<Confirmation | undefined>(undefined);
     // Each change by what it changes (`<kind>:<id>`, or "reload"), so its end clears only its own.
     const changes = createOps<string>();
     const services: Readonly<Record<PluginKind, PluginsService>> = { host, web: webPlugins };

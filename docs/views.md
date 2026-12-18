@@ -39,19 +39,23 @@ Which state to make depends on how long it should last:
 - A component's own state is `local(model, name, initial)`, and ends when
   the instance unmounts.
 - What a plugin's setup or an `owned` maker builds for itself (a clock, a
-  store) makes its state with `ownState(initial)`. It belongs to the current
-  owner and ends with it. `createNow` and `createQuickHold` do this.
-  `stateOf(owner, initial)` names the owner, and `signalOf` is the same state
-  as a getter and a setter. Each takes `equals`, as `state` does.
-- A `state` lasts as long as the page, wherever it is made. It is for state
-  at a module's top level. A plugin's setup may use it too, at the cost of
-  one state per restart.
+  store) makes its state with `ownState(initial)`, or `ownSignal(initial)` for
+  a getter and a setter. It belongs to the current owner and ends with it.
+  `createNow` and `createQuickHold` do this. `stateOf(owner, initial)` names
+  the owner, and `signalOf` is the same state as a getter and a setter. Each
+  takes `equals`, as `state` does.
+- A `state` or a `signal` lasts as long as the page, wherever it is made. It
+  is for state at a module's top level.
 - A cache that makes a state the first time anyone reads a key makes it with
   `pageState(initial)`. Its states outlive whoever read first.
 
 A `state` made as a view draws, in its render or an `owned` maker, is one per
 draw or per instance that nothing frees. It is reported once per view as an
 error, which fails `ui:check`.
+
+A `state` or a `signal` made in a plugin's setup is one per restart that
+nothing frees. It is reported once per plugin as an error. Make it with
+`ownState` or `ownSignal`, or with `pageState` for a cache the page keeps.
 
 A view's render runs under no owner, whatever code caused the draw. So an
 `effect`, a `computed`, a `memo`, a `watch`, a `root`, or an `onCleanup` made

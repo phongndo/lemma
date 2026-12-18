@@ -53,8 +53,11 @@ const BUDGET: Readonly<Record<string, number>> = {
   // from 21,650 for one message per draw: a view sends Effect UI one message for the changes before it draws, not one
   // per change, which took a sixth off drawing a list whose rows each follow several atoms. Raised from 21,700 so work
   // ends with its owner (ops.ts, reactive.ts `abortSignal`, define.ts): a read a later one replaced, or whose view or
-  // plugin ended, stops on the host rather than running on for an answer nobody reads.
-  "packages/web": 22_100,
+  // plugin ended, stops on the host rather than running on for an answer nobody reads. Raised from 22,100 for the
+  // guard on what a plugin's setup makes: a state it makes lasts as long as the page, so each restart left one behind,
+  // in plugins of every domain. A setup's state is reported once per plugin (`whileSettingUp`), and `ownSignal` is the
+  // signal a setup owns, as `ownState` is the state.
+  "packages/web": 22_276,
   "packages/client": 5_500,
 };
 

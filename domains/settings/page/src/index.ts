@@ -19,7 +19,7 @@ import {
   root,
   Router,
   runWithOwner,
-  signal,
+  ownSignal,
   Slots,
   untrack,
   view,
@@ -53,11 +53,11 @@ export default defineWebPlugin({
   setup: ({ slots, router, webPlugins, layout }) => {
     // What the page's elements start as they are placed is the plugin's: it ends with it, and a throw in it is its fault.
     const plugin = currentOwner();
-    const [focus, setFocus] = signal<() => void>();
+    const [focus, setFocus] = ownSignal<(() => void) | undefined>(undefined);
     /** Focuses the first control in the search's results, while the page shows; false when it has none. */
-    const [toResults, setToResults] = signal<() => boolean>();
+    const [toResults, setToResults] = ownSignal<(() => boolean) | undefined>(undefined);
     /** Focuses the section's own search, else its first control, while the page shows. */
-    const [toSection, setToSection] = signal<() => void>();
+    const [toSection, setToSection] = ownSignal<(() => void) | undefined>(undefined);
     const here = () => router.matchOf(SettingsRoute);
     const section = memo(() => {
       const found = here();
@@ -115,7 +115,7 @@ export default defineWebPlugin({
 
     /** One of its actions' bindings, as the user has it. */
     const keysOf = (id: string) => shownKeysOf(slots, webPlugins.list(), id);
-    const [query, setQuery] = signal("");
+    const [query, setQuery] = ownSignal("");
     const searching = () => query().trim() !== "";
     const sections = () => slots.list(SettingsSections);
     const current = (): Section | undefined => sections().find((candidate) => candidate.id === section()) ?? sections()[0];

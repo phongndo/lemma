@@ -37,7 +37,7 @@ import {
   ref,
   root,
   set,
-  signal,
+  ownSignal,
   stateOf,
   untrack,
   view,
@@ -234,11 +234,11 @@ export default defineWebPlugin({
         if (self !== undefined) await webPlugins.setConfig(self, { logos: null });
       })().catch((error) => notify.report(error, "Could not move custom provider logos"));
     });
-    const [welcome, setWelcome] = signal(false);
-    const [query, setQuery] = signal("");
-    const [filter, setFilter] = signal<AuthFilter>("all");
+    const [welcome, setWelcome] = ownSignal(false);
+    const [query, setQuery] = ownSignal("");
+    const [filter, setFilter] = ownSignal<AuthFilter>("all");
     /** The provider whose row takes focus back once this client's sign-in to it ends. */
-    const [returning, setReturning] = signal<string>();
+    const [returning, setReturning] = ownSignal<string | undefined>(undefined);
     effect(
       on(
         settings.section,

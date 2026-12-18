@@ -1,6 +1,6 @@
 import { Pane, Threads, Views } from "@lemma/threads";
 import type { ThreadViewProps } from "@lemma/threads";
-import { Notify, Slots, currentOwner, defineWebPlugin, effect, root, runWithOwner, signal, untrack, view } from "@lemma/web";
+import { Notify, Slots, currentOwner, defineWebPlugin, effect, root, runWithOwner, ownSignal, untrack, view } from "@lemma/web";
 import { iconView } from "@lemma/look";
 import styles from "./trajectory.css?inline";
 import { addCosts } from "./costs.ts";
@@ -31,7 +31,7 @@ export default defineWebPlugin({
       return made.component;
     };
     /** The view's code once it has loaded, or why it could not. */
-    const [loaded, setLoaded] = signal<{ readonly create: CreateTrajectory } | { readonly error: unknown }>();
+    const [loaded, setLoaded] = ownSignal<{ readonly create: CreateTrajectory } | { readonly error: unknown } | undefined>(undefined);
     let loading = false;
     const load = () => {
       if (loading) return;

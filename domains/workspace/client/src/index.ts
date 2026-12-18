@@ -5,7 +5,7 @@ import { branchSlug } from "./slug.ts";
 import { knownProjects, patchProjectSettings, projectName, Workspace, WORKSPACE_CONTRACT } from "@lemma/workspace/web";
 import type { ProjectSettings, WorktreeDraft } from "@lemma/workspace/web";
 import { Threads } from "@lemma/threads";
-import { Client, Notify, defineWebPlugin, effect, memo, on, signal, untrack } from "@lemma/web";
+import { Client, Notify, defineWebPlugin, effect, memo, on, ownSignal, untrack } from "@lemma/web";
 
 const PROJECTS_KEY = "lemma.projects";
 const WORKTREE_KEY = "lemma.newWorktree";
@@ -46,8 +46,8 @@ export default defineWebPlugin({
   requires: { client: Client, notify: Notify, threads: Threads },
   provides: { workspace: Workspace },
   setup: ({ client, notify, threads }, plugin) => {
-    const [added, setAdded] = signal<readonly string[]>(loadStrings(PROJECTS_KEY));
-    const [status, writeStatus] = signal<WorkspaceStatus>();
+    const [added, setAdded] = ownSignal<readonly string[]>(loadStrings(PROJECTS_KEY));
+    const [status, writeStatus] = ownSignal<WorkspaceStatus | undefined>(undefined);
     /**
      * Counts each status set and each one asked for, so an answer applies only if nothing was set or asked since it was
      * asked: a slow answer would otherwise put back what a newer one, or a branch switched meanwhile, replaced.
@@ -58,15 +58,15 @@ export default defineWebPlugin({
       writeStatus(next);
     };
     const statusOf = (path: string) => client.channel.call(WorkspaceChannels.status, { path });
-    const [settings, setSettings] = signal<Readonly<Record<string, ProjectSettings>>>(loadJson(PROJECT_SETTINGS_KEY, {}, recordOf(isProjectSettings)));
-    const [worktree, setWorktreeDraft] = signal<WorktreeDraft>({ enabled: load(WORKTREE_KEY) === "1" });
-    const [fromRemote, setFromRemote] = signal(load(FROM_REMOTE_KEY) === "1");
+    const [settings, setSettings] = ownSignal<Readonly<Record<string, ProjectSettings>>>(loadJson(PROJECT_SETTINGS_KEY, {}, recordOf(isProjectSettings)));
+    const [worktree, setWorktreeDraft] = ownSignal<WorktreeDraft>({ enabled: load(WORKTREE_KEY) === "1" });
+    const [fromRemote, setFromRemote] = ownSignal(load(FROM_REMOTE_KEY) === "1");
 
     // Where each thread's folder, and each folder added by hand, sits: asked for all those not yet asked about at once,
     // and again for one where a turn ended (it may have switched branches) or that `refreshPlaces` names.
-    const [places, setPlaces] = signal<Readonly<Record<string, Place>>>({});
+    const [places, setPlaces] = ownSignal<Readonly<Record<string, Place>>>({});
     /** Folders the host could not place (the call failed, or a replacement serves none): each its own project meanwhile. */
-    const [unplaced, setUnplaced] = signal<ReadonlySet<string>>(new Set());
+    const [unplaced, setUnplaced] = ownSignal<ReadonlySet<string>>(new Set());
     const asked = new Set<string>();
     /** Each folder's latest request, so an answer to an older one that arrives after a newer one is dropped. */
     const latest = new Map<string, number>();
@@ -126,7 +126,7 @@ export default defineWebPlugin({
     });
     const isStandalone = (cwd: string | undefined) => cwd !== undefined && cwd === standaloneDir();
     // Removed projects stay out of the list until a thread starts in them again (or they are added again).
-    const [hidden, setHidden] = signal<readonly string[]>(loadStrings(HIDDEN_KEY));
+    const [hidden, setHidden] = ownSignal<readonly string[]>(loadStrings(HIDDEN_KEY));
     const setHiddenSaved = (next: readonly string[]) => {
       setHidden(next);
       save(HIDDEN_KEY, next.length === 0 ? undefined : JSON.stringify(next));

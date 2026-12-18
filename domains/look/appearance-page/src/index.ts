@@ -20,7 +20,7 @@ import type { Accent, AppearanceSettings, Field, Scheme } from "@lemma/look";
 import { ActionIds, Actions } from "@lemma/actions";
 import type { PaletteItem, PalettePage } from "@lemma/actions";
 import { SectionIds, SettingsGroups, SettingsSections } from "@lemma/settings";
-import { Notify, Slots, WebPlugins, defineWebPlugin, effect, lazyViews, memo, signal, view } from "@lemma/web";
+import { Notify, Slots, WebPlugins, defineWebPlugin, effect, lazyViews, memo, ownSignal, view } from "@lemma/web";
 import type { SlotComponent, WebPluginsService } from "@lemma/web";
 import { createOps } from "@lemma/web/ops";
 import { onLookChange } from "@lemma/web/paint";
@@ -114,7 +114,7 @@ export default defineWebPlugin({
     };
 
     const dark = window.matchMedia("(prefers-color-scheme: dark)");
-    const [prefersDark, setPrefersDark] = signal(dark.matches);
+    const [prefersDark, setPrefersDark] = ownSignal(dark.matches);
     const onScheme = () => setPrefersDark(dark.matches);
     plugin.listen(dark, "change", onScheme);
 
@@ -123,7 +123,7 @@ export default defineWebPlugin({
     // Whether a font is installed can change while the page is open (a plugin declares one, a font loads): its labels ask
     // again then. Each family is measured once until then, so a font's label drawn again (each key typed in the custom
     // font field) measures nothing.
-    const [fontsChanged, setFontsChanged] = signal(0);
+    const [fontsChanged, setFontsChanged] = ownSignal(0);
     const measured = new Map<string, boolean>();
     const recheck = () => {
       measured.clear();

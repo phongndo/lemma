@@ -3,7 +3,7 @@ import type { AuthType, CustomProviderSpec, ModelInfo, ProviderInfo, SignIn } fr
 import { load, loadJson, loadStrings, recordOf, save } from "@lemma/web/storage";
 import { browserPlace } from "@lemma/credentials/web";
 import { clampThinking, DEFAULT_THINKING, LLM_CONTRACT, Models, ProviderPending, resolveModel, signInReturn } from "@lemma/llm/web";
-import { Client, Notify, currentOwner, defineWebPlugin, get, memo, set, signal, stateOf, untrack } from "@lemma/web";
+import { Client, Notify, currentOwner, defineWebPlugin, get, memo, set, ownSignal, stateOf, untrack } from "@lemma/web";
 import { listingAnswered, unlisted } from "./listing.ts";
 import type { Listing } from "./listing.ts";
 
@@ -36,17 +36,17 @@ export default defineWebPlugin({
       return now._tag === "Listed" ? now.models : NONE;
     });
     const loadedAt = memo(() => get(listing)._tag === "Listed");
-    const [preferred, setPreferred] = signal(load(MODEL_KEY));
-    const [thinkingByModel, setThinkingByModel] = signal<Readonly<Record<string, ThinkingLevel>>>(
+    const [preferred, setPreferred] = ownSignal(load(MODEL_KEY));
+    const [thinkingByModel, setThinkingByModel] = ownSignal<Readonly<Record<string, ThinkingLevel>>>(
       loadJson(
         THINKING_KEY,
         {},
         recordOf((value): value is ThinkingLevel => (ThinkingLevel.literals as readonly unknown[]).includes(value)),
       ),
     );
-    const [favorites, setFavorites] = signal<readonly string[]>(loadStrings(FAVORITES_KEY));
-    const [loggingIn, setLoggingIn] = signal<string>();
-    const [signIns, setSignIns] = signal<readonly SignIn[]>([]);
+    const [favorites, setFavorites] = ownSignal<readonly string[]>(loadStrings(FAVORITES_KEY));
+    const [loggingIn, setLoggingIn] = ownSignal<string | undefined>(undefined);
+    const [signIns, setSignIns] = ownSignal<readonly SignIn[]>([]);
     // Each list is all of them: one heard on reconnecting replaces what was left from before.
     plugin.onCleanup(client.follow(LlmChannels.signIns, undefined, (list) => setSignIns(list)));
 

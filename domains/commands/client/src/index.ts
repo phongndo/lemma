@@ -2,7 +2,7 @@ import { CommandChannels, isCommandError } from "@lemma/commands";
 import type { CommandInfo } from "@lemma/commands";
 import { Commands, COMMANDS_CONTRACT } from "@lemma/commands/web";
 import { Threads } from "@lemma/threads";
-import { Client, Notify, defineWebPlugin, signal } from "@lemma/web";
+import { Client, Notify, defineWebPlugin, ownSignal } from "@lemma/web";
 import { Workspace } from "@lemma/workspace/web";
 
 /** What host plugins offer to run: the palette's host commands, `lemma commands run`. */
@@ -12,7 +12,7 @@ export default defineWebPlugin({
   requires: { client: Client, notify: Notify, threads: Threads, workspace: Workspace },
   provides: { commands: Commands },
   setup: ({ client, notify, threads, workspace }, plugin) => {
-    const [list, setList] = signal<readonly CommandInfo[]>([]);
+    const [list, setList] = ownSignal<readonly CommandInfo[]>([]);
     // Every command now, then the whole list again after each change: the last one is current.
     plugin.onCleanup(client.follow(CommandChannels.changes, undefined, setList));
     return {

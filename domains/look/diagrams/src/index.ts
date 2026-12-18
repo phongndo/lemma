@@ -1,6 +1,6 @@
 import { Layers } from "@lemma/frame";
 import { CodeBlocks, Dialog, LOOK_PLUGINS } from "@lemma/look";
-import { Slots, defineWebPlugin, get, local, peek, set, signal, view } from "@lemma/web";
+import { Slots, defineWebPlugin, get, local, peek, set, ownSignal, view } from "@lemma/web";
 import { currentToken, onLookChange, tokenColor } from "@lemma/web/paint";
 import type { DiagramLook } from "./pele.ts";
 import { viewerScale } from "./viewer.ts";
@@ -94,7 +94,7 @@ export default defineWebPlugin({
       const { renderDiagram } = await load();
       image.src = await renderDiagram(code, (look ??= diagramLook()));
     };
-    const [viewing, setViewing] = signal<Viewing>();
+    const [viewing, setViewing] = ownSignal<Viewing | undefined>(undefined);
     const close = () => void setViewing(undefined);
     slots.add(Layers, {
       id: "diagram-viewer",
