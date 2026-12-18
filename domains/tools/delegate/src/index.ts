@@ -3,12 +3,12 @@ import { Deferred, Effect, Exit, Result, Schedule, Schema } from "effect";
 import { definePlugin, Events, Registries } from "@lemma/core";
 import { callHere } from "@lemma/cli";
 import { Channels, Interaction, Paths, serveChannel } from "@lemma/contracts";
-import { AgentChannels, AgentRequestHook, ModelNotice, PromptSections } from "@lemma/agent";
+import { AgentChannels, AgentRequestHook, isAgentError, ModelNotice, PromptSections } from "@lemma/agent";
 import { SessionAppended, SessionChannels, SessionRemoved } from "@lemma/sessions";
 import { outputBudget, Tools } from "@lemma/tools";
 import { boundOutput } from "@lemma/tools/files";
 import { DelegateChannels } from "./channels.ts";
-import { DELEGATE, delegateTool, depthSlots, discard, failure, isCode, modesSection, outcomeOf, place, sessionGone, stopTurn } from "./delegate.ts";
+import { DELEGATE, delegateTool, depthSlots, discard, failure, modesSection, outcomeOf, place, sessionGone, stopTurn } from "./delegate.ts";
 import type { Settled } from "./delegate.ts";
 import { jobFiles, workingSection } from "./jobs.ts";
 import type { Job } from "./jobs.ts";
@@ -126,7 +126,7 @@ export default definePlugin({
     const wait = (job: Job, dropped: Deferred.Deferred<void> | undefined) =>
       Effect.gen(function* () {
         const placed = yield* Effect.result(slotted(job, dropped));
-        const stopped = Result.isFailure(placed) ? isCode("Retracted")(placed.failure) : placed.success === "dropped";
+        const stopped = Result.isFailure(placed) ? isAgentError(placed.failure, "Retracted") : placed.success === "dropped";
         const settled = yield* Effect.suspend((): Effect.Effect<Settled, unknown> => {
           if (stopped) return Effect.succeed(STOPPED);
           if (Result.isFailure(placed))

@@ -1,7 +1,7 @@
 import { Effect, Schema, SchemaAST, Stream } from "effect";
 import type { Context } from "effect";
 import type { Registries } from "@lemma/core";
-import { elementsOf, errorMessage, HostError, InteractionError, resultOf, wireCodec, withChannel, withdrawnFrom } from "@lemma/contracts";
+import { elementsOf, errorMessage, HostError, InteractionError, isHostError, resultOf, wireCodec, withChannel, withdrawnFrom } from "@lemma/contracts";
 import type { Channel, ChannelCall, ChannelStream, Interaction } from "@lemma/contracts";
 import { outputBudget, ToolResult } from "@lemma/tools";
 import type { Tool, ToolContext } from "@lemma/tools";
@@ -97,12 +97,11 @@ const errorResult = (text: string, structured?: unknown) =>
 /** What a failed call says to the model: the channel, the code, and what to do about it. */
 export const failure = (id: string, error: unknown): string => {
   if (error instanceof HostError) {
-    const hint =
-      error.code === "NotFound" && error.subject === id
-        ? " Its plugin may be off; find what is there with searchTools('lemma')."
-        : error.code === "Withdrawn"
-          ? " Call again once its plugin is back."
-          : "";
+    const hint = isHostError(error, "NotFound", id)
+      ? " Its plugin may be off; find what is there with searchTools('lemma')."
+      : isHostError(error, "Withdrawn")
+        ? " Call again once its plugin is back."
+        : "";
     return `"${id}" failed (${error.code}): ${sentence(error.message)}${hint}`;
   }
   const tagged = error as { readonly _tag?: unknown; readonly reason?: unknown; readonly message?: unknown } | null;
@@ -115,17 +114,6 @@ export const failure = (id: string, error: unknown): string => {
 
 /** A message ending as a sentence does, so a hint after it reads as one of its own. */
 const sentence = (text: string): string => (/[.!?)]$/.test(text.trim()) ? text.trim() : `${text.trim()}.`);
-
-/**
- * Whether a call failed with `code`: as the transport says it (`HostError`'s code), or as a domain does when its channel
- * is called in the host (`SessionError`'s reason, `NotFound` or `Busy`).
- */
-export const isCode =
-  (code: string) =>
-  (error: unknown): boolean => {
-    if (error instanceof HostError) return error.code === code;
-    return typeof error === "object" && error !== null && (error as { readonly reason?: unknown }).reason === code;
-  };
 
 const invalid = (id: string, cause: unknown) =>
   new HostError({ code: "InvalidPayload", subject: id, message: `Invalid payload for "${id}": ${errorMessage(cause)}` });

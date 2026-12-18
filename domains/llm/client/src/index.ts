@@ -1,5 +1,4 @@
-import { HostError } from "@lemma/contracts";
-import { LlmChannels, ThinkingLevel } from "@lemma/llm";
+import { isLlmError, LlmChannels, ThinkingLevel } from "@lemma/llm";
 import type { AuthType, CustomProviderSpec, ModelInfo, ProviderInfo, SignIn } from "@lemma/llm";
 import { load, loadJson, loadStrings, recordOf, save } from "@lemma/web/storage";
 import { browserPlace } from "@lemma/credentials/web";
@@ -177,7 +176,7 @@ export default defineWebPlugin({
             return true;
           } catch (error) {
             // Whoever cancelled it knows.
-            if (!(error instanceof HostError && error.code === "Cancelled")) notify.report(error, `Login to ${provider.name} failed`);
+            if (!isLlmError(error, "Cancelled")) notify.report(error, `Login to ${provider.name} failed`);
             return false;
           } finally {
             setLoggingIn(undefined);

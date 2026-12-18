@@ -1,5 +1,4 @@
-import { HostError } from "@lemma/contracts";
-import { CommandChannels } from "@lemma/commands";
+import { CommandChannels, isCommandError } from "@lemma/commands";
 import type { CommandInfo } from "@lemma/commands";
 import { Commands, COMMANDS_CONTRACT } from "@lemma/commands/web";
 import { Threads } from "@lemma/threads";
@@ -32,7 +31,7 @@ export default defineWebPlugin({
             notify.toast({ level: "info", message: result.message ?? `${command.title.replace(/…$/, "")}: done` });
             return true;
           } catch (error) {
-            if (!(error instanceof HostError && error.code === "Cancelled")) notify.report(error, command.title.replace(/…$/, ""));
+            if (!isCommandError(error, "Cancelled")) notify.report(error, command.title.replace(/…$/, ""));
             return false;
           } finally {
             // A command may have committed or switched branches.

@@ -1,5 +1,5 @@
 import { Data, Schema } from "effect";
-import { defineChannel, optionalPayload } from "@lemma/contracts";
+import { defineChannel, errorCheck, optionalPayload } from "@lemma/contracts";
 
 /*
  * The release domain's contract: what this Lemma is, whether a newer release is out on its channel, and installing
@@ -129,6 +129,9 @@ export class ReleaseError extends Data.TaggedError("ReleaseError")<{
   readonly message: string;
   readonly cause?: unknown;
 }> {}
+
+/** Whether `error` is a `ReleaseError`, with `reason` when one is given: thrown in the host, or received by a client. */
+export const isReleaseError = errorCheck<ReleaseError>("ReleaseError");
 
 export const ReleaseChannels = {
   /** This Lemma, and what the last check found; it asks nothing of the network. */

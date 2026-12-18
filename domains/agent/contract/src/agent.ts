@@ -1,7 +1,7 @@
 import { Context, Data, Effect, Option, Predicate, Schema, Stream } from "effect";
 import { Event, Hook, Registry, schemaCheck } from "@lemma/core";
 import type { Awaitable, Events } from "@lemma/core";
-import { defineChannel, eventFeed, ResultCredit, serveChannel } from "@lemma/contracts";
+import { defineChannel, errorCheck, eventFeed, ResultCredit, serveChannel } from "@lemma/contracts";
 import type { Channel } from "@lemma/contracts";
 import { AssistantMessage, ImageContent, Message, ModelRef, StreamEvent, TextContent, ThinkingLevel, Usage } from "@lemma/llm";
 import type { ToolResultMessage } from "@lemma/llm";
@@ -27,6 +27,9 @@ export class AgentError extends Data.TaggedError("AgentError")<{
   readonly message: string;
   readonly cause?: unknown;
 }> {}
+
+/** Whether `error` is an `AgentError`, with `reason` when one is given: thrown in the host, or received by a client. */
+export const isAgentError = errorCheck<AgentError>("AgentError");
 
 export const TurnOptions = Schema.Struct({
   /** Falls back to the agent's configured default, then the first available model. */

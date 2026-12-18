@@ -2,7 +2,7 @@ import { Cause, Context, Data, Deferred, Effect, Equal, Exit, Fiber, Result, Sch
 import type { Scope } from "effect";
 import { Event, Hook, Registry } from "@lemma/core";
 import type { Events, HandlerStep, Hooks } from "@lemma/core";
-import { defineChannel, eventFeed, inChainOrder, serveChannel } from "@lemma/contracts";
+import { defineChannel, errorCheck, eventFeed, inChainOrder, serveChannel } from "@lemma/contracts";
 import type { Channel } from "@lemma/contracts";
 
 // Message shapes follow pi-ai's provider-neutral format so opaque provider
@@ -544,6 +544,9 @@ export class LlmError extends Data.TaggedError("LlmError")<{
   readonly provider?: string;
   readonly cause?: unknown;
 }> {}
+
+/** Whether `error` is a `LlmError`, with `reason` when one is given: thrown in the host, or received by a client. */
+export const isLlmError = errorCheck<LlmError>("LlmError");
 
 /**
  * Around every model request and its stream: a handler times or gates it, answers it itself, or wraps its stream

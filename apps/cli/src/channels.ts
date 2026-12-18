@@ -3,8 +3,8 @@ import type { Scope } from "effect";
 import { RpcClientError } from "effect/rpc";
 import { connect, dropped, follow as followChannel, tooLarge } from "@lemma/client";
 import type { ConnectOptions, ConnectionStatus, Followable, Host, HostRpcClient } from "@lemma/client";
-import { HostError } from "@lemma/contracts";
-import type { ChannelDeclaration } from "@lemma/contracts";
+import { HostError, isHostError } from "@lemma/contracts";
+import type { ChannelDeclaration, HostErrorCode } from "@lemma/contracts";
 import { CliError, ExitCode } from "./command.ts";
 import type { Failure, Io } from "./command.ts";
 
@@ -27,9 +27,9 @@ import type { Failure, Io } from "./command.ts";
  */
 export const RUN_AGAIN = "; run the command again";
 
-/** Whether `error` is channel `id`'s own `code`: the transport's, naming the channel, rather than what the channel's domain refused. */
-export const ofChannel = (error: unknown, id: string, code: string): boolean =>
-  (error instanceof HostError || error instanceof CliError) && error.code === code && error.subject === id;
+/** Whether `error` is channel `id`'s own `code`: the transport's, naming the channel, never what the channel's domain refused. */
+export const ofChannel = (error: unknown, id: string, code: HostErrorCode): boolean =>
+  isHostError(error, code, id) || (error instanceof CliError && error.code === code && error.subject === id);
 
 /**
  * `Unavailable` naming what a request named (a channel, an inspector) is the

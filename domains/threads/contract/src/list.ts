@@ -1,4 +1,4 @@
-import { HostError } from "@lemma/contracts";
+import { HostError, isHostError } from "@lemma/contracts";
 import { branchOf, SessionChannels } from "@lemma/sessions";
 import type { QueuedPrompt } from "@lemma/agent";
 import type { SessionEvent, SessionInfo, SessionsChange } from "@lemma/sessions";
@@ -49,8 +49,8 @@ export const appendLog = (events: readonly SessionEvent[], incoming: readonly Se
  * unreadable) is said.
  */
 export const logFailure = (error: unknown): string | undefined => {
-  if (!(error instanceof HostError) || error.code === "Withdrawn") return undefined;
-  if (error.subject === SessionChannels.log.id && (error.code === "NotFound" || error.code === "Unavailable")) return undefined;
+  if (!(error instanceof HostError) || isHostError(error, "Withdrawn")) return undefined;
+  if (isHostError(error, "NotFound", SessionChannels.log.id) || isHostError(error, "Unavailable", SessionChannels.log.id)) return undefined;
   return error.message;
 };
 

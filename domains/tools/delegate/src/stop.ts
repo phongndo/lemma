@@ -1,16 +1,14 @@
 import { AgentChannels } from "@lemma/agent";
-import { HostError } from "@lemma/contracts";
+import { isHostError } from "@lemma/contracts";
 import type { ClientService } from "@lemma/web";
 import { createOps } from "@lemma/web/ops";
 import { DelegateChannels } from "./channels.ts";
 
 /**
- * Whether `error` says the host serves no channel `id`, as when its plugin is off there. The transport says so with
- * `NotFound` naming the channel. A domain's own `NotFound` names the channel too when it names nothing else, so the
- * message tells them apart, as the CLI's `refined` does.
+ * Whether `error` says the host serves no call `id`, as when its plugin is off there: the transport's own `NotFound`
+ * naming the channel, never a domain's, which carries its tag (`isHostError`).
  */
-export const notServed = (error: unknown, id: string): boolean =>
-  error instanceof HostError && error.code === "NotFound" && error.subject === id && error.message === `No channel "${id}"`;
+export const notServed = (error: unknown, id: string): boolean => isHostError(error, "NotFound", id);
 
 /** The web half's Stop, per agent. Make it in the plugin's setup: its state ends with the plugin. */
 export interface Stops {

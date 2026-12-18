@@ -1,7 +1,7 @@
 import { Context, Data, Effect, Schema } from "effect";
 import { Event, Registry } from "@lemma/core";
 import type { Events } from "@lemma/core";
-import { defineChannel, eventFeed, serveChannel } from "@lemma/contracts";
+import { defineChannel, errorCheck, eventFeed, serveChannel } from "@lemma/contracts";
 import type { Channel } from "@lemma/contracts";
 
 /**
@@ -183,6 +183,9 @@ export class McpError extends Data.TaggedError("McpError")<{
   readonly message: string;
   readonly cause?: unknown;
 }> {}
+
+/** Whether `error` is a `McpError`, with `reason` when one is given: thrown in the host, or received by a client. */
+export const isMcpError = errorCheck<McpError>("McpError");
 
 /** Every server, and the user's file they are configured in. */
 export const McpState = Schema.Struct({

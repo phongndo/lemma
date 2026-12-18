@@ -96,9 +96,13 @@ covers clients that know the address another way (a remote, a reloaded page).
 
 ## Behavior
 
-- **Errors.** Domain errors become `HostError`. Its `code` is the error's
-  `reason` (`NotFound`, `Busy`, …) or tag, and its `subject` names the session,
-  provider, plugin, tool, or path. A handler's defect fails only its request.
+- **Errors.** Domain errors become `HostError`. Its `tag` is the error's
+  `_tag`, its `code` the error's `reason` (`NotFound`, `Busy`, …) or tag, and
+  its `subject` names the session, provider, plugin, tool, or path. A client
+  checks one with its domain's check (`isSessionError(error, "NotFound")`),
+  the same check the host's own code makes of the error itself. The
+  transport's own failures carry no `tag` (`isHostError`). A handler's defect
+  fails only its request.
 - **Startup.** Channel and inspector requests wait until the composition is
   first up, so a request made as soon as the host is found reaches a plugin
   that starts after the transport. One still waiting after `startupTimeoutMs`

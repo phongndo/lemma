@@ -280,6 +280,30 @@ command's `run`, and a section's `text` may return a value, a promise, or an
 Effect. The [kernel's README](../packages/core/README.md) covers the rest:
 `config` Schemas, `requires` and `provides`, reloads, and faults.
 
+## Errors
+
+A domain's error keeps its domain across the wire. Check it with the check
+its contract exports beside it:
+
+```ts
+try {
+  return await client.channel.call(SessionChannels.get, { sessionId });
+} catch (error) {
+  if (isSessionError(error, "NotFound")) return undefined;
+  throw error;
+}
+```
+
+- The check reads the error the same way in the host, where the error itself
+  is thrown, and in a client, which receives a `HostError` carrying its tag.
+- Its reason is typed, so a reason the error does not have does not compile.
+- `isHostError(error, code)` checks the runtime's own failures. `NotFound`
+  with a channel's id means no plugin serves it. `Withdrawn` means its plugin
+  left while the call waited.
+- A plugin's own error is a `Data.TaggedError` with a `reason`. Promise code
+  throws it marked with `fail`, or it is a defect. Its contract exports
+  `errorCheck<MyError>("MyError")` beside it.
+
 ## Contract versions
 
 Each domain's contract has a version. Its package exports the version:

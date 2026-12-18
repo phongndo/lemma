@@ -1,6 +1,6 @@
 import { Effect, FiberMap, Queue, Stream } from "effect";
 import type { Scope } from "effect";
-import { formValues, HostError } from "@lemma/contracts";
+import { formValues, isHostError } from "@lemma/contracts";
 import type { InteractionAnswer, InteractionRequest, RuntimeEvent } from "@lemma/contracts";
 import { dropped } from "@lemma/client";
 import type { Host } from "@lemma/client";
@@ -159,9 +159,7 @@ export const questionHandler = (
         return Effect.tryPromise({ try: send, catch: (error) => error }).pipe(
           Effect.as(false),
           Effect.catch((error) =>
-            dropped(error)
-              ? Effect.andThen(connectedAfter(host, generation), reply(send, true))
-              : Effect.succeed(!again && error instanceof HostError && error.code === "NotFound"),
+            dropped(error) ? Effect.andThen(connectedAfter(host, generation), reply(send, true)) : Effect.succeed(!again && isHostError(error, "NotFound")),
           ),
         );
       });

@@ -3,7 +3,7 @@ import type { Scope } from "effect";
 import { Event } from "@lemma/core";
 import type { Events } from "@lemma/core";
 import { defineRoute } from "@lemma/router";
-import { defineChannel, eventFeed, HandlerCredit, mapChunks, optionalPayload, ResultCredit, serveChannel } from "@lemma/contracts";
+import { defineChannel, errorCheck, eventFeed, HandlerCredit, mapChunks, optionalPayload, ResultCredit, serveChannel } from "@lemma/contracts";
 import type { Channel } from "@lemma/contracts";
 import { AssistantMessage, IMAGE_TYPES, ImageContent, LlmFailure, MAX_IMAGE_BYTES, Message, TextContent, ThinkingLevel, ToolSpec, Usage } from "@lemma/llm";
 import { SessionSearchMatch } from "./search.ts";
@@ -328,6 +328,9 @@ export class SessionError extends Data.TaggedError("SessionError")<{
   readonly message: string;
   readonly cause?: unknown;
 }> {}
+
+/** Whether `error` is a `SessionError`, with `reason` when one is given: thrown in the host, or received by a client. */
+export const isSessionError = errorCheck<SessionError>("SessionError");
 
 /**
  * An event appended, published by a provider of `Sessions` after each append,

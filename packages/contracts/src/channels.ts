@@ -2,7 +2,7 @@ import { Cause, Effect, Fiber, Queue, Schema, SchemaTransformation, Stream } fro
 import type { Context } from "effect";
 import { awaitable, isExpectedFailure, Registry } from "@lemma/core";
 import type { Awaitable, Contribution, Registries, RegistryError } from "@lemma/core";
-import { HostError } from "./status.ts";
+import { HostError, isHostError } from "./status.ts";
 
 export type ChannelKind = "call" | "stream";
 
@@ -430,7 +430,7 @@ const find = <Kind extends ChannelKind>(registries: Context.Service.Shape<typeof
   });
 
 /** Whether `error` says a request to `id` was withdrawn (`withdrawnFrom`): its handler stopped for its plugin leaving, or outlived it. */
-export const isWithdrawn = (error: unknown, id: string): boolean => error instanceof HostError && error.code === "Withdrawn" && error.subject === id;
+export const isWithdrawn = (error: unknown, id: string): boolean => isHostError(error, "Withdrawn", id);
 
 /**
  * Waits until a channel other than `gone` answers for `id`, or until no change

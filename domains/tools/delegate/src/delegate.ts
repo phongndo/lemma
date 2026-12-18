@@ -8,7 +8,7 @@ import { errorMessage, HostError, InteractionError } from "@lemma/contracts";
 import type { Interaction } from "@lemma/contracts";
 import { AgentChannels, ModeChannels, MODES_PLUGIN, offeredFor } from "@lemma/agent";
 import type { ModeInfo, PromptOutcome, TurnOptions, WhenBusy } from "@lemma/agent";
-import { branchOf, SessionChannels } from "@lemma/sessions";
+import { branchOf, isSessionError, SessionChannels } from "@lemma/sessions";
 import type { SessionEvent, SessionInfo } from "@lemma/sessions";
 import { outputBudget, ToolResult } from "@lemma/tools";
 import type { Tool, ToolContext } from "@lemma/tools";
@@ -21,12 +21,6 @@ type Asker = Context.Service.Shape<typeof Interaction>;
 
 /** The tool's name, which its web half's view is keyed by. */
 export const DELEGATE = "delegate";
-
-/** Whether a call failed with `code`: as the transport says it (`HostError`), or as a domain does in the host (a reason). */
-export const isCode =
-  (code: string) =>
-  (error: unknown): boolean =>
-    error instanceof HostError ? error.code === code : typeof error === "object" && error !== null && (error as { readonly reason?: unknown }).reason === code;
 
 const sentence = (text: string): string => (/[.!?)]$/.test(text.trim()) ? text.trim() : `${text.trim()}.`);
 
@@ -182,7 +176,7 @@ export const stopTurn = (registries: Reader, child: string, requestId: string): 
   );
 
 /** Whether a call failed because the session it named is not there: the sessions plugin's own `NotFound`, not a channel no plugin serves. */
-export const sessionGone = (error: unknown): boolean => !(error instanceof HostError) && isCode("NotFound")(error);
+export const sessionGone = (error: unknown): boolean => isSessionError(error, "NotFound");
 
 /** How an agent's turn ended, and its answer: what its call resolves to, and its notice tells. */
 export interface Settled {
@@ -216,7 +210,7 @@ export const discard = (registries: Reader, sessionId: string, emptyAt: number |
         if (info.lastSeq !== emptyAt) return false;
         // The agent holds the session a moment longer while it settles a refusal: deleting waits that out.
         yield* callHere(registries, SessionChannels.delete, { sessionId }).pipe(
-          Effect.retry({ while: isCode("Busy"), schedule: Schedule.spaced("100 millis"), times: 30 }),
+          Effect.retry({ while: (error) => isSessionError(error, "Busy"), schedule: Schedule.spaced("100 millis"), times: 30 }),
         );
         return true;
       }).pipe(Effect.orElseSucceed(() => false));
@@ -255,7 +249,10 @@ const permission = (interaction: Asker, title: string, detail: string): Effect.E
 const callerBranch = (registries: Reader, context: ToolContext): Effect.Effect<readonly SessionEvent[], unknown> =>
   callHere(registries, SessionChannels.events, { sessionId: context.sessionId }).pipe(
     Effect.map((events) => branchOf(events, context.leafId ?? events.at(-1)?.id)),
-    Effect.catchIf(isCode("NotFound"), () => Effect.succeed([] as readonly SessionEvent[])),
+    Effect.catchIf(
+      (error) => isSessionError(error, "NotFound"),
+      () => Effect.succeed([] as readonly SessionEvent[]),
+    ),
   );
 
 /** The agent a call works with, and, when the call made it, its last seq while it held nothing else (`Job.emptyAt`). */

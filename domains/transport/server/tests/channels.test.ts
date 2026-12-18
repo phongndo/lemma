@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { Cause, Data, Deferred, Duration, Effect, Exit, Fiber, Layer, Queue, Schema, SchemaTransformation, Stream } from "effect";
-import { Channels, eventFeed, serveChannel } from "@lemma/contracts";
+import { Channels, errorCheck, eventFeed, isHostError, serveChannel } from "@lemma/contracts";
 import type { Channel, ChannelInfo } from "@lemma/contracts";
 import { Admitted, definePlugin, PluginContext, Registries } from "@lemma/core";
 import { settled } from "../../../../scripts/e2e.ts";
@@ -327,9 +327,17 @@ describe("channels", () => {
           const invalid = hostError(yield* call("probe.repeat", { text: "ab", times: "twice" }));
           expect(invalid).toMatchObject({ code: "InvalidPayload", subject: "probe.repeat" });
           expect(invalid.message).toContain("times");
-          expect(hostError(yield* call("probe.busy"))).toMatchObject({ code: "Busy", subject: "probe.busy", message: "Busy right now" });
+          expect(hostError(yield* call("probe.busy"))).toMatchObject({ code: "Busy", tag: "ProbeError", subject: "probe.busy", message: "Busy right now" });
           // An error that names what it concerns keeps that as its subject.
-          expect(hostError(yield* call("probe.missing"))).toMatchObject({ code: "NotFound", subject: "/nowhere", message: "No file /nowhere" });
+          const missing = hostError(yield* call("probe.missing"));
+          expect(missing).toMatchObject({ code: "NotFound", tag: "ProbeMissing", subject: "/nowhere", message: "No file /nowhere" });
+          // Its domain's check reads it as it reads the error thrown in the host; the runtime's own NotFound is another.
+          const isProbeMissing = errorCheck<ProbeMissing>("ProbeMissing");
+          expect([isProbeMissing(missing, "NotFound"), isProbeMissing(new ProbeMissing({ reason: "NotFound", path: "/", message: "" }), "NotFound")]).toEqual([
+            true,
+            true,
+          ]);
+          expect([isHostError(missing, "NotFound"), isProbeMissing(hostError(yield* call("nothing")))]).toEqual([false, false]);
           expect(hostError(yield* call("probe.dies"))).toMatchObject({ code: "Failed", subject: "probe.dies", message: "no state here" });
           expect(hostError(yield* call("probe.throws"))).toMatchObject({ code: "Failed", subject: "probe.throws", message: "thrown" });
           const elements: unknown[] = [];

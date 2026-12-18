@@ -1,6 +1,7 @@
 import { Context, Data, Schema } from "effect";
 import type { Effect } from "effect";
 import type { Awaitable } from "@lemma/core";
+import { errorCheck } from "@lemma/contracts";
 
 /**
  * One credential per provider id, stored in `auth.json` (mode 0600). The shape
@@ -34,6 +35,9 @@ export class CredentialError extends Data.TaggedError("CredentialError")<{
   readonly message: string;
   readonly cause?: unknown;
 }> {}
+
+/** Whether `error` is a `CredentialError`, with `reason` when one is given: thrown in the host, or received by a client. */
+export const isCredentialError = errorCheck<CredentialError>("CredentialError");
 
 /**
  * Credential storage. `modify` is the only write path: it runs `update` with the
