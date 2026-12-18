@@ -13,8 +13,10 @@ import {
   MenuItem as KitMenuItem,
   Popover as KitPopover,
   SearchList as KitSearchList,
+  SvgDrop as KitSvgDrop,
   Toggle,
 } from "../src/defaults.ts";
+import { DropIdle, dropMoved } from "../src/components/picture.ts";
 import { MenuClosed, menuMoved } from "../src/components/popover.ts";
 
 /** Slots over plain atoms, holding the kit's parts: what drawing reads of the page's. */
@@ -457,5 +459,56 @@ describe("config form", () => {
     await vi.waitFor(() => expect(input.value).toBe(""));
     await redraw("c.jsonc");
     expect(input.value).toBe("");
+  });
+});
+
+describe("svg drop", () => {
+  test("a drag stays over it while it moves onto its children, and ends as it leaves or drops", async () => {
+    providePageSlots(pageSlots().service);
+    const label = state("Drop a picture");
+    const Host = view("Host", (h) =>
+      KitSvgDrop(h, { props: { label: get(label), onSvg: () => {}, onProblem: () => {}, children: h.span.class("inner").children("icon") } }),
+    );
+    const { element } = mount(Host, {});
+    await vi.waitFor(() => expect(element.querySelector("button .inner")).not.toBeNull());
+    const button = element.querySelector("button")!;
+    const inner = button.querySelector(".inner")!;
+    const drag = (target: Element, type: string) => target.dispatchEvent(new Event(type, { bubbles: true, cancelable: true }));
+    /** Draws once more (a new label), so what the button shows is what its state is now. */
+    const drawn = async (next: string) => {
+      set(label, next);
+      await vi.waitFor(() => expect(button.getAttribute("aria-label")).toBe(next));
+    };
+    drag(button, "dragenter");
+    drag(button, "dragover");
+    await vi.waitFor(() => expect(button.hasAttribute("data-over")).toBe(true));
+    // Onto its own child: the child's enter comes first, then the button's leave.
+    drag(inner, "dragenter");
+    drag(button, "dragleave");
+    await drawn("Over the child");
+    expect(button.hasAttribute("data-over")).toBe(true);
+    // Back off the child, onto the button: again the enter first.
+    drag(button, "dragenter");
+    drag(inner, "dragleave");
+    await drawn("Over the button");
+    expect(button.hasAttribute("data-over")).toBe(true);
+    drag(button, "dragleave");
+    await vi.waitFor(() => expect(button.hasAttribute("data-over")).toBe(false));
+    drag(button, "dragenter");
+    drag(inner, "dragenter");
+    await vi.waitFor(() => expect(button.hasAttribute("data-over")).toBe(true));
+    drag(inner, "drop");
+    await vi.waitFor(() => expect(button.hasAttribute("data-over")).toBe(false));
+  });
+});
+
+describe("a drop's state", () => {
+  test("counts the enters a drag has not left, and ends as it drops", () => {
+    const over = dropMoved(dropMoved(DropIdle, { _tag: "Entered" }), { _tag: "Entered" });
+    expect(over).toEqual({ _tag: "Over", depth: 2 });
+    expect(dropMoved(over, { _tag: "Left" })).toEqual({ _tag: "Over", depth: 1 });
+    expect(dropMoved(dropMoved(over, { _tag: "Left" }), { _tag: "Left" })).toEqual(DropIdle);
+    expect(dropMoved(DropIdle, { _tag: "Left" })).toEqual(DropIdle);
+    expect(dropMoved(over, { _tag: "Dropped" })).toEqual(DropIdle);
   });
 });
