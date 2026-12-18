@@ -81,7 +81,7 @@ const changed = (instance: Tracked) => () => {
   else instance.notify();
 };
 
-/** Runs `draw` recording what it reads for the instance `id`, and follows exactly those after. */
+/** Runs `draw` recording what it reads for the instance `id`, and follows exactly those from then on. */
 const drawTracked = <A>(id: string, draw: () => A): A => {
   const instance = tracked(id);
   const read = new Set<Readable<unknown>>();
@@ -91,6 +91,8 @@ const drawTracked = <A>(id: string, draw: () => A): A => {
       {
         read: (atom) => {
           read.add(atom);
+          // Followed from its first read: a change later in this draw (an `owned` effect's) draws it again.
+          if (!instance.reads.has(atom)) instance.reads.set(atom, registry.subscribe(atom, changed(instance)));
           return registry.get(atom);
         },
       },
@@ -106,10 +108,6 @@ const drawTracked = <A>(id: string, draw: () => A): A => {
     if (read.has(atom)) continue;
     unsubscribe();
     instance.reads.delete(atom);
-  }
-  for (const atom of read) {
-    if (instance.reads.has(atom)) continue;
-    instance.reads.set(atom, registry.subscribe(atom, changed(instance)));
   }
   return result;
 };

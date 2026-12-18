@@ -43,6 +43,20 @@ describe("live views", () => {
     expect(draws).toBe(before + 1);
   });
 
+  test("draw again for a state the draw changed after reading it", async () => {
+    const source = state(5);
+    const Copy = view("Copy", (h, _props, model) => {
+      const copy = local(model, "copy", 0);
+      const shown = get(copy);
+      owned(model, "sync", () => effect(() => set(copy, get(source))));
+      return h.p(String(shown));
+    });
+    const element = mount(Copy);
+    await until(() => expect(element.textContent).toBe("5"));
+    set(source, 6);
+    await until(() => expect(element.textContent).toBe("6"));
+  });
+
   test("draw a change before the next task: an event's change is on the page before the next event", async () => {
     const text = state("a");
     const Line = view("Line", (h) => h.p(get(text)));
