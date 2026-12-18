@@ -1,5 +1,22 @@
 import { describe, expect, test, vi } from "vitest";
-import { batch, computed, currentOwner, effect, get, memo, onCleanup, peek, registry, root, set, signal, state, stateOf, watch } from "../src/reactive.ts";
+import {
+  batch,
+  computed,
+  currentOwner,
+  effect,
+  get,
+  memo,
+  onCleanup,
+  peek,
+  registry,
+  root,
+  set,
+  signal,
+  signalOf,
+  state,
+  stateOf,
+  watch,
+} from "../src/reactive.ts";
 
 describe("reactive", () => {
   test("a state of an owner's keeps its value while unread, and the owner ending lets the registry drop it", async () => {
@@ -15,6 +32,25 @@ describe("reactive", () => {
       dispose();
     });
     // The registry removes a node a task after its last reader goes.
+    await vi.waitFor(() => expect(nodes()).toBe(before));
+  });
+
+  test("a state of an owner's takes an equality, and a signal of one reads and sets it", async () => {
+    const nodes = () => registry.getNodes().size;
+    const before = nodes();
+    root((dispose) => {
+      const owner = currentOwner()!;
+      const near = stateOf(owner, 1, { equals: (a, b) => Math.abs(a - b) < 1 });
+      const runs: number[] = [];
+      effect(() => void runs.push(get(near)));
+      set(near, 1.5);
+      set(near, 3);
+      expect(runs).toEqual([1, 3]);
+      const [count, setCount] = signalOf(owner, 0);
+      expect(setCount((n) => n + 2)).toBe(2);
+      expect(count()).toBe(2);
+      dispose();
+    });
     await vi.waitFor(() => expect(nodes()).toBe(before));
   });
 

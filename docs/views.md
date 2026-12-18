@@ -35,7 +35,8 @@ the plugin stops. An `effect` or a `memo` that throws is the plugin's fault,
 never its reader's. A `state` lasts as long as the page, wherever it is made,
 since a cache makes its states under whichever code first asks for them. A
 state that should end with a plugin or an instance is
-`stateOf(currentOwner()!, initial)`, or `local` in a view.
+`stateOf(currentOwner()!, initial)`, `signalOf` for it as a getter and a
+setter, or `local` in a view. Both take `equals`, as `state` does.
 
 ### State with cases
 

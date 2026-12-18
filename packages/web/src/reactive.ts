@@ -152,8 +152,12 @@ export const state = <T>(initial: T, options: StateOptions<T> = {}): State<T> =>
  * an instance's or a plugin's. A `state` made where an owner happens to be current is not tied to it: a shared registry
  * makes its atoms lazily, under whichever plugin's code first asks, and must outlive that plugin.
  */
-export const stateOf = <T>(of: Owner, initial: T): State<T> => {
-  const made = Atom.make(initial) as State<T>;
+export const stateOf = <T>(of: Owner, initial: T, options: StateOptions<T> = {}): State<T> => {
+  let made = Atom.make(initial) as State<T>;
+  if (options.equals !== undefined) {
+    const equals = options.equals === false ? () => false : options.equals;
+    made = made.pipe(Atom.withEquality<T>(equals));
+  }
   if (of.disposed) return made;
   of.cleanups.push(registry.mount(made));
   return made;
@@ -262,6 +266,18 @@ export function signal<T>(): [Accessor<T | undefined>, Setter<T | undefined>];
 export function signal<T>(initial: T, options?: StateOptions<T>): [Accessor<T>, Setter<T>];
 export function signal<T>(initial?: T, options: StateOptions<T> = {}): [Accessor<T>, Setter<T>] {
   const made = state(initial as T, options);
+  return [
+    () => get(made),
+    (next) => {
+      set(made, next);
+      return registry.get(made);
+    },
+  ];
+}
+
+/** A `signal` that lives as long as `of` (`stateOf`): an instance's or a plugin's own, gone with it. */
+export function signalOf<T>(of: Owner, initial: T, options: StateOptions<T> = {}): [Accessor<T>, Setter<T>] {
+  const made = stateOf(of, initial, options);
   return [
     () => get(made),
     (next) => {
