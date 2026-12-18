@@ -22,6 +22,17 @@ describe("keptByThread", () => {
     expect(kept.size()).toEqual({ threads: 2, values: 3 });
   });
 
+  it("counts a thread read, as one visited and drawn, as used lately", () => {
+    const kept = keptByThread<number>(2);
+    kept.set("a", "k", 1);
+    kept.set("b", "k", 2);
+    // Thread a is visited again: its choices are read as it draws, and none changes.
+    expect(kept.get("a", "k")).toBe(1);
+    kept.set("c", "k", 3);
+    expect(kept.get("a", "k")).toBe(1);
+    expect(kept.get("b", "k")).toBeUndefined();
+  });
+
   it("keeps a thread's latest values up to its limit", () => {
     const kept = keptByThread<number>(2, 2);
     kept.set("a", "k1", 1);
