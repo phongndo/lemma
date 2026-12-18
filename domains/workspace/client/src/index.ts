@@ -27,6 +27,19 @@ const isProjectSettings = (value: unknown): value is ProjectSettings =>
   (!("name" in value) || typeof value.name === "string") &&
   (!("worktree" in value) || typeof value.worktree === "boolean");
 
+/** A start in no project: none, or one under way, which a person asked for (`asked`) or which is the automatic default. */
+type Standalone = { readonly _tag: "Idle" } | { readonly _tag: "Starting"; readonly asked: boolean; readonly done: Promise<void> };
+
+/** A person asking while a start is under way makes it theirs; the automatic default asking again changes nothing. */
+const standaloneAsked = (now: Standalone, asked: boolean): Standalone => {
+  switch (now._tag) {
+    case "Idle":
+      return now;
+    case "Starting":
+      return asked && !now.asked ? { ...now, asked: true } : now;
+  }
+};
+
 export default defineWebPlugin({
   id: "workspace.client",
   implements: [WORKSPACE_CONTRACT],
@@ -34,7 +47,16 @@ export default defineWebPlugin({
   provides: { workspace: Workspace },
   setup: ({ client, notify, threads }, plugin) => {
     const [added, setAdded] = signal<readonly string[]>(loadStrings(PROJECTS_KEY));
-    const [status, setStatus] = signal<WorkspaceStatus>();
+    const [status, writeStatus] = signal<WorkspaceStatus>();
+    /**
+     * Counts each status set and each one asked for, so an answer applies only if nothing was set or asked since it was
+     * asked: a slow answer would otherwise put back what a newer one, or a branch switched meanwhile, replaced.
+     */
+    let statusTurn = 0;
+    const setStatus = (next: WorkspaceStatus | undefined) => {
+      statusTurn++;
+      writeStatus(next);
+    };
     const statusOf = (path: string) => client.channel.call(WorkspaceChannels.status, { path });
     const [settings, setSettings] = signal<Readonly<Record<string, ProjectSettings>>>(loadJson(PROJECT_SETTINGS_KEY, {}, recordOf(isProjectSettings)));
     const [worktree, setWorktreeDraft] = signal<WorktreeDraft>({ enabled: load(WORKTREE_KEY) === "1" });
@@ -117,23 +139,35 @@ export default defineWebPlugin({
       const home = projectOf(shown.cwd);
       if (!hidden().includes(home)) threads.startIn(home);
     });
-    // One at a time: two callers would both find the folder missing and race to create it.
-    let startingStandalone: Promise<void> | undefined;
+    // One at a time: two callers would both find the folder missing and race to create it. A person's ask during the
+    // automatic start makes it theirs (`asked`), so it opens the thread rather than giving way.
+    let standalone: Standalone = { _tag: "Idle" };
+    const currentStandalone = (): Standalone => standalone;
     /** `onlyIfIdle`: the automatic default, which gives way if a thread was opened or a project picked meanwhile. */
-    const newStandalone = (onlyIfIdle = false): Promise<void> =>
-      (startingStandalone ??= (async () => {
+    const newStandalone = (onlyIfIdle = false): Promise<void> => {
+      if (standalone._tag === "Starting") {
+        const { done } = standalone;
+        standalone = standaloneAsked(standalone, !onlyIfIdle);
+        return done;
+      }
+      const done = (async () => {
         const dir = standaloneDir();
         if (dir === undefined) return;
         try {
           if (!(await statusOf(dir)).exists) await client.channel.call(WorkspaceChannels.createDirectory, { path: dir });
-          if (!onlyIfIdle) await threads.newThread(dir, { inPlace: true });
+          // Read as it decides: a person may have asked while the folder was looked for.
+          const now = currentStandalone();
+          if (now._tag === "Starting" && now.asked) await threads.newThread(dir, { inPlace: true });
           else if (threads.activeId() === undefined && threads.pendingCwd() === undefined) threads.startIn(dir);
         } catch (error) {
           notify.report(error, "Could not start a thread without a project");
         }
       })().finally(() => {
-        startingStandalone = undefined;
-      }));
+        standalone = { _tag: "Idle" };
+      });
+      standalone = { _tag: "Starting", asked: !onlyIfIdle, done };
+      return done;
+    };
     const projects = memo(() => knownProjects(threads.list(), added(), { hidden: hidden(), standalone: standaloneDir(), projectOf: placedProject }));
     /** A new thread here starts in a new worktree: the draft on, in a checkout that is not a worktree already. */
     const newWorktree = () => {
@@ -148,9 +182,10 @@ export default defineWebPlugin({
       if (path === undefined || !client.connected()) return;
       // Where it sits too: the host may have removed its worktree (its thread archived) or made it again.
       void refreshPlaces([path]);
+      const turn = ++statusTurn;
       try {
         const next = await statusOf(path);
-        if (workingDir() === path) setStatus(next);
+        if (statusTurn === turn && workingDir() === path) writeStatus(next);
       } catch {
         /* keep the last known status */
       }
