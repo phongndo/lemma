@@ -65,6 +65,12 @@ export interface DevApi {
   readonly service: <I, S>(tag: Context.Key<I, S>) => Promise<S | undefined>;
 }
 
+/** What an apply did: the report of the plan it landed, or why it refused the rows. Neither means it had nothing to apply. */
+interface Applied {
+  readonly report?: ReloadReport;
+  readonly refused?: readonly string[];
+}
+
 const toResult = (report: ReloadReport | undefined): ReloadResult => ({
   started: report?.started ?? [],
   restarted: report?.restarted ?? [],
@@ -101,6 +107,8 @@ export async function boot(options: BootOptions): Promise<void> {
   let planned: string | undefined;
   /** The running plan: what the last apply that landed made. The Plugins page and turning a plugin on read only it. */
   let plan!: Plan;
+  /** How many applies have landed, and the last one's report: a change another apply landed first answers with it. */
+  let landed: { readonly count: number; readonly report?: ReloadReport } = { count: 0 };
   /** The plan an apply under way would run, which the loader resolves plugins against until it lands or is refused. */
   let applying: Plan | undefined;
   let loader!: Loader;
@@ -155,13 +163,10 @@ export async function boot(options: BootOptions): Promise<void> {
     setEnabled: async (plugin, enabled) => {
       // Turning on a plugin that provides what another does turns that one off, as on the host.
       const rows = withReplacements(plan.known, plan.composition, { [plugin.id]: { enabled } });
-      await host.host.configure(rows, composition.enabledIn[plugin.id] === "project" ? { scope: "project" } : undefined);
-      return toResult(await apply());
+      return applyWritten(() => host.host.configure(rows, composition.enabledIn[plugin.id] === "project" ? { scope: "project" } : undefined));
     },
-    setConfig: async (plugin, values) => {
-      await host.host.configure({ [plugin.id]: { values } }, composition.configIn[plugin.id] === "project" ? { scope: "project" } : undefined);
-      return toResult(await apply());
-    },
+    setConfig: (plugin, values) =>
+      applyWritten(() => host.host.configure({ [plugin.id]: { values } }, composition.configIn[plugin.id] === "project" ? { scope: "project" } : undefined)),
   };
   const runtime = createWebRuntime({ host, plugins: service, appRoutes: options.appRoutes });
   /** New problems become warnings, once each; all of them stay listed on the Plugins page. */
@@ -273,18 +278,18 @@ export async function boot(options: BootOptions): Promise<void> {
    * plugins it would replace go on as they were), and says why. With no host to
    * ask, nothing changes: the next connection asks again.
    */
-  const apply = (): Promise<ReloadReport | undefined> => {
-    const run = queue.then(async () => {
-      if (safe) return undefined;
+  const apply = (): Promise<Applied> => {
+    const run = queue.then(async (): Promise<Applied> => {
+      if (safe) return {};
       const next = await host.web.composition().catch(() => undefined);
-      if (next === undefined) return undefined;
+      if (next === undefined) return {};
       synced = host.status().generation;
       const key = JSON.stringify([next, hostHalves().key]);
-      if (key === planned) return undefined;
+      if (key === planned) return {};
       const made = await planFor(next);
       if (made.errors.length > 0) {
         report([...made.problems, ...made.errors]);
-        return undefined;
+        return { refused: made.errors };
       }
       // The source resolves ids against the plan being applied; everything else reads the running one until it lands.
       applying = made.plan;
@@ -300,13 +305,26 @@ export async function boot(options: BootOptions): Promise<void> {
         // With a file to try again, the same rows are not yet applied: the next connection or change loads it again.
         planned = made.retry ? undefined : key;
         setFiles(next.files);
+        landed = { count: landed.count + 1, report: exit.value };
       }
       await refresh();
       report(Exit.isSuccess(exit) ? made.problems : [...made.problems, ...describeFailure(exit.cause)]);
-      return Exit.isSuccess(exit) ? exit.value : undefined;
+      return Exit.isSuccess(exit) ? { report: exit.value } : { refused: describeFailure(exit.cause) };
     });
     queue = run.catch(() => {});
     return run;
+  };
+  /**
+   * Has the host write rows with `write`, applies them, and answers with what that did. Another apply may land them
+   * first: the host's `web-changed`, or a host half that stopped. Then that apply's report answers. It rejects with why
+   * when the page refuses the rows: the host has written them, and the page runs the plan it had.
+   */
+  const applyWritten = async (write: () => Promise<unknown>): Promise<ReloadResult> => {
+    const before = landed.count;
+    await write();
+    const done = await apply();
+    if (done.refused !== undefined) throw new Error(`The web app did not apply it: ${done.refused.join("; ")}`);
+    return toResult(done.report ?? (landed.count > before ? landed.report : undefined));
   };
 
   // The first paint waits briefly for the rows, so a replaced part never flashes the bundled one.

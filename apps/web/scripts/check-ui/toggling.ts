@@ -11,6 +11,12 @@ const tinted: Record<string, string> = {
   "tint/web.js": 'export default ({ defineWebPlugin }) => defineWebPlugin({ id: "tint", api: 6, setup: () => {} });\n',
   "tint/tint.css": ":root { --tint: 1; }\n",
 };
+/** A user's folder plugin that needs the threads (`threads.client`), which its row requires (`requiredKeep`). */
+const keep: Record<string, string> = {
+  "keep/package.json": JSON.stringify({ name: "keep", type: "module", lemma: { web: "./web.js" } }),
+  "keep/web.js":
+    'export default ({ defineWebPlugin, contracts: { Threads } }) => defineWebPlugin({ id: "keep", api: 6, requires: { threads: Threads }, setup: () => {} });\n',
+};
 
 // 1–3: booting, the parts, and every plugin off and on.
 export const toggling = async (): Promise<string> => {
@@ -98,6 +104,18 @@ export const toggling = async (): Promise<string> => {
     expectNoErrors(`turning ${id} back on`);
     assert.equal(await stylesheets(), styled, `${id} came back with ${await stylesheets()} stylesheets, not ${styled}`);
     toggled.push(id);
+  }
+  // Turning a plugin off or on answers with what that did, though another apply may land its row first: the host's
+  // `web-changed`, or its host half stopping (`hostHalves`). One with a web half only, and one with both.
+  for (const id of ["tint", "agent.titles"]) {
+    const results = await page.evaluate(async (id) => {
+      const plugins = window.lemma.plugins;
+      const plugin = () => plugins.list().find((candidate) => candidate.id === id)!;
+      const off = await plugins.setEnabled(plugin(), false);
+      const on = await plugins.setEnabled(plugin(), true);
+      return { off, on };
+    }, id);
+    assert.deepEqual([results.off.stopped, results.on.started], [[id], [id]], `turning ${id} off and on said ${JSON.stringify(results)}`);
   }
   const off = await page.evaluate(() =>
     window.lemma.plugins
@@ -296,5 +314,26 @@ export const toggling = async (): Promise<string> => {
     .catch(() => assert.fail("a web half defining a plugin other than its file's name was not refused"));
   assert(!(await page.evaluate(() => window.lemma.plugins.list().some((plugin) => plugin.id === "other"))), "a misnamed web half ran");
   await host.plugins({ "named.web.js": null });
-  return `booted; every part provided; ${toggled.length - locked.length} plugins turned off and on, ${locked.length} locked ones kept on (${locked.join(", ")}); the Plugins page filters, saves settings, and keeps its switches without kit; the runtime answers with every plugin off, and a web half providing Notify is left out`;
+  await requiredKeep();
+  return `booted; every part provided; ${toggled.length - locked.length} plugins turned off and on, ${locked.length} locked ones kept on (${locked.join(", ")}); the Plugins page filters, saves settings, and keeps its switches without kit; the runtime answers with every plugin off, and a web half providing Notify is left out; a folder plugin's stylesheet leaves with it, and turning off what a required plugin needs is refused`;
+};
+
+/**
+ * The page refuses rows that leave out a plugin they require. Turning off what it needs rejects with why, though the
+ * host has written the row, and the page runs on as it was.
+ */
+const requiredKeep = async () => {
+  const { page } = await boot(await startHost({ files: keep, plugins: () => ({ keep: { required: true } }) }));
+  const refused = await switchTo(page, "threads.client", false).then(
+    () => "nothing refused",
+    (error: unknown) => String(error),
+  );
+  assert.match(refused, /"keep" is required/, `turning off what a required plugin needs said ${refused}`);
+  const running = await page.evaluate(() =>
+    window.lemma.plugins
+      .list()
+      .filter((plugin) => ["keep", "threads.client"].includes(plugin.id) && plugin.state === "active")
+      .map((plugin) => plugin.id),
+  );
+  assert.deepEqual(running.sort(), ["keep", "threads.client"], "the page did not run on as it was");
 };
