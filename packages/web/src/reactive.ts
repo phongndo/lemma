@@ -108,6 +108,7 @@ const dispose = (of: Owner) => {
  */
 export const root = <A>(run: (dispose: () => void) => A, onError?: (error: unknown) => void): A => {
   const parent = owner;
+  unowned("a root");
   const made: Owner = { cleanups: [], onError: onError ?? parent?.onError, disposed: false };
   const end = () => dispose(made);
   parent?.cleanups.push(end);
@@ -116,6 +117,7 @@ export const root = <A>(run: (dispose: () => void) => A, onError?: (error: unkno
 
 /** Runs `cleanup` when the current owner ends (a plugin stops), or before an `effect` runs again. Outside any owner, it never runs. */
 export const onCleanup = (cleanup: () => void): void => {
+  unowned("a cleanup");
   if (owner === undefined) return;
   if (owner.disposed) cleanup();
   else owner.cleanups.push(cleanup);
@@ -134,22 +136,43 @@ export interface StateOptions<T> {
   readonly equals?: false | ((a: T, b: T) => boolean);
 }
 
-/** What is drawing now, when a view is: a `state` it makes is reported (see `state`). Set by `live.ts`. */
+/** What is drawing now, when a view is: what it makes that nothing ends is reported (see `state`). Set by `live.ts`. */
 let drawing: string | undefined;
 
-/** Runs `run` as the draw of view `name`, for `live.ts`: a `state` made in it is reported. */
-export const whileDrawing = <A>(name: string, run: () => A): A => {
+/**
+ * Runs `run` as the draw of view `name`, for `live.ts`, under no owner: a view may draw inside whatever code changed
+ * what it read (a `set` in a `root`), whose owner is not the view's. A `state` it makes is reported, and so is an
+ * `effect`, a `computed`, a `root`, or an `onCleanup` it makes outside `owned`. With no `name`, `run` is no view's
+ * draw: what the runtime makes for an instance, which may be drawn inside another's draw (an `island`).
+ */
+export const whileDrawing = <A>(name: string | undefined, run: () => A): A => {
   const before = drawing;
   drawing = name;
   try {
-    return run();
+    return ownedBy(undefined, run);
   } finally {
     drawing = before;
   }
 };
 
-/** The views reported for a state made as they drew, each once. */
+/** The views reported for what they made as they drew, each once. */
 const reported = new Set<string>();
+
+/** Reports, once per view, that the view drawing now made `what` as it drew. */
+const leaked = (what: string, advice: string) => {
+  if (drawing === undefined || reported.has(drawing)) return;
+  reported.add(drawing);
+  console.error(`lemma web: "${drawing}" made ${what} as it drew, ${advice}`);
+};
+
+/** Reports what a view's render makes under no owner, which nothing ends: one per draw. */
+const unowned = (what: string) => {
+  if (owner === undefined)
+    leaked(
+      what,
+      "under no owner, so nothing ends it. What an instance makes for itself is owned(model, name, make), and its cleanup onUnmount(model, name, cleanup).",
+    );
+};
 
 /**
  * A state starting at `initial`, which keeps its value while nothing reads it and lasts as long as the page. It belongs
@@ -162,13 +185,11 @@ const reported = new Set<string>();
  * `pageState`, which says so.
  */
 export const state = <T>(initial: T, options: StateOptions<T> = {}): State<T> => {
-  if (drawing !== undefined && !reported.has(drawing)) {
-    reported.add(drawing);
-    console.error(
-      `lemma web: "${drawing}" made a state as it drew, which lasts as long as the page and is never freed. ` +
-        "Its own state is local(model, name, initial); what an owned maker builds is ownState(initial); a cache made on first read is pageState(initial).",
-    );
-  }
+  leaked(
+    "a state",
+    "which lasts as long as the page and is never freed. " +
+      "Its own state is local(model, name, initial); what an owned maker builds is ownState(initial); a cache made on first read is pageState(initial).",
+  );
   return pageState(initial, options);
 };
 
@@ -203,6 +224,7 @@ export const ownState = <T>(initial: T, options: StateOptions<T> = {}): State<T>
  */
 export const computed = <T>(run: () => T, options: StateOptions<T> = {}): Readable<T> => {
   const of = owner;
+  unowned("a computed");
   let last: T | undefined;
   let made: Readable<T> = Atom.readable((context) =>
     tracking({ read: (atom) => context.get(atom) }, () => {
@@ -232,6 +254,7 @@ export const computed = <T>(run: () => T, options: StateOptions<T> = {}): Readab
  */
 export const effect = (run: () => void): (() => void) => {
   const of = owner;
+  unowned("an effect");
   let each: Owner | undefined;
   let stopped = false;
   const body = Atom.readable((context) => {

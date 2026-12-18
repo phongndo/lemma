@@ -53,6 +53,12 @@ A `state` made as a view draws, in its render or an `owned` maker, is one per
 draw or per instance that nothing frees. It is reported once per view as an
 error, which fails `ui:check`.
 
+A view's render runs under no owner, whatever code caused the draw. So an
+`effect`, a `computed`, a `memo`, a `watch`, a `root`, or an `onCleanup` made
+in a render, outside `owned`, is one per draw that nothing ends. It is
+reported the same way. Make it in `owned`, or under an owner `owned` hands
+out (`runWithOwner`), as the trace panel's `TracePanel` makes its trace.
+
 ### State with cases
 
 Write a state that has cases as one tagged union, so a value that cannot

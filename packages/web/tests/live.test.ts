@@ -3,8 +3,9 @@ import { UiSchema } from "@effect/ui";
 import { BrowserHost, Html } from "@effect/ui/html";
 import { Effect, Fiber, Layer, Schema } from "effect";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { lazyViews, live, local, onUnmount, owned, Portal, ref, view } from "../src/live.ts";
-import { effect, get, ownState, pageState, registry, root, set, state } from "../src/reactive.ts";
+import { island, lazyViews, live, local, onUnmount, owned, Portal, ref, view } from "../src/live.ts";
+import type { Island } from "../src/live.ts";
+import { computed, currentOwner, effect, get, onCleanup, ownState, pageState, registry, root, set, state, watch } from "../src/reactive.ts";
 import { createNow } from "../src/now.ts";
 import { Isolated } from "../src/draw.ts";
 
@@ -264,6 +265,78 @@ describe("state made as a view draws", () => {
     } finally {
       errors.mockRestore();
     }
+  });
+
+  test("an effect, a computed, a root, or a cleanup made under no owner is reported once per view; one an instance owns is not", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const tick = state(0);
+      const makers = {
+        DrawnEffect: () => void effect(() => void get(tick)),
+        DrawnWatch: () => void watch(tick, () => {}),
+        DrawnComputed: () => void computed(() => get(tick)),
+        DrawnRoot: () => void root(() => {}),
+        DrawnCleanup: () => onCleanup(() => {}),
+      };
+      const views = Object.entries(makers).map(([name, make]) =>
+        view(name, (h) => {
+          make();
+          return h.i(String(get(tick)));
+        }),
+      );
+      const Owned = view("OwnedEffect", (h, _props, model) => {
+        owned(model, "watch", () => effect(() => void get(tick)));
+        onUnmount(model, "log", () => {});
+        return h.i(String(get(tick)));
+      });
+      const element = mount(view("All", (h) => h.div(...views.map((made) => made(h, {})), Owned(h, {}))));
+      await until(() => expect(element.textContent).toBe("000000"));
+      set(tick, 1);
+      await until(() => expect(element.textContent).toBe("111111"));
+      const said = errors.mock.calls.map(([message]) => String(message));
+      for (const name of Object.keys(makers)) expect(said.filter((message) => message.includes(`"${name}" made`))).toHaveLength(1);
+      expect(said.filter((message) => message.includes('"OwnedEffect"'))).toEqual([]);
+    } finally {
+      errors.mockRestore();
+    }
+  });
+
+  test("a view drawn into an island as another draws is no fault of the one drawing", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const Inner = view("IslandInner", (h) => h.b("in"));
+      const holder = document.createElement("div");
+      let made: Island<{}> | undefined;
+      const Outer = view("IslandOuter", (h) => {
+        made ??= island(Inner, {}, holder);
+        return h.p("out");
+      });
+      mount(Outer);
+      await until(() => expect(holder.textContent).toBe("in"));
+      made?.dispose();
+      expect(errors.mock.calls.map(([message]) => String(message)).filter((message) => message.includes("as it drew"))).toEqual([]);
+    } finally {
+      errors.mockRestore();
+    }
+  });
+
+  test("a view draws under no owner, even inside a set made in a root", async () => {
+    const outer = state(0);
+    const inner = state(0);
+    const owners: unknown[] = [];
+    const Inner = view("Inner", (h) => h.i(String(get(inner))));
+    const Outer = view("Outer", (h) => {
+      owners.push(currentOwner());
+      return h.div(String(get(outer)), Inner(h, {}));
+    });
+    const element = mount(Outer);
+    await until(() => expect(element.textContent).toBe("00"));
+    root(() => {
+      set(outer, 1);
+      set(inner, 1);
+    });
+    await until(() => expect(element.textContent).toBe("11"));
+    expect(owners.filter((owner) => owner !== undefined)).toEqual([]);
   });
 
   test("a clock an instance makes for itself goes from the registry with it", async () => {

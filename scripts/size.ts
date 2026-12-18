@@ -39,8 +39,10 @@ const BUDGET: Readonly<Record<string, number>> = {
   // (lazyViews), which keep what the first paint does not show out of the page's first script. Raised from 20,500 for
   // work kept per target (ops.ts): a run's or a read's end applies only while its target still holds its seq, which the
   // Plugins page, the keys and appearance pages, the branch menu, the mode menu, and the MCP switches each got wrong on
-  // their own, in plugins of six domains.
-  "packages/web": 21_500,
+  // their own, in plugins of six domains. Raised from 21,500 for the guard on what a view makes as it draws: a view
+  // draws under no owner, and an effect, a computed, a root, or a cleanup its render makes under none is reported, as a
+  // state already was. Each is one per draw that nothing ends, which no plugin could see in another's view.
+  "packages/web": 21_600,
   "packages/client": 5_500,
 };
 

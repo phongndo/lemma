@@ -1,6 +1,6 @@
 import type { View } from "@effect/ui";
-import { currentOwner, get, local, memo, onCleanup, onMount, owned, ref, root, set, stateOf, untrack, view } from "@lemma/web";
-import type { Accessor, LiveH, State } from "@lemma/web";
+import { currentOwner, get, local, memo, onMount, owned, ref, root, runWithOwner, set, stateOf, untrack, view } from "@lemma/web";
+import type { Accessor, LiveH, Owner, State } from "@lemma/web";
 import type { PluginStatus, SpanRecord } from "@lemma/contracts";
 import { Chips, FilterField, PLUGIN_PANEL, rowKeys, SelectableTable } from "@lemma/devtools/web";
 import { XIcon } from "@lemma/look";
@@ -590,34 +590,37 @@ export const TracePanel = view<{ readonly deps: Deps }>("TracePanel", (h, props,
   const { deps } = props;
   const { which, setWhich, mode, setMode, query, setQuery } = deps.state;
   // The trace shown, made again when the panel shows the other one, and ended when either goes; and the panel's element.
-  const held = owned(model, "trace", () => {
-    const made: { session: Session | undefined; element: HTMLElement | undefined } = { session: undefined, element: undefined };
-    onCleanup(() => made.session?.dispose());
-    return made;
-  });
+  // The instance's owner holds the trace's root, so the root ends when the instance unmounts.
+  const held = owned(model, "trace", (): { readonly owner: Owner | undefined; session: Session | undefined; element: HTMLElement | undefined } => ({
+    owner: currentOwner(),
+    session: undefined,
+    element: undefined,
+  }));
   const name = which();
   if (held.session?.which !== name) {
     held.session?.dispose();
     held.session = untrack(() =>
-      root((dispose): Session => {
-        const trace = createTrace(name === "host" ? hostTrace(deps.client) : pageTrace(deps.page));
-        const refresh = deps.plugin.action("read the trace", () => trace.refresh());
-        onMount(refresh);
-        // The session's root's, so it goes when the session does.
-        const selected: State<string | undefined> = stateOf<string | undefined>(currentOwner()!, undefined);
-        const shown: Shown = {
-          which: name,
-          trace,
-          query,
-          setQuery,
-          setMode,
-          selected: () => get(selected),
-          select: (id) => set(selected, id),
-          deps,
-          root: () => held.element,
-        };
-        return { which: name, shown, refresh, dispose };
-      }),
+      runWithOwner(held.owner, () =>
+        root((dispose): Session => {
+          const trace = createTrace(name === "host" ? hostTrace(deps.client) : pageTrace(deps.page));
+          const refresh = deps.plugin.action("read the trace", () => trace.refresh());
+          onMount(refresh);
+          // The session's root's, so it goes when the session does.
+          const selected: State<string | undefined> = stateOf<string | undefined>(currentOwner()!, undefined);
+          const shown: Shown = {
+            which: name,
+            trace,
+            query,
+            setQuery,
+            setMode,
+            selected: () => get(selected),
+            select: (id) => set(selected, id),
+            deps,
+            root: () => held.element,
+          };
+          return { which: name, shown, refresh, dispose };
+        }),
+      ),
     );
   }
   const { shown, refresh } = held.session;

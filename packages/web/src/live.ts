@@ -63,7 +63,7 @@ const tracked = (id: string): Tracked => {
     let end = () => {};
     let owner: Owner | undefined;
     // Not under whatever draws: an instance ends when it unmounts, and its faults are its maker's.
-    runWithOwner(undefined, () =>
+    whileDrawing(undefined, () =>
       root((dispose) => {
         end = dispose;
         owner = currentOwner();
@@ -81,8 +81,11 @@ const changed = (instance: Tracked) => () => {
   else instance.notify();
 };
 
-/** Runs `draw` recording what it reads for the instance `id`, and follows exactly those from then on. */
-const drawTracked = <A>(id: string, draw: () => A): A => {
+/**
+ * Runs `draw` as view `name`'s (`whileDrawing`), recording what it reads for the instance `id`, and follows exactly
+ * those from then on.
+ */
+const drawTracked = <A>(id: string, name: string, draw: () => A): A => {
   const instance = tracked(id);
   const read = new Set<Readable<unknown>>();
   let result: A;
@@ -96,7 +99,7 @@ const drawTracked = <A>(id: string, draw: () => A): A => {
           return registry.get(atom);
         },
       },
-      draw,
+      () => whileDrawing(name, draw),
     );
   } catch (error) {
     // Effect UI closes an instance whose draw throws, and one whose first draw throws never starts the Subscription
@@ -169,7 +172,7 @@ export const live = {
   track:
     <H, M extends LiveModel, A, Rest extends unknown[]>(draw: (h: H, model: M, ...rest: Rest) => A) =>
     (h: H, model: M, ...rest: Rest): A =>
-      drawTracked(model.live, () => draw(h, model, ...rest)),
+      drawTracked(model.live, "live.track", () => draw(h, model, ...rest)),
 };
 
 /**
@@ -272,7 +275,7 @@ export const view = <P extends object = {}, const Sl extends string = never>(
     subscriptions: live.subscriptions,
     view: (h: any, model: LiveModel) => {
       if (onError !== undefined && !instances.has(model.live)) onErrorOf.set(model.live, onError);
-      return drawTracked(model.live, () => whileDrawing(name, () => one(render(h, h.props as P, model))));
+      return drawTracked(model.live, name, () => one(render(h, h.props as P, model)));
     },
   } as never) as unknown as Component.Component<string, P, LiveModel, LiveMessage, never, never, Html.Elements, {}, Sl>;
 };
