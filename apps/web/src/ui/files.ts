@@ -173,9 +173,19 @@ export function createFileLoader(token: string | undefined, api: () => Promise<u
     return loaded;
   };
 
+  /**
+   * Forgets what is kept of a URL `files` no longer lists: an edited file is listed under a new URL. Loads run one at a
+   * time, so none is under way for a URL dropped. The browser keeps a module it imported regardless.
+   */
+  const forget = (files: readonly WebFile[]) => {
+    const listed = new Set(files.map((file) => file.url));
+    for (const kept of [scripts, failures, candidates]) for (const url of kept.keys()) if (!listed.has(url)) kept.delete(url);
+  };
+
   return {
     /** Imports the scripts of `files`, and compiles their utilities: what a plan is made from, before it runs. */
     load: async (files: readonly WebFile[]): Promise<LoadedFiles> => {
+      forget(files);
       const compiled = syncUtilities(files);
       const loaded = await Promise.all(files.filter((file) => file.kind === "script").map(scriptOf));
       const utilitiesDone = await compiled;

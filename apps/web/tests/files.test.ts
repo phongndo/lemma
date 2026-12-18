@@ -80,6 +80,22 @@ describe("loading web halves", () => {
     expect(second.problems).toEqual([]);
   });
 
+  test("forgets a file no longer listed, so what it keeps does not grow with each edit", async () => {
+    const loader = createFileLoader(undefined, async () => ({}));
+    const notes = script("notes.web.mjs");
+    const other = script("other.web.mjs");
+    await writeFile(notes.path, plugin("notes"));
+    await writeFile(other.path, plugin("other"));
+    const fetched: string[] = [];
+    vi.stubGlobal("fetch", async (url: string) => (fetched.push(url), new Response("", { status: 200 })));
+    await loader.load([notes]);
+    // An edit lists the file under a new URL; here another file stands for it.
+    await loader.load([other]);
+    // Listed again, it is read afresh: nothing of it was kept while it was not listed.
+    await loader.load([notes]);
+    expect(fetched).toEqual([notes.url, other.url, notes.url]);
+  });
+
   test("links a plugin's stylesheet only while it runs, and none as a plan is made", async () => {
     const linked = new Set<string>();
     vi.stubGlobal("document", {
