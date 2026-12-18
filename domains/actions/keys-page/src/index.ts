@@ -9,7 +9,6 @@ import {
   Contained,
   currentOwner,
   defineWebPlugin,
-  effect,
   get,
   latest,
   local,
@@ -18,7 +17,6 @@ import {
   ref,
   runWithOwner,
   set,
-  signal,
   Slots,
   view,
   WebPlugins,
@@ -26,6 +24,7 @@ import {
 import type { Accessor, LiveH, WebPluginsService, SlotItem, SlotsService } from "@lemma/web";
 import { PlusIcon, Popover, RefreshIcon, SearchField, SearchIcon, XIcon, iconView } from "@lemma/look";
 import { plural } from "@lemma/web/format";
+import { createOps } from "@lemma/web/ops";
 import styles from "./keys-page.css?inline";
 
 const SECTION = SectionIds.keyboard;
@@ -61,10 +60,6 @@ interface Deps {
    */
   readonly lines: Map<string, Line>;
 }
-
-/** The same shortcuts, whatever order their actions came in. */
-const sameOverrides = (a: KeyOverrides, b: KeyOverrides): boolean =>
-  Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([id, keys]) => b[id]?.join("\n") === keys.join("\n"));
 
 /** Sets an action's keys, dropping the override when they are its own again. */
 const setKeys = (deps: Deps, action: Item, next: readonly string[] | undefined) =>
@@ -481,28 +476,24 @@ export default defineWebPlugin({
   styles,
   requires: { slots: Slots, settings: Settings, webPlugins: WebPlugins, notify: Notify },
   setup: ({ slots, settings, webPlugins, notify }, plugin) => {
-    // What was just saved, shown until the plugin list catches up with it, so a line just focused is not drawn away.
-    const [pending, setPending] = signal<KeyOverrides>();
+    // The shortcuts are one list, written whole: each write waits for the one before, which could otherwise land after
+    // it. The latest asked for shows until its write ends, when the plugin list has it, so a line just focused is not
+    // drawn away; an earlier write failing leaves it shown. A failed latest one shows what is there.
+    const writes = createOps<"bindings", KeyOverrides>();
     const saved = () => overridesFrom(webPlugins.list());
-    const overrides = () => pending() ?? saved();
-    effect(() => {
-      const waiting = pending();
-      if (waiting !== undefined && sameOverrides(waiting, saved())) setPending(undefined);
-    });
+    const overrides = () => {
+      const writing = writes.of("bindings");
+      return writing?._tag === "Running" ? writing.value : saved();
+    };
     const save = async (next: KeyOverrides) => {
       const keymap = webPlugins.list().find((candidate) => candidate.id === KEYMAP_PLUGIN);
       if (keymap === undefined) {
         notify.toast({ level: "error", message: "The keymap plugin is not installed" });
         return;
       }
-      setPending(next);
-      try {
-        await webPlugins.setConfig(keymap, { bindings: Object.keys(next).length === 0 ? null : formatBindings(next) });
-      } catch (error) {
-        // Not saved: what shows is what is there.
-        setPending(undefined);
-        notify.report(error, "Could not save the shortcut");
-      }
+      await writes
+        .run("bindings", next, () => webPlugins.setConfig(keymap, { bindings: Object.keys(next).length === 0 ? null : formatBindings(next) }))
+        .catch((error: unknown) => notify.report(error, "Could not save the shortcut"));
     };
     const bound = () => slots.list(Actions).map((action) => ({ id: action.id, keys: keysFor(action.id, action.keys, overrides()) }));
     const deps: Deps = {
