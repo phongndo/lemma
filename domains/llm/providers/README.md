@@ -6,7 +6,8 @@ endpoint speaking one of the wire APIs in `CUSTOM_APIS`, such as Ollama or a
 company gateway). Adds the `providers` section to `SettingsSections` and its
 lists (Connected, Popular, All providers, a search's results, and Custom) to
 `SettingsGroups`, the connect, custom-provider, and logout dialogs to
-`Layers`, a notice to `ComposerNotices` while no provider is set up, a way to
+`Layers`, notices to `ComposerNotices` while no provider is set up and while a
+sign-in no dialog shows waits on the person, a way to
 connect again to `ErrorActions` (in `@lemma/threads`: its click issues the
 `llm/ConnectProvider` Command, which a Scene test checks with no models
 service, `tests/error-action.test.ts`), the
@@ -22,8 +23,16 @@ its row as the default of `ProviderRowPart`
 
 - **Sign-ins from any client.** The connect dialog shows and answers the step a
   running sign-in asks (`Models.signIns`, `Models.answerSignIn`), whichever
-  client started it. Closing the dialog cancels the login wherever it runs
-  (`Models.cancelLogin`). A click beside the dialog does not close it.
+  client started it. A click beside the dialog does not close it.
+- **This page's own sign-in** opens its dialog as it starts, over whichever
+  dialog shows. Closing the dialog cancels the login wherever it runs
+  (`Models.cancelLogin`).
+- **Another client's sign-in** (the CLI, another tab) never opens a dialog of
+  itself. While it waits on the person, a notice says so in the composer
+  (`ComposerNotices`) and at the top of Providers, with **Open**. Its dialog's
+  **Close** and the notice's dismiss leave it running on the host; **Cancel
+  sign-in** ends it. The same notice offers this page's own sign-in once
+  another dialog took its dialog's place.
 - **A browser on another machine.** Paste the address of the page the sign-in
   ended on, which failed to load. The field is open from the start when the app
   is served from another machine. The credentials are stored on the host.

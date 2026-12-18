@@ -5,10 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ProviderInfo, SignIn } from "@lemma/llm";
 import { ProviderRowPart } from "@lemma/llm/web";
 import type { ModelsService } from "@lemma/llm/web";
-import { Layers } from "@lemma/frame";
+import { createDialogs, Layers } from "@lemma/frame";
+import type { DialogsService } from "@lemma/frame";
 import { DialogPart, MenuItemPart, PopoverPart } from "@lemma/look";
 import type { DialogProps, MenuItemProps, PopoverProps } from "@lemma/look";
 import { SettingsGroups } from "@lemma/settings";
+import { ComposerNotices } from "@lemma/threads";
 import { extendWebPlugin, get, providePageSlots, root, set, state, view } from "@lemma/web";
 import type { Slot, SlotItem, SlotsService } from "@lemma/web";
 import plugin from "../src/index.ts";
@@ -88,7 +90,6 @@ const start = (initial: readonly ProviderInfo[] = []) => {
   const providers = state<readonly ProviderInfo[]>(initial);
   const signIns = state<readonly SignIn[]>([]);
   const loggingIn = state<string | undefined>(undefined);
-  const current = state<string | undefined>(undefined);
   const logins: { readonly provider: string; readonly reply: ReturnType<typeof deferred<boolean>> }[] = [];
   /** Answered steps, by provider and seq: a second answer to one is refused, as the host refuses it. */
   const answered = new Set<string>();
@@ -127,8 +128,12 @@ const start = (initial: readonly ProviderInfo[] = []) => {
     setLogo: vi.fn(async () => {}),
     refresh: async () => {},
   } as unknown as ModelsService;
+  // The frame's own dialogs, made under the plugin's owner below, as the frame's plugin makes them under its own.
+  let dialogs!: DialogsService;
   const services = {
-    dialogs: { current: () => get(current), open: (id: string | undefined) => set(current, id) },
+    get dialogs() {
+      return dialogs;
+    },
     models,
     settings: { section: () => "providers", open: () => {}, params: () => ({}), setParams: () => {} },
     slots: { add: (slot: Slot<any>, item: any) => (added.set(`${slot.name}:${item.id}`, item), () => {}) },
@@ -151,6 +156,7 @@ const start = (initial: readonly ProviderInfo[] = []) => {
   withParts(() => added.get(`${ProviderRowPart.name}:providers.row`));
   root((dispose) => {
     stops.push(dispose);
+    dialogs = createDialogs();
     definition.setup(services, context);
   });
   /** Every provider's row, as Settings › Providers lists them. */
@@ -168,7 +174,9 @@ const start = (initial: readonly ProviderInfo[] = []) => {
     added,
     providers,
     signIns,
-    current,
+    dialogs,
+    /** The dialog that shows now. */
+    current: () => dialogs.current(),
     logins,
     models,
     report,
@@ -201,7 +209,7 @@ const addCustom = async (page: ReturnType<typeof start>, key: string) => {
   const rows = mount(page.rows);
   await vi.waitFor(() => expect(button(rows, "Add")).toBeDefined());
   button(rows, "Add")!.click();
-  expect(get(page.current)).toBe("providers.custom");
+  expect(page.current()).toBe("providers.custom");
   const dialog = page.layer("providers.custom");
   const form = await vi.waitFor(() => present(() => dialog.querySelector<HTMLFormElement>("form.custom-provider-form")));
   const inputs = [...form.querySelectorAll<HTMLInputElement>("input.field")];
@@ -224,7 +232,7 @@ describe("a key typed with a new custom provider", () => {
     await addCustom(page, "sk-typed");
     await vi.waitFor(() => expect(failing).toHaveBeenCalledTimes(1));
     // Added all the same: its dialog closes.
-    await vi.waitFor(() => expect(get(page.current)).toBeUndefined());
+    await vi.waitFor(() => expect(page.current()).toBeUndefined());
     failing.mockRestore();
     // Later, connected by hand with a key.
     const rows = mount(page.rows);
@@ -251,8 +259,132 @@ describe("a key typed with a new custom provider", () => {
     expect(dialog.querySelector(".connect")).toBeNull();
     set(page.signIns, [page.signIn({ seq: 3, step: { type: "key", label: "Ollama API key", problem: "Unauthorized" } })]);
     await vi.waitFor(() => expect(dialog.querySelector(".connect-problem")?.textContent).toBe("Unauthorized"));
-    expect(get(page.current)).toBe("providers.connect");
+    expect(page.current()).toBe("providers.connect");
     expect(page.models.answerSignIn).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a sign-in another client started", () => {
+  const copilot = {
+    id: "github-copilot",
+    name: "GitHub Copilot",
+    configured: false,
+    custom: false,
+    auth: [{ type: "oauth", name: "GitHub Copilot", interactive: true }],
+  } as ProviderInfo;
+  /** A device code from the CLI or another tab, which waits for the person. */
+  const deviceCode = {
+    provider: "github-copilot",
+    method: "oauth",
+    seq: 1,
+    startedAt: 5,
+    step: { type: "code", code: "ABCD-1234", url: "https://github.com/login/device" },
+  } as SignIn;
+
+  it("leaves the dialog showing, and what is typed in it, alone", async () => {
+    const page = start([copilot]);
+    const rows = mount(page.rows);
+    await vi.waitFor(() => expect(button(rows, "Add")).toBeDefined());
+    button(rows, "Add")!.click();
+    const dialog = page.layer("providers.custom");
+    const form = await vi.waitFor(() => present(() => dialog.querySelector<HTMLFormElement>("form.custom-provider-form")));
+    type(form.querySelector<HTMLInputElement>("input.field")!, "My gateway");
+    await microtasks();
+    set(page.signIns, [deviceCode]);
+    await microtasks();
+    expect(page.current()).toBe("providers.custom");
+    expect(form.isConnected).toBe(true);
+    expect(form.querySelector<HTMLInputElement>("input.field")!.value).toBe("My gateway");
+  });
+
+  it("lets another dialog open while it waits", async () => {
+    const page = start([copilot]);
+    set(page.signIns, [deviceCode]);
+    await microtasks();
+    expect(page.current()).toBeUndefined();
+    page.dialogs.open("palette");
+    await microtasks();
+    expect(page.current()).toBe("palette");
+  });
+
+  it("shows as a notice that opens it, and closing it leaves the sign-in running", async () => {
+    const page = start([copilot]);
+    const notice = mount(page.added.get(`${ComposerNotices.name}:providers.sign-ins`).component);
+    const dialog = page.layer("providers.connect");
+    set(page.signIns, [deviceCode]);
+    await vi.waitFor(() => expect(notice.textContent).toContain("GitHub Copilot"));
+    button(notice, "Open")!.click();
+    await vi.waitFor(() => expect(dialog.textContent).toContain("ABCD-1234"));
+    expect(page.current()).toBe("providers.connect");
+    // The notice goes while its dialog shows.
+    await vi.waitFor(() => expect(notice.textContent).not.toContain("GitHub Copilot"));
+    button(dialog, "Close")!.click();
+    await vi.waitFor(() => expect(dialog.querySelector(".connect")).toBeNull());
+    expect(page.current()).toBeUndefined();
+    expect(page.models.cancelLogin).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(notice.textContent).toContain("GitHub Copilot"));
+  });
+
+  it("is dismissed from the notice without cancelling it on the host", async () => {
+    const page = start([copilot]);
+    const notice = mount(page.added.get(`${ComposerNotices.name}:providers.sign-ins`).component);
+    set(page.signIns, [deviceCode]);
+    await vi.waitFor(() => expect(notice.textContent).toContain("GitHub Copilot"));
+    notice.querySelector<HTMLButtonElement>('[aria-label="Dismiss"]')!.click();
+    await vi.waitFor(() => expect(notice.textContent).not.toContain("GitHub Copilot"));
+    expect(page.models.cancelLogin).not.toHaveBeenCalled();
+    // A later sign-in to it shows again.
+    set(page.signIns, [{ ...deviceCode, startedAt: 6 }]);
+    await vi.waitFor(() => expect(notice.textContent).toContain("GitHub Copilot"));
+  });
+
+  it("is cancelled on the host from its dialog's Cancel sign-in", async () => {
+    const page = start([copilot]);
+    const notice = mount(page.added.get(`${ComposerNotices.name}:providers.sign-ins`).component);
+    const dialog = page.layer("providers.connect");
+    set(page.signIns, [deviceCode]);
+    await vi.waitFor(() => expect(button(notice, "Open")).toBeDefined());
+    button(notice, "Open")!.click();
+    await vi.waitFor(() => expect(button(dialog, "Cancel sign-in")).toBeDefined());
+    button(dialog, "Cancel sign-in")!.click();
+    await vi.waitFor(() => expect(page.models.cancelLogin).toHaveBeenCalledWith(copilot));
+    await vi.waitFor(() => expect(dialog.querySelector(".connect")).toBeNull());
+    expect(page.current()).toBeUndefined();
+  });
+
+  it("closes its dialog as it ends, and only its own opening", async () => {
+    const page = start([copilot]);
+    const notice = mount(page.added.get(`${ComposerNotices.name}:providers.sign-ins`).component);
+    set(page.signIns, [deviceCode]);
+    await vi.waitFor(() => expect(button(notice, "Open")).toBeDefined());
+    button(notice, "Open")!.click();
+    expect(page.current()).toBe("providers.connect");
+    // Another dialog takes its place, then the sign-in ends: that one stays.
+    page.dialogs.open("palette");
+    set(page.signIns, []);
+    await microtasks();
+    expect(page.current()).toBe("palette");
+  });
+});
+
+describe("this page's own sign-in", () => {
+  it("opens its dialog over the one showing, and does not take it back from a dialog opened since", async () => {
+    const page = start([keyOnly({ custom: false })]);
+    const rows = mount(page.rows);
+    const notice = mount(page.added.get(`${ComposerNotices.name}:providers.sign-ins`).component);
+    page.dialogs.open("other");
+    const connect = await vi.waitFor(() => present(() => rows.querySelector<HTMLButtonElement>('[aria-label="Connect Ollama"]')));
+    connect.click();
+    expect(page.current()).toBe("providers.connect");
+    await vi.waitFor(() => expect(page.logins.length).toBe(1));
+    set(page.signIns, [page.signIn({ step: { type: "key", label: "Ollama API key" } })]);
+    page.dialogs.open("palette");
+    await microtasks();
+    expect(page.current()).toBe("palette");
+    // Its notice opens it again.
+    await vi.waitFor(() => expect(button(notice, "Open")).toBeDefined());
+    button(notice, "Open")!.click();
+    expect(page.current()).toBe("providers.connect");
   });
 });
 
@@ -381,11 +513,11 @@ describe("the logout dialog", () => {
     await vi.waitFor(() => expect(button(rows, "Log out")).toBeDefined());
     button(rows, "Log out")!.click();
     await vi.waitFor(() => expect(dialog.querySelector(".dialog")).not.toBeNull());
-    expect(get(page.current)).toBe("providers.logout");
+    expect(page.current()).toBe("providers.logout");
     // Removed from another client.
     set(page.providers, []);
     await vi.waitFor(() => expect(dialog.querySelector(".dialog")).toBeNull());
-    expect(get(page.current)).toBeUndefined();
+    expect(page.current()).toBeUndefined();
   });
 
   it("logs out of the provider as it is listed now", async () => {
@@ -400,6 +532,6 @@ describe("the logout dialog", () => {
     await vi.waitFor(() => expect(dialog.textContent).toContain("Log out of Local Ollama?"));
     dialog.querySelector<HTMLButtonElement>(".button-danger")!.click();
     await vi.waitFor(() => expect(page.models.logout).toHaveBeenCalledWith(renamed));
-    expect(get(page.current)).toBeUndefined();
+    expect(page.current()).toBeUndefined();
   });
 });

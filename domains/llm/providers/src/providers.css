@@ -19,6 +19,11 @@
   gap: 12px;
 }
 
+/* The column's gap spaces a sign-in's notice here. */
+.providers-top > .composer-callout {
+  margin-bottom: 0;
+}
+
 /* A provider is a settings row (`.setting-row`, its logo the lead), kept compact: the list is long. */
 .provider {
   min-height: 52px;

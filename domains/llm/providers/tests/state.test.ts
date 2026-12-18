@@ -3,18 +3,15 @@ import type { ProviderInfo, SignIn } from "@lemma/llm";
 import {
   answerSettled,
   cancelled,
-  closed,
-  CUSTOM_DIALOG,
   editing,
   ended,
   heard,
   hiddenOwn,
   idle,
-  LOGOUT_DIALOG,
+  offered,
   pruneDeadlines,
   pruneDropped,
   quietKeyLost,
-  reconcileDialog,
   shownOwn,
   submitted,
   typed,
@@ -117,19 +114,25 @@ describe("a device code's deadline", () => {
   });
 });
 
-describe("the Providers page's own dialogs", () => {
-  const connected = { ...ollama, configured: true };
-  it("stay open while shown, and the logout dialog while its provider is listed and connected", () => {
-    const leaving = { _tag: "Logout", provider: "ollama" } as const;
-    expect(reconcileDialog(leaving, LOGOUT_DIALOG, [connected])).toBe(leaving);
-    expect(reconcileDialog({ _tag: "Custom" }, CUSTOM_DIALOG, [])).toEqual({ _tag: "Custom" });
+describe("the sign-ins a notice offers", () => {
+  const away = { dropped: new Map(), setAside: new Map(), shown: undefined, hidden: undefined };
+  const code = signIn({ provider: "copilot", step: { type: "code", code: "ABCD", url: "https://example.com" } });
+
+  it("are those that run and wait on the person", () => {
+    expect(offered([code, key(1)], away)).toEqual([code, key(1)]);
+    expect(offered([{ ...code, ended: { outcome: "cancelled" } }], away)).toEqual([]);
+    expect(offered([signIn({ step: { type: "working", message: "Checking" } })], away)).toEqual([]);
   });
 
-  it("close when the page shows another dialog, or the provider goes or is logged out", () => {
-    expect(reconcileDialog({ _tag: "Logout", provider: "ollama" }, LOGOUT_DIALOG, [])).toEqual(closed);
-    expect(reconcileDialog({ _tag: "Logout", provider: "ollama" }, LOGOUT_DIALOG, [ollama])).toEqual(closed);
-    expect(reconcileDialog({ _tag: "Logout", provider: "ollama" }, "providers.connect", [connected])).toEqual(closed);
-    expect(reconcileDialog({ _tag: "Custom" }, undefined, [])).toEqual(closed);
+  it("leave out the one the dialog shows, and the one this page keeps out of it", () => {
+    expect(offered([code, key(1)], { ...away, shown: "copilot" })).toEqual([key(1)]);
+    expect(offered([code, key(1)], { ...away, hidden: "ollama" })).toEqual([code]);
+  });
+
+  it("leave out one cancelled or set aside here, but not a later one to its provider", () => {
+    expect(offered([code], { ...away, dropped: new Map([["copilot", 10]]) })).toEqual([]);
+    expect(offered([code], { ...away, setAside: new Map([["copilot", 10]]) })).toEqual([]);
+    expect(offered([code], { ...away, setAside: new Map([["copilot", 9]]) })).toEqual([code]);
   });
 });
 

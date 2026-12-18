@@ -340,15 +340,20 @@ export interface ConnectDialogProps {
   readonly answer: (signIn: SignIn, value: string) => Promise<void>;
   /** Says that an answer typed or picked did not reach the sign-in. The pasted address's field says so itself. */
   readonly report: (error: unknown) => void;
+  /** Cancels the sign-in wherever it runs. */
   readonly onCancel: () => void;
+  /** Another client started it: the dialog offers to close and leave it running, besides cancelling it. */
+  readonly elsewhere: boolean;
+  /** What Escape and the close button do: cancel this page's own login, or close and leave another client's running. */
+  readonly onClose: () => void;
 }
 
 /**
  * Connecting a provider in one place, whichever way: what its sign-in on the host asks now (`SignIn.step`), whichever
  * client started it. The API key to paste, or the page to open (here, or copied into a browser anywhere) and the code to
  * enter there, what it waits for, and the flow's other questions. Answers go to the host, which moves the sign-in on.
- * Closing it cancels the login. Made with the plugin's handle, for its actions and its clock, and with the sign-ins the
- * host lists, which its device codes' deadlines go with.
+ * Closing it cancels this page's own login, and leaves another client's running. Made with the plugin's handle, for its
+ * actions and its clock, and with the sign-ins the host lists, which its device codes' deadlines go with.
  */
 export const makeConnectDialog = (plugin: WebPluginContext<any>, signIns: Accessor<readonly SignIn[]>) => {
   const StepBody = makeStepBody(plugin, signIns);
@@ -385,7 +390,7 @@ export const makeConnectDialog = (plugin: WebPluginContext<any>, signIns: Access
           props.method === undefined || props.method === "" ? null : h.span.class("connect-method").children(props.method),
         ),
       ),
-      onClose: props.onCancel,
+      onClose: props.onClose,
       // A stray click beside it, on the way back from the browser, should not cancel a login about to finish.
       closeOnBackdrop: false,
       footer: [
@@ -394,7 +399,14 @@ export const makeConnectDialog = (plugin: WebPluginContext<any>, signIns: Access
           .class("button")
           .attr("type", "button")
           .on("click", () => (props.onCancel(), undefined))
-          .children("Cancel"),
+          .children(props.elsewhere ? "Cancel sign-in" : "Cancel"),
+        props.elsewhere
+          ? h.button
+              .class("button")
+              .attr("type", "button")
+              .on("click", () => (props.onClose(), undefined))
+              .children("Close")
+          : null,
       ],
       children: [
         info === undefined

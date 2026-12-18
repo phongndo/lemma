@@ -2,8 +2,9 @@ import { asksAnswer } from "@lemma/llm";
 import type { ProviderInfo, SignIn } from "@lemma/llm";
 
 /*
- * The Providers page's state with cases, and the moves between them: this page's own login, the sign-ins it closed
- * before the host ended them, its dialogs, and a sign-in field's answer. Pure, so tests check each move without a page.
+ * The Providers page's state with cases, and the moves between them: this page's own login, the sign-ins it closed or
+ * set aside before the host ended them, the sign-ins it offers, and a sign-in field's answer. Pure, so tests check each
+ * move without a page.
  */
 
 /** The sign-in to `provider` the host runs now, unless it has ended. */
@@ -99,8 +100,8 @@ export const hiddenOwn = (connect: Connect): string | undefined =>
   connect._tag === "QuietKey" || connect._tag === "Checking" || connect._tag === "Cancelling" ? connect.provider.id : undefined;
 
 /**
- * Sign-ins this page closed before the host ended them, by provider: each the `startedAt` of the one closed, so a
- * later sign-in to that provider shows.
+ * Sign-ins this page closed or set aside before the host ended them, by provider: each the `startedAt` of the one
+ * meant, so a later sign-in to that provider shows.
  */
 export type Dropped = ReadonlyMap<string, number>;
 
@@ -120,40 +121,38 @@ export const pruneDeadlines = (deadlines: Deadlines, signIns: readonly SignIn[])
   return kept.size === deadlines.size ? deadlines : kept;
 };
 
-/** Which of the Providers page's own dialogs is open, with the provider it asks about. The connect dialog is apart. */
-export type ProvidersDialog = { readonly _tag: "Closed" } | { readonly _tag: "Custom" } | { readonly _tag: "Logout"; readonly provider: string };
-
+/** The Providers page's dialogs, as `Dialogs` names them. Each opening's subject is the provider's id, where it has one. */
+export const CONNECT_DIALOG = "providers.connect";
 export const CUSTOM_DIALOG = "providers.custom";
 export const LOGOUT_DIALOG = "providers.logout";
 
-export const closed: ProvidersDialog = { _tag: "Closed" };
-
-/** The id `dialog` is open as in `Dialogs`. */
-export const dialogId = (dialog: ProvidersDialog): string | undefined => {
-  switch (dialog._tag) {
-    case "Closed":
-      return undefined;
-    case "Custom":
-      return CUSTOM_DIALOG;
-    case "Logout":
-      return LOGOUT_DIALOG;
-  }
-};
+/** Where a running sign-in is now, for the notice that offers it. */
+export interface Away {
+  /** Sign-ins this page cancelled. */
+  readonly dropped: Dropped;
+  /** Sign-ins the person dismissed here, which run on. */
+  readonly setAside: Dropped;
+  /** The provider whose sign-in the connect dialog shows now. */
+  readonly shown: string | undefined;
+  /** The provider whose sign-in this page keeps out of the dialog (`hiddenOwn`). */
+  readonly hidden: string | undefined;
+}
 
 /**
- * What stays open of `dialog`, given the dialog the page shows (`shown`) and the providers listed. It closes when the
- * page shows another dialog or none. The logout dialog closes when its provider is no longer listed or connected.
+ * The sign-ins a notice offers to open: running, waiting on the person, and shown nowhere on this page. A sign-in
+ * another client started never opens a dialog of itself, so it shows here. So does this page's own once another
+ * dialog took its dialog's place.
  */
-export const reconcileDialog = (dialog: ProvidersDialog, shown: string | undefined, providers: readonly ProviderInfo[]): ProvidersDialog => {
-  switch (dialog._tag) {
-    case "Closed":
-      return dialog;
-    case "Custom":
-      return shown === CUSTOM_DIALOG ? dialog : closed;
-    case "Logout":
-      return shown === LOGOUT_DIALOG && providers.some((provider) => provider.id === dialog.provider && provider.configured) ? dialog : closed;
-  }
-};
+export const offered = (signIns: readonly SignIn[], away: Away): readonly SignIn[] =>
+  signIns.filter(
+    (signIn) =>
+      signIn.ended === undefined &&
+      waitsOnPerson(signIn) &&
+      signIn.provider !== away.shown &&
+      signIn.provider !== away.hidden &&
+      away.dropped.get(signIn.provider) !== signIn.startedAt &&
+      away.setAside.get(signIn.provider) !== signIn.startedAt,
+  );
 
 /** A sign-in field's answer to the step it was drawn for: typed, sent and awaited, or taken by the host. */
 export type Answer =
