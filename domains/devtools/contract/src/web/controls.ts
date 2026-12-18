@@ -1,4 +1,4 @@
-import { latest, ref, view } from "@lemma/web";
+import { latest, owned, ref, view } from "@lemma/web";
 import type { Accessor, Content, LiveH } from "@lemma/web";
 import { clearsOnEscape, rowKeys } from "./keys.ts";
 
@@ -101,10 +101,39 @@ export interface SelectableTableProps<T> {
   readonly empty?: Content;
   /** A row's cells, drawn with the table's `h`. */
   readonly children: (h: LiveH, row: T, index: Accessor<number>) => Content;
+  /**
+   * Set it to keep what each row drew while its row, its key, and its selection stay the same, for a long table that
+   * changes at its ends, such as a log. `children` is then called again only for a row that changed. Make `children`
+   * once (in `owned`), since a new function draws every row again. It may read only its row: what it reads besides
+   * (`index`, state) is as it was when the row was drawn.
+   */
+  readonly keepRows?: boolean;
 }
+
+type Cells = SelectableTableProps<unknown>["children"];
+
+/** A row's element, its cells drawn by `children`. */
+const tableRow = (h: LiveH, key: string, row: unknown, selected: boolean, children: Cells, index: number) => {
+  const shown = String(selected);
+  return h.tr
+    .key(key)
+    .attrs({ "data-row": "", "data-key": key, "data-selected": shown, "aria-selected": shown, tabindex: "-1" })
+    .children(children(h, row, () => index));
+};
+
+/**
+ * The index of the row a table draws now. A kept row (`h.lazy`) is handed it by reference, so a row that only moved
+ * is not drawn again; one drawn reads it then.
+ */
+interface Place {
+  index: number;
+}
+const keptRow = (h: LiveH, key: string, row: unknown, selected: boolean, children: Cells, place: Place) =>
+  tableRow(h, key, row, selected, children, place.index);
 
 const SelectableTableView = view<SelectableTableProps<unknown>>("SelectableTable", (h, props, model) => {
   const now = latest(model, "props", props);
+  const place = owned(model, "place", (): Place => ({ index: 0 }));
   return h.table
     .class("dt-table", props.class)
     .attrs({ "aria-label": props.label, role: "grid", tabindex: "0" })
@@ -151,11 +180,9 @@ const SelectableTableView = view<SelectableTableProps<unknown>>("SelectableTable
             : h.tr(h.td.attr("colspan", String(props.columns.length)).class("dt-muted").children(props.empty))
           : props.rows.map((row, index) => {
               const key = props.key(row);
-              const selected = String(props.selected === key);
-              return h.tr
-                .key(key)
-                .attrs({ "data-row": "", "data-key": key, "data-selected": selected, "aria-selected": selected, tabindex: "-1" })
-                .children(props.children(h, row, () => index));
+              if (props.keepRows !== true) return tableRow(h, key, row, props.selected === key, props.children, index);
+              place.index = index;
+              return h.lazy(keptRow, key, row, props.selected === key, props.children, place);
             }),
       ),
     );

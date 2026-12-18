@@ -148,6 +148,10 @@ export function hostEventsPanel(
 ): SlotItem<DevtoolsPanel> {
   const [lines, setLines] = signal<readonly Line[]>([]);
   let seq = 0;
+  /** The `seq` of the last line heard when the log was cleared. */
+  let cleared = 0;
+  // Each line takes the next `seq`, so the newest one's is how many were heard; with none since a clear, the clear's.
+  const heard = () => lines().at(-1)?.seq ?? cleared;
   const push = (line: Line) => setLines((current) => [...(current.length >= LIMIT ? current.slice(current.length - LIMIT + 1) : current), line]);
   const hear = (heard: Heard) => push({ seq: ++seq, at: Date.now(), kind: "event", bytes: JSON.stringify(heard.event).length, ...heard });
   onCleanup(client.onEvent((event) => hear({ stream: HOST_EVENTS, event })));
@@ -176,7 +180,16 @@ export function hostEventsPanel(
     id: EVENTS_PANEL,
     order: 15,
     title: "Host events",
-    component: panelOf("EventLog", { client, router, lines, clear: () => void setLines([]) }),
+    component: panelOf("EventLog", {
+      client,
+      router,
+      lines,
+      heard,
+      clear: () => {
+        cleared = seq;
+        setLines([]);
+      },
+    }),
     snapshot: () => lines().map((line) => ({ at: line.at, stream: streamOf(line), type: typeOf(line), session: sessionOf(line), message: describe(line) })),
   };
 }

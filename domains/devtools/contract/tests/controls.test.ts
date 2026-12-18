@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { BrowserHost } from "@effect/ui/html";
 import { get, set, state, view } from "@lemma/web";
+import type { LiveH } from "@lemma/web";
 import { Effect, Fiber, Layer } from "effect";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { Chips, FilterField, SelectableTable } from "../src/web/index.ts";
@@ -154,6 +155,47 @@ describe("a selectable table", () => {
     cell.click();
     expect(opened).toEqual(["a"]);
     expect(get(selected)).toBeUndefined();
+  });
+
+  test("keeps what a row drew while its row and its selection stay the same, with keepRows", async () => {
+    type Row = { readonly id: string };
+    const rows = state<readonly Row[]>([{ id: "a" }, { id: "b" }, { id: "c" }]);
+    const selected = state<string | undefined>(undefined);
+    const drawn: string[] = [];
+    // Made once, as `keepRows` asks.
+    const cells = (h: LiveH, row: Row, index: () => number) => {
+      drawn.push(row.id);
+      return [h.td(row.id), h.td(`#${index()}`)];
+    };
+    const Page = view("Page", (h) =>
+      SelectableTable(h, {
+        props: {
+          label: "Rows",
+          columns: [{ title: "Name" }, { title: "At" }],
+          rows: get(rows),
+          key: (row) => row.id,
+          selected: get(selected),
+          onSelect: (key) => set(selected, key),
+          keepRows: true,
+          children: cells,
+        },
+      }),
+    );
+    const element = mount(Page);
+    const shown = () => [...element.querySelectorAll("tbody tr")].map((row) => row.textContent);
+    await vi.waitFor(() => expect(shown()).toEqual(["a#0", "b#1", "c#2"]));
+    expect(drawn).toEqual(["a", "b", "c"]);
+    // The first row goes and one comes at the end: only the new one is drawn, and the others keep where they were drawn.
+    drawn.length = 0;
+    set(rows, (now) => [...now.slice(1), { id: "d" }]);
+    await vi.waitFor(() => expect(shown()).toEqual(["b#1", "c#2", "d#2"]));
+    expect(drawn).toEqual(["d"]);
+    // A row selected is drawn again, and so is a row whose object changed.
+    drawn.length = 0;
+    set(selected, "c");
+    set(rows, (now) => now.map((row) => (row.id === "b" ? { id: "b" } : row)));
+    await vi.waitFor(() => expect(element.querySelector('tr[data-key="c"]')?.getAttribute("aria-selected")).toBe("true"));
+    expect(drawn.sort()).toEqual(["b", "c"]);
   });
 
   test("answers the arrows and Escape", async () => {
