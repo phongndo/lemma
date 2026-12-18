@@ -126,6 +126,10 @@ const start = (options: { readonly manual?: boolean; readonly manualDirs?: boole
       const timer = setTimeout(run, ms);
       return () => clearTimeout(timer);
     },
+    listen: (target: EventTarget, type: string, listener: (event: Event) => void) => {
+      target.addEventListener(type, listener);
+      return () => target.removeEventListener(type, listener);
+    },
     onCleanup: () => {},
   } as unknown as WebPluginContext<unknown>;
   root((dispose) => {
@@ -157,6 +161,15 @@ const start = (options: { readonly manual?: boolean; readonly manualDirs?: boole
 
 /** Whether anything holds `sessionId` (`ThreadHolds`), as the blank-thread deleter asks. */
 const held = (slots: SlotsService, sessionId: string) => slots.list(ThreadHolds).some((hold) => hold.holds(sessionId));
+
+/** A drag of files over `target`, or leaving it for `to`, as the page fires them. */
+const drag = (target: EventTarget, type: "dragover" | "dragleave" | "drop", to?: EventTarget | null) => {
+  const event = new Event(type, { bubbles: true, cancelable: true });
+  Object.defineProperty(event, "dataTransfer", { value: { types: ["Files"], files: [] } });
+  Object.defineProperty(event, "relatedTarget", { value: to ?? null });
+  target.dispatchEvent(event);
+  return event;
+};
 
 const box = (element: Element) => element.querySelector<HTMLTextAreaElement>("form.composer textarea");
 
@@ -357,5 +370,31 @@ describe("sending", () => {
         ["in B", "B"],
       ]),
     );
+  });
+
+  test("the drag highlight goes once a drag leaves the form, from wherever in it, or drops elsewhere", async () => {
+    const { element } = start();
+    await vi.waitFor(() => expect(box(element)).not.toBeNull());
+    const form = element.querySelector("form.composer")!;
+    const field = box(element)!;
+    drag(field, "dragover");
+    await vi.waitFor(() => expect(form.classList.contains("dragging")).toBe(true));
+    // Into the box from the form: still over it.
+    drag(form, "dragleave", field);
+    await new Promise<void>((resolve) => afterDraw(resolve));
+    expect(form.classList.contains("dragging")).toBe(true);
+    // Out of the page straight from the box.
+    drag(field, "dragleave", null);
+    await vi.waitFor(() => expect(form.classList.contains("dragging")).toBe(false));
+    drag(field, "dragover");
+    await vi.waitFor(() => expect(form.classList.contains("dragging")).toBe(true));
+    // To the page beside it.
+    drag(field, "dragleave", document.body);
+    await vi.waitFor(() => expect(form.classList.contains("dragging")).toBe(false));
+    drag(field, "dragover");
+    await vi.waitFor(() => expect(form.classList.contains("dragging")).toBe(true));
+    // Dropped elsewhere with no leave heard (Escape, or a leave the browser did not tell).
+    drag(document.body, "drop");
+    await vi.waitFor(() => expect(form.classList.contains("dragging")).toBe(false));
   });
 });

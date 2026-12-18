@@ -177,6 +177,9 @@ interface Deps {
 
 type Sender = ReturnType<typeof createSender>;
 
+/** Whether `node` is `within` or in it: a drag leaving for it has not left. */
+const inside = (within: Element, node: EventTarget | null): boolean => node instanceof Node && within.contains(node);
+
 /**
  * One composer's state and what it does, made once when it is first drawn (`owned`), and ended when it goes. Its text
  * box is heard natively (`attachInput`): the keys it handles need the event itself.
@@ -188,6 +191,7 @@ function makeComposer(deps: Deps) {
   // The instance's own (`own`): gone when it unmounts. What outlives it (drafts, sends) is the plugin's.
   const [text, setText] = own(saved?.text ?? "");
   const [images, setImages] = own<readonly ImageContent[]>(saved?.images ?? []);
+  /** Files are dragged over the form: it shows it takes them. Each `dragover` says so again; leaving the form, or a drop anywhere, ends it. */
   const [dragging, setDragging] = own(false);
   let input: HTMLTextAreaElement | undefined;
   let attachments: HTMLElement | undefined;
@@ -610,7 +614,11 @@ function makeComposer(deps: Deps) {
     void addFiles(files);
   };
 
-  /** The form's drags: native, as one that carries files is accepted by cancelling it. */
+  /**
+   * The form's drags: native, as one that carries files is accepted by cancelling it. Over the form, from each
+   * `dragover`; no longer once one leaves for somewhere outside it (another element, or out of the window, as Escape
+   * does), or a drop or a drag's end anywhere. A leave the browser misreports is put right by the next `dragover`.
+   */
   const attachForm = (form: HTMLFormElement) => {
     const over = (event: DragEvent) => {
       if (event.dataTransfer?.types.includes("Files")) {
@@ -619,15 +627,18 @@ function makeComposer(deps: Deps) {
       }
     };
     const leave = (event: DragEvent) => {
-      if (event.currentTarget === event.target) setDragging(false);
+      if (!inside(form, event.relatedTarget)) setDragging(false);
     };
+    const ended = () => setDragging(false);
     form.addEventListener("dragover", over);
     form.addEventListener("dragleave", leave);
     form.addEventListener("drop", onDrop);
+    const stops = [plugin.listen(window, "drop", ended), plugin.listen(window, "dragend", ended)];
     return () => {
       form.removeEventListener("dragover", over);
       form.removeEventListener("dragleave", leave);
       form.removeEventListener("drop", onDrop);
+      for (const stop of stops) stop();
     };
   };
 
