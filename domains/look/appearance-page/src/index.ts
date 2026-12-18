@@ -21,10 +21,13 @@ import { ActionIds, Actions } from "@lemma/actions";
 import type { PaletteItem, PalettePage } from "@lemma/actions";
 import { SectionIds, SettingsGroups, SettingsSections } from "@lemma/settings";
 import { Notify, Slots, WebPlugins, defineWebPlugin, effect, lazyViews, memo, signal, view } from "@lemma/web";
-import type { SlotComponent } from "@lemma/web";
+import type { SlotComponent, WebPluginsService } from "@lemma/web";
+import { createOps } from "@lemma/web/ops";
 import { onLookChange } from "@lemma/web/paint";
 import styles from "./appearance-page.css?inline";
 import type { Choices, Deps } from "./views.ts";
+
+type PluginStatus = ReturnType<WebPluginsService["list"]>[number];
 
 const isColor = (value: string) => CSS.supports("color", value);
 /** Settings as one comparable value: what is set, by name. */
@@ -67,13 +70,21 @@ export default defineWebPlugin({
     ] as const;
     const row = () => webPlugins.list().find((candidate) => candidate.id === APPEARANCE_PLUGIN);
     const saved = memo(() => decodeSettings(row()?.config?.values), { equals: same });
-    // What was just set shows until the plugin list catches up with it.
-    const [pending, setPending] = signal<AppearanceSettings>();
-    effect(() => {
-      const wanted = pending();
-      if (wanted !== undefined && same(wanted, saved())) setPending(undefined);
-    });
-    const settings = () => pending() ?? saved();
+    // Writes to the plugin's config wait for the one before, which could otherwise land after them. The settings last
+    // asked for show until their write ends, when the plugin list has them; an earlier write failing leaves them shown.
+    const writes = createOps<"config", AppearanceSettings>();
+    const settings = () => {
+      const writing = writes.of("config");
+      return writing?._tag === "Running" ? writing.value : saved();
+    };
+    /** Writes `values` to `appearance`'s config, showing `shown` until it is done; a failure is said as `what`. */
+    const write = (appearance: PluginStatus, shown: AppearanceSettings, values: Readonly<Record<string, unknown>>, what: string) =>
+      writes
+        .run("config", shown, () => webPlugins.setConfig(appearance, values))
+        .then(
+          () => {},
+          (error: unknown) => notify.report(error, what),
+        );
     // Once: carry the scheme and width an older app kept in this browser into config, then forget them. A field
     // config sets already wins. `?safe` ignores the config, so it would look empty: the keys wait for a normal start.
     let carried = webPlugins.safe;
@@ -86,7 +97,9 @@ export default defineWebPlugin({
         for (const key of Object.values(LEGACY_KEYS)) save(key, undefined);
       };
       if (Object.keys(legacy).length === 0) return forget();
-      webPlugins.setConfig(appearance, legacy).then(forget, (error) => notify.report(error, "Could not carry over the appearance"));
+      writes
+        .run("config", { ...saved(), ...legacy }, () => webPlugins.setConfig(appearance, legacy))
+        .then(forget, (error: unknown) => notify.report(error, "Could not carry over the appearance"));
     });
     const set = (field: Field, value: string | undefined) => {
       const next = settingValue(field, value);
@@ -96,11 +109,7 @@ export default defineWebPlugin({
         notify.toast({ level: "error", message: "The appearance plugin is not installed" });
         return;
       }
-      setPending({ ...settings(), [field]: next });
-      webPlugins.setConfig(appearance, { [field]: next ?? null }).catch((error) => {
-        setPending(undefined);
-        notify.report(error, "Could not change the appearance");
-      });
+      void write(appearance, { ...settings(), [field]: next }, { [field]: next ?? null }, "Could not change the appearance");
     };
 
     const dark = window.matchMedia("(prefers-color-scheme: dark)");
@@ -175,31 +184,21 @@ export default defineWebPlugin({
       const appearance = row();
       if (appearance === undefined) return;
       const cleared = Object.fromEntries(Object.keys(settings()).map((field) => [field, null]));
-      setPending({});
-      return webPlugins.setConfig(appearance, cleared).catch((error) => {
-        setPending(undefined);
-        notify.report(error, "Could not reset the appearance");
-      });
+      return write(appearance, {}, cleared, "Could not reset the appearance");
     };
 
-    // The look's optional plugins, each a switch: on and off as the Plugins page turns them.
-    type PluginStatus = ReturnType<typeof webPlugins.list>[number];
-    const [switching, setSwitching] = signal<ReadonlyMap<string, boolean>>(new Map());
+    // The look's optional plugins, each a switch: on and off as the Plugins page turns them. A plugin's turns run one
+    // after another, and the last one asked for shows until it is done, so a second click never flicks back between.
+    const turning = createOps<string, boolean>();
     const pluginRow = (id: string) => webPlugins.list().find((candidate) => candidate.id === id);
-    const isOn = (found: PluginStatus) => switching().get(found.id) ?? found.enabled;
-    const turn = (found: PluginStatus, on: boolean) => {
-      setSwitching((now) => new Map(now).set(found.id, on));
-      webPlugins
-        .setEnabled(found, on)
-        .catch((error) => notify.report(error, `Could not turn ${on ? "on" : "off"} ${found.id}`))
-        .finally(() =>
-          setSwitching((now) => {
-            const next = new Map(now);
-            next.delete(found.id);
-            return next;
-          }),
-        );
+    const isOn = (found: PluginStatus) => {
+      const turn = turning.of(found.id);
+      return turn?._tag === "Running" ? turn.value : found.enabled;
     };
+    const turn = (found: PluginStatus, on: boolean) =>
+      void turning
+        .run(found.id, on, () => webPlugins.setEnabled(found, on))
+        .catch((error: unknown) => notify.report(error, `Could not turn ${on ? "on" : "off"} ${found.id}`));
     const switches = [
       {
         id: LOOK_PLUGINS.highlight,
