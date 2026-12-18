@@ -1,4 +1,4 @@
-import { get, peek, set, state } from "./reactive.ts";
+import { currentOwner, get, peek, set, state, stateOf } from "./reactive.ts";
 import type { Accessor } from "./reactive.ts";
 
 /**
@@ -29,10 +29,12 @@ export interface StickToBottom {
 /**
  * Keeps `scroller` at its end while the reader leaves it there: it follows from the start, stops when the reader
  * scrolls up, and follows again at the end (`NEAR_END`). The scroller's `onScroll` is `onScroll`; what changes what
- * it shows calls `keep`.
+ * it shows calls `keep`. Whether it follows is state of whoever makes it (the current owner: an instance's `owned`, a
+ * plugin's setup), and goes with it.
  */
 export const createStickToBottom = (scroller: () => HTMLElement | undefined): StickToBottom => {
-  const stuck = state(true);
+  const owner = currentOwner();
+  const stuck = owner === undefined ? state(true) : stateOf(owner, true);
   const setStuck = (value: boolean) => set(stuck, value);
   let lastTop = 0;
   const atEnd = (element: HTMLElement) => element.scrollHeight - element.scrollTop - element.clientHeight < NEAR_END;
