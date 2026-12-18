@@ -29,6 +29,8 @@ import {
 } from "@lemma/look";
 import type { IconName, Placement } from "@lemma/look";
 import { plural } from "@lemma/web/format";
+import { createLoads, createOps } from "@lemma/web/ops";
+import type { Loads, Ops } from "@lemma/web/ops";
 import styles from "./workspace-bar.css?inline";
 
 const REMOVE_DIALOG = "workspace-bar.remove-worktree";
@@ -44,6 +46,10 @@ interface Deps {
   readonly plugin: Pick<WebPluginContext<unknown>, "action">;
   /** Asks before removing the worktree at a path. */
   readonly askRemove: (path: string) => void;
+  /** Each folder's branches, as last listed: a menu shows only the folder's it is for. */
+  readonly branches: Loads<string, readonly GitBranch[]>;
+  /** A branch switch under way, by the folder it switches. */
+  readonly switching: Ops<string, string>;
 }
 
 /**
@@ -331,21 +337,23 @@ interface BranchPickerProps {
 const BranchPicker = view<BranchPickerProps>("BranchPicker", (h, props, model) => {
   const { client, threads, workspace, notify, plugin } = props.deps;
   const workingDir = workspace.workingDir;
-  const branchesState = local<readonly GitBranch[]>(model, "branches", []);
+  /** The folder this draw is for: its branches are the ones listed, and the one a pick switches. */
+  const dir = workingDir();
   const queryState = local(model, "query", "");
-  const switchingState = local(model, "switching", false);
-  const branches = () => get(branchesState);
+  const listing = dir === undefined ? undefined : props.deps.branches.of(dir);
+  const branches = () => (dir === undefined ? [] : (props.deps.branches.value(dir) ?? []));
   const query = () => get(queryState);
-  const switching = get(switchingState);
+  const switching = dir !== undefined && props.deps.switching.of(dir)?._tag === "Running";
   // Switching branches under a running turn would change files the agent is editing.
-  const busyHere = threads.running().some((id) => threads.list().find((session) => session.id === id)?.cwd === workingDir());
+  const busyHere = threads.running().some((id) => threads.list().find((session) => session.id === id)?.cwd === dir);
 
   const load = async () => {
     set(queryState, "");
+    // The folder shown as the menu opens: a list that arrives later is filed under it, whatever shows then.
     const path = workingDir();
     if (path === undefined) return;
     try {
-      set(branchesState, await client.channel.call(WorkspaceChannels.branches, { path }));
+      await props.deps.branches.load(path, () => client.channel.call(WorkspaceChannels.branches, { path }));
     } catch (error) {
       notify.report(error, "Could not list branches");
     }
@@ -364,16 +372,17 @@ const BranchPicker = view<BranchPickerProps>("BranchPicker", (h, props, model) =
     return name !== "" && !branches().some((branch) => branch.name === name || (branch.remote && branch.name.slice(branch.name.indexOf("/") + 1) === name));
   };
 
+  /** Switches the folder this draw is for, one switch at a time there; its status applies while that folder shows. */
   const checkout = async (branch: string, create: boolean) => {
-    const path = workingDir();
-    if (path === undefined) return;
-    set(switchingState, true);
+    const path = dir;
+    if (path === undefined || props.deps.switching.of(path)?._tag === "Running") return;
     try {
-      props.onChanged(await client.channel.call(WorkspaceChannels.checkout, create ? { path, branch, create: true } : { path, branch }));
+      const changed = await props.deps.switching.run(path, branch, () =>
+        client.channel.call(WorkspaceChannels.checkout, create ? { path, branch, create: true } : { path, branch }),
+      );
+      if (workingDir() === path) props.onChanged(changed);
     } catch (error) {
       notify.report(error, `Could not switch to ${branch}`);
-    } finally {
-      set(switchingState, false);
     }
   };
 
@@ -485,7 +494,9 @@ const BranchPicker = view<BranchPickerProps>("BranchPicker", (h, props, model) =
             { key: `branch:${branch.name}` },
           ),
         ),
-        filtered().length === 0 && !canCreate() ? h.div.class("picker-empty").children("No branches") : null,
+        filtered().length === 0 && !canCreate()
+          ? h.div.class("picker-empty").children(listing?._tag === "Loading" ? "Listing branches…" : "No branches")
+          : null,
       ),
       baseMode
         ? h.div
@@ -504,22 +515,34 @@ const BranchPicker = view<BranchPickerProps>("BranchPicker", (h, props, model) =
   });
 });
 
+/** What the remove dialog knows of the worktree's changes: asking, the answer, or why asking failed. */
+type Check =
+  | { readonly _tag: "Checking" }
+  | { readonly _tag: "Checked"; readonly status: WorkspaceStatus }
+  | { readonly _tag: "Failed"; readonly error: string };
+
 /**
  * Asks before removing a worktree, saying what goes (its folder, and any uncommitted changes, which then need a second
  * word) and what stays (its branch and commits, and its threads, from which it can be made again).
  */
 const RemoveWorktreeDialog = view<{ deps: Deps; path: string; close: () => void }>("RemoveWorktreeDialog", (h, props, model) => {
   const { client, threads, workspace, notify, plugin } = props.deps;
-  const statusState = local<WorkspaceStatus | undefined>(model, "status", undefined);
+  const checkState = local<Check>(model, "check", { _tag: "Checking" });
   const removingState = local(model, "removing", false);
-  // Asked once, as the dialog opens.
-  owned(model, "ask", () => {
-    void client.channel.call(WorkspaceChannels.status, { path: props.path }).then(
-      (found) => set(statusState, found),
-      () => {},
-    );
+  // Asked as the dialog opens, and again when asked to after a failure.
+  const ask = owned(model, "ask", () => {
+    const run = () => {
+      set(checkState, { _tag: "Checking" });
+      void client.channel.call(WorkspaceChannels.status, { path: props.path }).then(
+        (status) => set(checkState, { _tag: "Checked", status }),
+        (error: unknown) => set(checkState, { _tag: "Failed", error: error instanceof Error ? error.message : String(error) }),
+      );
+    };
+    run();
+    return run;
   });
-  const status = get(statusState);
+  const check = get(checkState);
+  const status = check._tag === "Checked" ? check.status : undefined;
   const removing = get(removingState);
   /** The worktree's own folder, which goes whole: the path asked about may be a folder in it. */
   const root = status?.git?.root ?? props.path;
@@ -553,9 +576,16 @@ const RemoveWorktreeDialog = view<{ deps: Deps; path: string; close: () => void 
         .attr("data-autofocus", "")
         .on("click", () => (props.close(), undefined))
         .children("Cancel"),
+      check._tag === "Failed"
+        ? h.button
+            .class("button")
+            .on("click", () => (ask(), undefined))
+            .children("Check again")
+        : null,
+      // Unchecked, it removes without forcing: git refuses a worktree with changes then, and says so.
       h.button
         .class("button", "button-danger")
-        .prop("disabled", running || removing || status === undefined)
+        .prop("disabled", running || removing || check._tag === "Checking")
         .on("click", () => (remove(), undefined))
         .children(changes > 0 ? "Remove, losing the changes" : "Remove worktree"),
     ],
@@ -569,6 +599,11 @@ const RemoveWorktreeDialog = view<{ deps: Deps; path: string; close: () => void 
       ),
       changes > 0
         ? h.p.class("workspace-warning-text").children(`It has ${plural(changes, "uncommitted change")}, which would be lost: commit them first to keep them.`)
+        : null,
+      check._tag === "Failed"
+        ? h.p
+            .class("workspace-warning-text")
+            .children(`Could not ask whether it has uncommitted changes (${check.error}). Removing it then stops if it has any.`)
         : null,
       running ? h.p.class("workspace-warning-text").children("A turn is running in it; stop it first.") : null,
     ],
@@ -594,6 +629,8 @@ export default defineWebPlugin({
       slots,
       dialogs,
       plugin,
+      branches: createLoads(),
+      switching: createOps(),
       askRemove: (path) => {
         setRemoving(path);
         dialogs.open(REMOVE_DIALOG);
