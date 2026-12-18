@@ -15,6 +15,7 @@ import {
   SearchList as KitSearchList,
   Toggle,
 } from "../src/defaults.ts";
+import { MenuClosed, menuMoved } from "../src/components/popover.ts";
 
 /** Slots over plain atoms, holding the kit's parts: what drawing reads of the page's. */
 const pageSlots = () => {
@@ -329,6 +330,60 @@ describe("popover", () => {
     await vi.waitFor(() => expect(items().length).toBe(2));
     handle!.close();
     await vi.waitFor(() => expect(document.querySelector("[data-portal]")).toBeNull());
+  });
+
+  test("opening one menu from the keys closes the other, and closing it gives the focus back to what had it before both", async () => {
+    providePageSlots(pageSlots().service);
+    const handles: Record<string, { readonly open: () => void; readonly close: () => void }> = {};
+    const Host = view("Host", (h) =>
+      h.div(
+        h.textarea.attr("aria-label", "Composer"),
+        ...["Model", "Thinking"].map((label) =>
+          Popover(
+            h,
+            {
+              label,
+              trigger: label,
+              controller: (given) => (handles[label] = given),
+              children: (h, close) => MenuItem(h, { label: `${label} item`, close, run: () => {} }),
+            },
+            { key: label },
+          ),
+        ),
+      ),
+    );
+    const { element } = mount(Host, {});
+    await vi.waitFor(() => expect(handles.Thinking).toBeDefined());
+    const composer = element.querySelector("textarea")!;
+    const trigger = (label: string) => element.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
+    const menus = () => [...document.querySelectorAll<HTMLElement>("[data-portal] .popover")].map((menu) => menu.textContent);
+    composer.focus();
+    handles.Model!.open();
+    await vi.waitFor(() => expect(document.activeElement?.textContent).toBe("Model item"));
+    handles.Thinking!.open();
+    await vi.waitFor(() => expect(menus()).toEqual(["Thinking item"]));
+    expect(trigger("Model").getAttribute("aria-expanded")).toBe("false");
+    expect(trigger("Thinking").getAttribute("aria-expanded")).toBe("true");
+    await vi.waitFor(() => expect(document.activeElement?.textContent).toBe("Thinking item"));
+    key(document.activeElement!, "Escape");
+    await vi.waitFor(() => expect(menus()).toEqual([]));
+    expect(document.activeElement).toBe(composer);
+  });
+});
+
+describe("a menu's state", () => {
+  test("is one menu at a time: opening one replaces whichever is open, and closing names its menu", () => {
+    const composer = document.createElement("textarea");
+    const model = menuMoved(MenuClosed, { _tag: "Opened", id: "model", from: "keys", focused: composer, inOpen: false });
+    expect(model).toEqual({ _tag: "Open", id: "model", from: "keys", restoreTo: composer });
+    const item = document.createElement("div");
+    // Opened from within the open menu: focus goes back to where that menu's would.
+    const thinking = menuMoved(model, { _tag: "Opened", id: "thinking", from: "keys", focused: item, inOpen: true });
+    expect(thinking).toEqual({ _tag: "Open", id: "thinking", from: "keys", restoreTo: composer });
+    expect(menuMoved(thinking, { _tag: "Opened", id: "more", from: "pointer", focused: item, inOpen: false })).toMatchObject({ restoreTo: item });
+    expect(menuMoved(thinking, { _tag: "Closed", id: "model" })).toBe(thinking);
+    expect(menuMoved(thinking, { _tag: "Closed", id: "thinking" })).toEqual(MenuClosed);
+    expect(menuMoved(MenuClosed, { _tag: "Closed", id: "thinking" })).toEqual(MenuClosed);
   });
 });
 

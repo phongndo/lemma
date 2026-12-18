@@ -1,8 +1,44 @@
-import { Portal, get, latest, local, peek, ref, set, view } from "@lemma/web";
-import type { State } from "@lemma/web";
+import { Portal, get, latest, local, memo, owned, peek, ref, set, state, view } from "@lemma/web";
 import { bindingOf, listKey, modKey, quickKey, wrapStep } from "@lemma/web/keys";
 import type { Placement, PopoverProps } from "@lemma/look";
 import type { KitHandle } from "./handle.ts";
+
+/**
+ * Which of the page's menus is open: none, or one, opened by the pointer or from the keys (`controller.open`), and
+ * where focus goes back when it closes (`restoreTo`: what had it as the menu opened).
+ */
+export type Menu =
+  | { readonly _tag: "Closed" }
+  | { readonly _tag: "Open"; readonly id: string; readonly from: "pointer" | "keys"; readonly restoreTo: HTMLElement | undefined };
+
+/** What moves a menu's state. */
+export type MenuMove =
+  /**
+   * Opened, in place of whichever menu was open. `focused` had focus as it opened; `inOpen` says it was in the menu
+   * this one replaces, which is going, so focus goes back where that menu's would.
+   */
+  | { readonly _tag: "Opened"; readonly id: string; readonly from: "pointer" | "keys"; readonly focused: HTMLElement | undefined; readonly inOpen: boolean }
+  /** Menu `id` closed: a menu opened since stays. */
+  | { readonly _tag: "Closed"; readonly id: string };
+
+export const MenuClosed: Menu = { _tag: "Closed" };
+
+/** The state after `move`. */
+export const menuMoved = (menu: Menu, move: MenuMove): Menu => {
+  switch (move._tag) {
+    case "Opened":
+      return { _tag: "Open", id: move.id, from: move.from, restoreTo: menu._tag === "Open" && move.inOpen ? menu.restoreTo : move.focused };
+    case "Closed":
+      return menu._tag === "Open" && menu.id === move.id ? MenuClosed : menu;
+  }
+};
+
+/**
+ * The page's menu, shared by every popover (`look.kit`'s and `api.defaults`'): opening one closes any other, so a menu
+ * opened from the keys over another (the model picker's thinking, while its model menu is open) replaces it.
+ */
+const shown = state<Menu>(MenuClosed);
+const move = (next: MenuMove) => set(shown, (menu) => menuMoved(menu, next));
 
 const MARGIN = 8;
 const GAP = 6;
@@ -36,20 +72,19 @@ const position = (anchor: DOMRect, menu: HTMLElement, placement: Placement) => {
 };
 
 /** One popover's workings, made once for it: what its trigger and menu attach, and what opens and closes it. */
-const instance = (plugin: KitHandle, open: State<boolean>, now: () => PopoverProps) => {
+const instance = (plugin: KitHandle, now: () => PopoverProps) => {
   let trigger: HTMLButtonElement | undefined;
   let menu: HTMLElement | undefined;
-  /**
-   * What had focus as the menu opened: it takes focus back when the menu opened from the keys (`controller.open`, the
-   * person typing on), or when the trigger can't (one out of sight, as a row's right-click menu has).
-   */
-  let opener: HTMLElement | undefined;
-  let fromKeys = false;
   let observer: MutationObserver | undefined;
   let typed = "";
   let typedAt = 0;
   let quick = false;
   const menuId = `popover-${++menus}`;
+  /** This popover's opening, while its menu is the page's open one. */
+  const opening = () => {
+    const now = peek(shown);
+    return now._tag === "Open" && now.id === menuId ? now : undefined;
+  };
 
   const items = () => (menu === undefined ? [] : [...menu.querySelectorAll<HTMLElement>(ITEMS)]);
   const activeIndex = () => items().findIndex((item) => item.dataset.active === "true");
@@ -92,43 +127,32 @@ const instance = (plugin: KitHandle, open: State<boolean>, now: () => PopoverPro
   };
   const onReflow = () => place();
   const onBlur = () => close(false);
-  let listening: readonly (() => void)[] = [];
-  const attach = () => {
-    listening = [
-      plugin.listen(document, "pointerdown", onPointerDown, { capture: true }),
-      plugin.listen(window, "resize", onReflow),
-      plugin.listen(window, "scroll", onReflow, { capture: true }),
-      plugin.listen(window, "blur", onBlur),
-    ];
-  };
-  const detach = () => {
-    observer?.disconnect();
-    observer = undefined;
-    for (const remove of listening) remove();
-    listening = [];
-  };
 
-  /** `to`: where focus goes back, `"opener"` (what had it at open, from the keys) or `"trigger"` (its place in the page). */
+  /**
+   * `to`: where focus goes back, `"opener"` (what had it at open, from the keys) or `"trigger"` (its place in the page).
+   * What had it at open takes it back when the menu opened from the keys (`controller.open`, the person typing on), or
+   * when the trigger can't (one out of sight, as a row's right-click menu has).
+   */
   const close = (restoreFocus = true, to: "opener" | "trigger" = "opener") => {
-    if (!peek(open)) return;
-    set(open, false);
-    detach();
-    const back = opener;
-    opener = undefined;
+    const was = opening();
+    if (was === undefined) return;
+    move({ _tag: "Closed", id: menuId });
     if (!restoreFocus) return;
-    if (to === "opener" && fromKeys && back?.isConnected === true) back.focus({ preventScroll: true });
+    const back = was.restoreTo;
+    if (to === "opener" && was.from === "keys" && back?.isConnected === true) back.focus({ preventScroll: true });
     if (document.activeElement === back && back !== undefined) return;
     trigger?.focus({ preventScroll: true });
     if (document.activeElement !== trigger) back?.focus({ preventScroll: true });
   };
   const show = (keys = false) => {
     quick = false;
-    fromKeys = keys;
     // Nothing focused rests on the page's body, which is no place to go back to.
-    opener = document.activeElement instanceof HTMLElement && !(document.activeElement instanceof HTMLBodyElement) ? document.activeElement : undefined;
+    const active = document.activeElement;
+    const focused = active instanceof HTMLElement && !(active instanceof HTMLBodyElement) ? active : undefined;
+    const open = peek(shown);
+    const inOpen = open._tag === "Open" && focused?.closest('[role="menu"]')?.id === open.id;
     now().onOpen?.();
-    set(open, true);
-    attach();
+    move({ _tag: "Opened", id: menuId, from: keys ? "keys" : "pointer", focused, inOpen });
   };
   /** Once the menu is drawn, in the next frame: placed, its active item set, focused, and kept so as its items change. */
   const opened = () => {
@@ -222,18 +246,18 @@ const instance = (plugin: KitHandle, open: State<boolean>, now: () => PopoverPro
     menuId,
     close,
     show,
-    toggle: () => (peek(open) ? close() : show()),
+    toggle: () => (opening() === undefined ? show() : close()),
     /** The trigger's element: opened by ↓ and ↑, and handed to the controller. */
     trigger: (element: HTMLButtonElement) => {
       trigger = element;
       now().controller?.({
         open: () => {
-          if (!peek(open) && !now().disabled) show(true);
+          if (opening() === undefined && !now().disabled) show(true);
         },
         close: () => close(),
       });
       const keydown = (event: KeyboardEvent) => {
-        if ((event.key === "ArrowDown" || event.key === "ArrowUp") && !peek(open)) {
+        if ((event.key === "ArrowDown" || event.key === "ArrowUp") && opening() === undefined) {
           event.preventDefault();
           show();
         }
@@ -241,13 +265,23 @@ const instance = (plugin: KitHandle, open: State<boolean>, now: () => PopoverPro
       element.addEventListener("keydown", keydown);
       return () => {
         element.removeEventListener("keydown", keydown);
-        detach();
+        // Gone while open: the page's menu is none.
+        move({ _tag: "Closed", id: menuId });
         trigger = undefined;
       };
     },
-    /** The menu's element, each time it opens: its keys and pointer, and what `opened` does in the next frame. */
+    /**
+     * The menu's element, each time it opens: its keys and pointer, the page's events it hears while it shows, and what
+     * `opened` does in the next frame. A menu another replaced lets go of them all as it goes.
+     */
     menu: (element: HTMLElement) => {
       menu = element;
+      const listening = [
+        plugin.listen(document, "pointerdown", onPointerDown, { capture: true }),
+        plugin.listen(window, "resize", onReflow),
+        plugin.listen(window, "scroll", onReflow, { capture: true }),
+        plugin.listen(window, "blur", onBlur),
+      ];
       element.addEventListener("keydown", onKeyDown);
       element.addEventListener("keyup", hold);
       element.addEventListener("focusout", hold);
@@ -259,6 +293,7 @@ const instance = (plugin: KitHandle, open: State<boolean>, now: () => PopoverPro
         element.removeEventListener("keyup", hold);
         element.removeEventListener("focusout", hold);
         element.removeEventListener("pointermove", onPointerMove);
+        for (const remove of listening) remove();
         observer?.disconnect();
         observer = undefined;
         if (menu === element) menu = undefined;
@@ -279,15 +314,21 @@ const instance = (plugin: KitHandle, open: State<boolean>, now: () => PopoverPro
  * Escape closes and returns focus: to the trigger, or to what had it at open
  * when the menu opened from the keys (`controller.open`) or the trigger can't
  * take it. Tab closes it and goes on from the trigger, its place in the page.
+ * One menu is open on the page at a time (`Menu`): opening one closes any other.
  *
  * Items are elements with role `menuitem`, `menuitemradio`, or `option`.
  */
 export const makePopover = (plugin: KitHandle) =>
   view<PopoverProps>("Popover", (h, props, model) => {
-    const open = local(model, "open", false);
     const now = latest(model, "props", props);
-    const self = peek(local(model, "self", () => instance(plugin, open, now)));
-    const isOpen = get(open);
+    const self = peek(local(model, "self", () => instance(plugin, now)));
+    // Its own part of the page's menu: a menu opening elsewhere redraws only the popovers it opens or closes.
+    const isOpen = owned(model, "open", () =>
+      memo(() => {
+        const menu = get(shown);
+        return menu._tag === "Open" && menu.id === self.menuId;
+      }),
+    )();
     return h.button
       .class(props.triggerClass ?? "icon-button")
       .attrs({

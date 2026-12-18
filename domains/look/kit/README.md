@@ -36,6 +36,12 @@ halves as `api.defaults`, to wrap or fall back to.
   one too). The popover's keys move over its `menuitem`, `menuitemradio`, and
   `option` elements. A replacement keeps both, or plugins' dialogs and menus
   lose their focus and keys.
+- **One menu at a time.** Opening a popover's menu closes any other open
+  menu, the kit's or `api.defaults`'. A menu opened from inside the one it
+  replaces gives focus back where that menu would have.
+- **Focus goes back past a replaced modal.** A dialog or search list that
+  replaces another, as the next of two questions does, gives focus back to
+  what had it before the first.
 - **Menus and dialogs draw over the page.** The dialog, the search list, and
   the popover's menu draw at the end of the page's body (`Portal` from
   `@lemma/web`), in a `[data-portal]` element, and leave a hidden `span` where
