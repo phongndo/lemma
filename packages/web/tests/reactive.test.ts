@@ -7,6 +7,7 @@ import {
   get,
   memo,
   onCleanup,
+  onMount,
   peek,
   registry,
   root,
@@ -90,6 +91,31 @@ describe("reactive", () => {
     set(count, 3);
     expect(seen).toEqual([0, 1, 2]);
     expect(cleaned).toEqual([0, 1, 2]);
+  });
+
+  test("a root made under an owner that has ended ends at once; one ended early leaves its owner's list", () => {
+    const ended: string[] = [];
+    root((dispose) => {
+      dispose();
+      root(() => onCleanup(() => ended.push("late")));
+    });
+    expect(ended).toEqual(["late"]);
+    root(() => {
+      for (let n = 0; n < 3; n++) root((end) => end());
+      expect(currentOwner()!.cleanups).toEqual([]);
+    });
+  });
+
+  test("a throw in onMount is its owner's fault", async () => {
+    const faults: unknown[] = [];
+    root(
+      () =>
+        onMount(() => {
+          throw new Error("mount failed");
+        }),
+      (error) => faults.push(error),
+    );
+    await vi.waitFor(() => expect(faults.map(String)).toEqual(["Error: mount failed"]));
   });
 
   test("a batch tells once", () => {

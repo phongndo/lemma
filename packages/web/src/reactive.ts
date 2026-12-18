@@ -104,15 +104,25 @@ const dispose = (of: Owner) => {
 
 /**
  * Runs `run` as a new owner: what it makes with `computed`, `effect`, and `onCleanup` ends when `dispose` is called,
- * and a computation of it that throws goes to `onError`. A root made inside another owner ends with it too.
+ * and a computation of it that throws goes to `onError`. A root made inside another owner ends with it too, at once
+ * when that owner has already ended.
  */
 export const root = <A>(run: (dispose: () => void) => A, onError?: (error: unknown) => void): A => {
   const parent = owner;
   unowned("a root");
   const made: Owner = { cleanups: [], onError: onError ?? parent?.onError, disposed: false };
-  const end = () => dispose(made);
+  const end = () => {
+    dispose(made);
+    // Out of its parent's list, so a root ended early is not kept until the parent ends.
+    const at = parent?.cleanups.indexOf(end) ?? -1;
+    if (at >= 0) parent!.cleanups.splice(at, 1);
+  };
   parent?.cleanups.push(end);
-  return ownedBy(made, () => run(end));
+  try {
+    return ownedBy(made, () => run(end));
+  } finally {
+    if (parent?.disposed === true) end();
+  }
 };
 
 /** Runs `cleanup` when the current owner ends (a plugin stops), or before an `effect` runs again. Outside any owner, it never runs. */
@@ -373,11 +383,18 @@ export const on = <T, R>(
   };
 };
 
-/** Runs `run` once, after the current synchronous work (a plugin's setup, a view's first draw): Solid's `onMount`. */
+/**
+ * Runs `run` once, after the current synchronous work (a plugin's setup, a view's first draw): Solid's `onMount`. A
+ * `run` that throws is its owner's fault.
+ */
 export const onMount = (run: () => void): void => {
   const of = owner;
   queueMicrotask(() => {
     if (of?.disposed === true) return;
-    runWithOwner(of, run);
+    try {
+      runWithOwner(of, run);
+    } catch (error) {
+      fault(of, error);
+    }
   });
 };
