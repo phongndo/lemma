@@ -10,6 +10,7 @@ import styles from "./devtools.css?inline";
 import { channelsPanel } from "./channels.ts";
 import { EVENTS_PANEL, hostEventsPanel } from "./events.ts";
 import { kernelPanels } from "./kernel.ts";
+import { panelsOf } from "./lazy.ts";
 import { routePanels } from "./routes.ts";
 
 const STATE_KEY = "lemma.devtools";
@@ -211,11 +212,13 @@ export default defineWebPlugin({
       snapshot: () => Object.fromEntries(panels().flatMap((item) => (item.snapshot === undefined ? [] : [[item.id, item.snapshot()]]))),
     };
 
+    // The panels' views load the first time the dock draws one of them; a load that fails is this plugin's fault.
+    const panelOf = panelsOf();
     const panelsMade = [
-      ...routePanels(router, slots, devtools),
-      hostEventsPanel(client, router, open, plugin.onCleanup),
-      channelsPanel(client, devtools, plugin.onCleanup),
-      ...kernelPanels({
+      ...routePanels(panelOf, router, slots, devtools),
+      hostEventsPanel(panelOf, client, router, open, plugin.onCleanup),
+      channelsPanel(panelOf, client, devtools, plugin.onCleanup),
+      ...kernelPanels(panelOf, {
         slots,
         router,
         devtools,

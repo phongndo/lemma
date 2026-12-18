@@ -4,7 +4,7 @@ import { PLUGIN_PANEL } from "@lemma/devtools/web";
 import type { Accessor, ClientService, RouterService, Slot, SlotItem, SlotsService, WebPluginContext } from "@lemma/web";
 import type { DevtoolsPanel, DevtoolsService } from "@lemma/devtools/web";
 import { definedSlots, effect, on, signal } from "@lemma/web";
-import { panelOf } from "./lazy.ts";
+import type { PanelOf } from "./lazy.ts";
 
 export const INSPECTORS_PANEL = "devtools.inspectors";
 
@@ -63,7 +63,7 @@ export const slotViews = (deps: Deps): SlotView[] => {
  * registry, and what host plugins let you look into. A plugin's name anywhere
  * in the devtools opens it here.
  */
-export function kernelPanels(deps: Deps): readonly SlotItem<DevtoolsPanel>[] {
+export function kernelPanels(panelOf: PanelOf, deps: Deps): readonly SlotItem<DevtoolsPanel>[] {
   // Read again whenever the host's plugins change: inspectors come and go with them. Only the latest read is kept.
   const [inspectors, setInspectors] = signal<readonly InspectorInfo[]>([]);
   let reads = 0;

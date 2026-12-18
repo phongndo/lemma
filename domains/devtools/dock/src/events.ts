@@ -11,7 +11,7 @@ import type { LlmChange } from "@lemma/llm";
 import type { SessionsChange } from "@lemma/sessions";
 import type { Accessor, ClientService, RouterService, SlotItem } from "@lemma/web";
 import type { DevtoolsPanel } from "@lemma/devtools/web";
-import { panelOf } from "./lazy.ts";
+import type { PanelOf } from "./lazy.ts";
 
 export const EVENTS_PANEL = "devtools.events";
 /** Lines kept, newest last; older ones drop off the top. */
@@ -141,6 +141,7 @@ export const describe = (line: Line): string => {
  * included.
  */
 export function hostEventsPanel(
+  panelOf: PanelOf,
   client: ClientService,
   router: RouterService,
   following: Accessor<boolean>,

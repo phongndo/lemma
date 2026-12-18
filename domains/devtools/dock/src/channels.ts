@@ -2,10 +2,15 @@ import { signal } from "@lemma/web";
 import type { ChannelInfo } from "@lemma/contracts";
 import type { ClientService, SlotItem } from "@lemma/web";
 import type { DevtoolsPanel, DevtoolsService } from "@lemma/devtools/web";
-import { panelOf } from "./lazy.ts";
+import type { PanelOf } from "./lazy.ts";
 
 /** The channels host plugins serve, listed on every connection and kept current from `channels-changed`. */
-export function channelsPanel(client: ClientService, devtools: DevtoolsService, onCleanup: (fn: () => void) => void): SlotItem<DevtoolsPanel> {
+export function channelsPanel(
+  panelOf: PanelOf,
+  client: ClientService,
+  devtools: DevtoolsService,
+  onCleanup: (fn: () => void) => void,
+): SlotItem<DevtoolsPanel> {
   const [channels, setChannels] = signal<readonly ChannelInfo[]>([]);
   onCleanup(client.onConnect(() => void client.channel.list().then(setChannels, () => {})));
   onCleanup(

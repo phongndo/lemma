@@ -1,9 +1,9 @@
 import type { RouterService, SlotItem, SlotsService } from "@lemma/web";
 import type { DevtoolsPanel, DevtoolsService } from "@lemma/devtools/web";
-import { panelOf } from "./lazy.ts";
+import type { PanelOf } from "./lazy.ts";
 
 /** The router's panels: why an address shows what it does, who shows each route, and what navigation did. */
-export const routePanels = (router: RouterService, slots: SlotsService, devtools: DevtoolsService): readonly SlotItem<DevtoolsPanel>[] => [
+export const routePanels = (panelOf: PanelOf, router: RouterService, slots: SlotsService, devtools: DevtoolsService): readonly SlotItem<DevtoolsPanel>[] => [
   {
     id: "devtools.routes",
     order: 0,

@@ -2,8 +2,8 @@ import { Devtools, DevtoolsPanels, TRACE_PANEL } from "@lemma/devtools/web";
 import type { DevtoolsService } from "@lemma/devtools/web";
 import type { LedgerRecord } from "@lemma/sessions";
 import { TrajectoryActions } from "@lemma/threads";
-import { Client, defineWebPlugin, effect, get, HostPlugins, memo, on, PageTrace, Router, set, signal, Slots, state, view, WebPlugins } from "@lemma/web";
-import type { Accessor, ClientService, Content, PageTraceService, PluginsService, RouterService, WebPluginContext } from "@lemma/web";
+import { Client, defineWebPlugin, effect, HostPlugins, lazyViews, memo, on, PageTrace, Router, signal, Slots, view, WebPlugins } from "@lemma/web";
+import type { Accessor, ClientService, PageTraceService, PluginsService, RouterService, WebPluginContext } from "@lemma/web";
 import styles from "./trace.css?inline";
 
 export type Which = "host" | "page";
@@ -31,29 +31,15 @@ export interface Deps {
   readonly plugin: Pick<WebPluginContext<unknown>, "action">;
 }
 
-/** The panel's module (`panel.ts`) once it has loaded, or what its load threw. */
-const loaded = state<{ readonly panel?: typeof import("./panel.ts"); readonly error?: unknown }>({});
-let loading: Promise<void> | undefined;
-const load = () =>
-  (loading ??= import("./panel.ts").then(
-    (panel) => set(loaded, { panel }),
-    (error: unknown) => set(loaded, { error }),
-  ));
-
 /**
- * The panel, its code loaded the first time the devtools show it: it draws nothing while the code loads, and a load
- * that fails throws there, as the plugin's fault.
+ * The panel, its code (`panel.ts`, or what `load` brings) loaded the first time the devtools show it, apart from the
+ * page's first script (`lazyViews`). It draws nothing while the code loads. Make it in setup: a load that fails is the
+ * plugin's fault, and the panel drawn next loads again.
  */
-const lazyPanel = (deps: Deps) =>
-  view("TracePanelLoader", (h) => {
-    const { panel, error } = get(loaded);
-    if (error !== undefined) throw error;
-    if (panel === undefined) {
-      void load();
-      return null;
-    }
-    return panel.TracePanel(h, { props: { deps } }) as Content;
-  });
+export const lazyPanel = (deps: Deps, load: () => Promise<typeof import("./panel.ts")> = () => import("./panel.ts")) => {
+  const Panel = lazyViews(load)("TracePanel");
+  return view("TracePanelLoader", (h) => Panel(h, { props: { deps } }));
+};
 
 /** The trace a trajectory record's work left: its tool call's, or its step's. */
 const subjectOf = (record: LedgerRecord): string | undefined =>
