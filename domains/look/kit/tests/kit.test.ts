@@ -7,6 +7,7 @@ import { Dialog, Icon, Markdown, MenuItem, Popover, SearchList, ConfigForm } fro
 import type { CodeBlockRenderer, ConfigFormProps, SearchListRow } from "@lemma/look";
 import {
   ConfigForm as KitConfigForm,
+  CopyButton as KitCopyButton,
   Dialog as KitDialog,
   DefaultIcon,
   Markdown as KitMarkdown,
@@ -16,6 +17,7 @@ import {
   SvgDrop as KitSvgDrop,
   Toggle,
 } from "../src/defaults.ts";
+import { CopyIdle, copyMoved } from "../src/components/copy-button.ts";
 import { DropIdle, dropMoved } from "../src/components/picture.ts";
 import { MenuClosed, menuMoved } from "../src/components/popover.ts";
 
@@ -510,5 +512,59 @@ describe("a drop's state", () => {
     expect(dropMoved(dropMoved(over, { _tag: "Left" }), { _tag: "Left" })).toEqual(DropIdle);
     expect(dropMoved(DropIdle, { _tag: "Left" })).toEqual(DropIdle);
     expect(dropMoved(over, { _tag: "Dropped" })).toEqual(DropIdle);
+  });
+});
+
+describe("copy button", () => {
+  test("arms no timer once it is gone, and ends its own as it goes", async () => {
+    providePageSlots(pageSlots().service);
+    let release!: () => void;
+    const writing = new Promise<void>((resolve) => (release = resolve));
+    const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: () => writing } });
+    // The moment the button shows whether it copied: a timer that never fires, waiting until it is cleared.
+    const waiting = new Set<number>();
+    let timers = 0;
+    const setTimer = globalThis.setTimeout;
+    const clearTimer = globalThis.clearTimeout;
+    const armed = vi.spyOn(globalThis, "setTimeout").mockImplementation(((run: () => void, delay?: number) => {
+      if (delay !== 1500) return setTimer(run, delay);
+      waiting.add(--timers);
+      return timers;
+    }) as unknown as typeof setTimeout);
+    const cleared = vi.spyOn(globalThis, "clearTimeout").mockImplementation(((id: number) => {
+      if (!waiting.delete(id)) clearTimer(id);
+    }) as unknown as typeof clearTimeout);
+    const gone = mount(KitCopyButton, { text: "a", label: "Copy a" });
+    const stays = mount(KitCopyButton, { text: "b", label: "Copy b" });
+    await vi.waitFor(() => expect(stays.element.querySelector("button svg")).not.toBeNull());
+    gone.element.querySelector("button")!.click();
+    stays.element.querySelector("button")!.click();
+    gone.made.dispose();
+    release();
+    // Both copies are answered in the order they were asked: once the second shows, the first was answered.
+    await vi.waitFor(() => expect(stays.element.querySelector("button")?.getAttribute("data-tip")).toBe("Copied"));
+    const after = [...waiting];
+    stays.made.dispose();
+    const left = [...waiting];
+    armed.mockRestore();
+    cleared.mockRestore();
+    if (clipboard === undefined) delete (navigator as { clipboard?: unknown }).clipboard;
+    else Object.defineProperty(navigator, "clipboard", clipboard);
+    expect(after).toHaveLength(1);
+    expect(left).toEqual([]);
+  });
+});
+
+describe("a copy's state", () => {
+  test("shows the latest copy's answer, and only its moment ends", () => {
+    const first = copyMoved(CopyIdle, { _tag: "Clicked", seq: 1 });
+    const second = copyMoved(first, { _tag: "Clicked", seq: 2 });
+    expect(copyMoved(second, { _tag: "Answered", seq: 1, ok: true })).toBe(second);
+    const shown = copyMoved(second, { _tag: "Answered", seq: 2, ok: false });
+    expect(shown).toEqual({ _tag: "Shown", seq: 2, ok: false });
+    expect(copyMoved(shown, { _tag: "Faded", seq: 1 })).toBe(shown);
+    expect(copyMoved(shown, { _tag: "Faded", seq: 2 })).toEqual(CopyIdle);
+    expect(copyMoved(copyMoved(shown, { _tag: "Clicked", seq: 3 }), { _tag: "Faded", seq: 2 })).toEqual({ _tag: "Copying", seq: 3 });
   });
 });
