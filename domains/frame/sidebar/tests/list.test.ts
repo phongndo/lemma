@@ -6,19 +6,26 @@ import {
   Heads,
   LIST_MIN,
   afterArchiving,
+  dragEnded,
   dragItems,
+  dragStarted,
   dragTo,
+  draggedOver,
+  dropSettled,
   draftRows,
   dropVerb,
   dropped,
   fitArchivedHeight,
   flagsOf,
+  headsShown,
   nestedAgents,
   nextNeeding,
+  noDrag,
   noMarks,
   sectionIn,
   sections,
   shortAge,
+  shownItems,
   stepFrom,
   transitioned,
 } from "../src/list.ts";
@@ -232,6 +239,55 @@ describe("dragging", () => {
     expect(unarchive.change).toEqual({ pinned: true, archived: false });
     expect(dropped(noMarks, items, [Heads.pinned, "p", Heads.active, "b", Heads.archived, "a", "z"], "a", false).change).toEqual({ archived: true });
     expect(dropped(noMarks, items, items, "z", false)).toEqual({ marks: noMarks });
+  });
+
+  test("a drag holds the list as dragged, and its drop holds it until that drop lands", () => {
+    let drag = dragStarted(noDrag, "b", items);
+    expect(drag).toMatchObject({ _tag: "Dragging", id: "b", initial: items, arranged: undefined, heads: false });
+    expect(shownItems(drag, items)).toBe(items);
+    drag = headsShown(drag, "b");
+    expect(drag).toMatchObject({ heads: true });
+    drag = draggedOver(drag, "a", items);
+    const arranged = [Heads.pinned, "p", Heads.active, "b", "a", Heads.archived, "z"];
+    expect(shownItems(drag, items)).toEqual(arranged);
+    const ended = dragEnded(drag, false, items, 1);
+    expect(ended.drop).toEqual({ id: "b", initial: items, at: arranged });
+    expect(ended.state).toEqual({ _tag: "Dropping", arranged, seq: 1 });
+    expect(dropSettled(ended.state, 1)).toBe(noDrag);
+  });
+
+  test("a second drag started while the first drop lands keeps its place, and its drop", () => {
+    const first = dragEnded(draggedOver(dragStarted(noDrag, "b", items), "a", items), false, items, 1).state;
+    // The second starts from the list as the first dropped it, before that change has landed.
+    let second = dragStarted(first, "p", items);
+    expect(second).toMatchObject({ _tag: "Dragging", id: "p", initial: shownItems(first, items) });
+    expect(shownItems(second, items)).toEqual(shownItems(first, items));
+    // The first drop lands mid-drag: the second drag is left alone.
+    second = dropSettled(second, 1);
+    expect(second._tag).toBe("Dragging");
+    second = draggedOver(second, Heads.active, items);
+    const ended = dragEnded(second, false, items, 2);
+    expect(ended.drop?.id).toBe("p");
+    expect(sectionIn(ended.drop!.at, "p")).toBe("active");
+    // An earlier drop's settling never ends a later one.
+    expect(dropSettled(ended.state, 1)).toBe(ended.state);
+    expect(dropSettled(ended.state, 2)).toBe(noDrag);
+  });
+
+  test("let go over nothing, or canceled, the list goes back without a drop", () => {
+    const started = dragStarted(noDrag, "b", items);
+    expect(dragEnded(started, false, items, 1)).toEqual({ state: noDrag });
+    expect(dragEnded(draggedOver(started, "a", items), true, items, 1)).toEqual({ state: noDrag });
+    // A frame late, the names do not show for a drag that has ended, or for another thread's.
+    expect(headsShown(noDrag, "b")).toBe(noDrag);
+    expect(headsShown(started, "a")).toBe(started);
+  });
+
+  test("dropped on the archived panel, a thread goes last among the archived", () => {
+    const over = draggedOver(dragStarted(noDrag, "a", items), Heads.archived, items);
+    expect(over).toMatchObject({ toArchive: true });
+    const ended = dragEnded(over, false, items, 3);
+    expect(ended.drop?.at).toEqual([Heads.pinned, "p", Heads.active, "b", Heads.archived, "z", "a"]);
   });
 });
 

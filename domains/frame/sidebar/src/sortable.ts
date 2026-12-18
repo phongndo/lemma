@@ -23,44 +23,77 @@ export interface Sorter {
   readonly destroy: () => void;
 }
 
+/** An attach made before the drag and drop has loaded, made once it has. */
+interface Waiting {
+  readonly attach: (sorter: Sorter) => () => void;
+  detach?: () => void;
+}
+
+/**
+ * Where the drag and drop's load is. `Loading` holds what attached meanwhile, each until it detaches. A load that failed
+ * (`Failed`) or a list that went first (`Destroyed`) attaches nothing more.
+ */
+type Load =
+  | { readonly _tag: "Loading"; readonly waiting: Set<Waiting> }
+  | { readonly _tag: "Ready"; readonly sorter: Sorter }
+  | { readonly _tag: "Failed" }
+  | { readonly _tag: "Destroyed" };
+
 /**
  * The list's drag and drop (`sortable-dnd.ts`), loaded apart from the page's first script: dnd-kit is a sixth of what
  * the first paint would load, and no drag starts before it. The load starts at once; what is attached before it lands
- * waits for it, in order, and what is detached first never attaches.
+ * waits for it, in order, and what is detached first never attaches. A load that fails leaves the list without drag
+ * and drop, reported as the plugin's fault. `load` is for tests.
  */
-export const createSorter = (handlers: () => SortHandlers): Sorter => {
-  let sorter: Sorter | undefined;
-  let destroyed = false;
-  const waiting: { attach: (sorter: Sorter) => () => void; detach?: () => void; gone: boolean }[] = [];
-  // A load that fails leaves the list as it is, without drag and drop: the plugin's fault, so it is reported.
+export const createSorter = (
+  handlers: () => SortHandlers,
+  load: () => Promise<{ readonly createDndSorter: (handlers: () => SortHandlers) => Sorter }> = () => import("./sortable-dnd.ts"),
+): Sorter => {
+  let state: Load = { _tag: "Loading", waiting: new Set() };
   const onError = currentOwner()?.onError ?? ((error: unknown) => console.error("lemma web: the sidebar's drag and drop failed to load", error));
-  import("./sortable-dnd.ts").then(({ createDndSorter }) => {
-    if (destroyed) return;
-    sorter = createDndSorter(handlers);
-    for (const entry of waiting.splice(0)) if (!entry.gone) entry.detach = entry.attach(sorter);
-  }, onError);
+  load().then(
+    ({ createDndSorter }) => {
+      if (state._tag !== "Loading") return;
+      const { waiting } = state;
+      const sorter = createDndSorter(handlers);
+      state = { _tag: "Ready", sorter };
+      for (const entry of waiting) entry.detach = entry.attach(sorter);
+      waiting.clear();
+    },
+    (error: unknown) => {
+      if (state._tag !== "Loading") return;
+      state = { _tag: "Failed" };
+      onError(error);
+    },
+  );
   const later =
     <A extends unknown[]>(attach: (sorter: Sorter, ...args: A) => (element: HTMLElement) => () => void) =>
     (...args: A) =>
     (element: HTMLElement): (() => void) => {
-      if (sorter !== undefined) return attach(sorter, ...args)(element);
-      const entry: { attach: (sorter: Sorter) => () => void; detach?: () => void; gone: boolean } = {
-        attach: (loaded) => attach(loaded, ...args)(element),
-        gone: false,
-      };
-      waiting.push(entry);
-      return () => {
-        entry.gone = true;
-        entry.detach?.();
-      };
+      switch (state._tag) {
+        case "Ready":
+          return attach(state.sorter, ...args)(element);
+        case "Failed":
+        case "Destroyed":
+          return () => {};
+        case "Loading": {
+          const { waiting } = state;
+          const entry: Waiting = { attach: (loaded) => attach(loaded, ...args)(element) };
+          waiting.add(entry);
+          return () => {
+            waiting.delete(entry);
+            entry.detach?.();
+          };
+        }
+      }
     };
   return {
     item: later((loaded, id: string, head: boolean) => loaded.item(id, head)),
     zone: later((loaded, id: string) => loaded.zone(id)),
     list: later((loaded) => loaded.list)(),
     destroy: () => {
-      destroyed = true;
-      sorter?.destroy();
+      if (state._tag === "Ready") state.sorter.destroy();
+      state = { _tag: "Destroyed" };
     },
   };
 };

@@ -223,6 +223,74 @@ export const dragTo = (items: readonly string[], initial: readonly string[], id:
   return next.length === items.length && next.every((item, at) => item === items[at]) ? items : next;
 };
 
+/**
+ * The list's drag and drop. `Dragging` holds the thread under the pointer, the list as it was when the drag began
+ * (`initial`), the list as dragged so far (`arranged`, none before the thread is over another), whether it is over the
+ * archived panel, and whether the sections' names show yet. `Dropping` holds the list as dropped until that drop's
+ * change lands, so it does not jump back meanwhile. Only the drop that `seq` names ends it: a drag started before an
+ * earlier drop lands keeps its own state.
+ */
+export type DragState =
+  | { readonly _tag: "Idle" }
+  | {
+      readonly _tag: "Dragging";
+      readonly id: string;
+      readonly initial: readonly string[];
+      readonly arranged: readonly string[] | undefined;
+      readonly toArchive: boolean;
+      readonly heads: boolean;
+    }
+  | { readonly _tag: "Dropping"; readonly arranged: readonly string[]; readonly seq: number };
+
+export const noDrag: DragState = { _tag: "Idle" };
+
+/** The items as the list shows them: as dragged or dropped while a drag holds them, else as `listed`. */
+export const shownItems = (drag: DragState, listed: readonly string[]): readonly string[] => (drag._tag === "Idle" ? listed : (drag.arranged ?? listed));
+
+/** Thread `id` starts to be dragged, from the list as shown: a drop still landing is where it starts from. */
+export const dragStarted = (drag: DragState, id: string, listed: readonly string[]): DragState => ({
+  _tag: "Dragging",
+  id,
+  initial: shownItems(drag, listed),
+  arranged: drag._tag === "Dropping" ? drag.arranged : undefined,
+  toArchive: false,
+  heads: false,
+});
+
+/** A frame after thread `id`'s drag started: the sections' names show, unless that drag has ended. */
+export const headsShown = (drag: DragState, id: string): DragState =>
+  drag._tag === "Dragging" && drag.id === id && !drag.heads ? { ...drag, heads: true } : drag;
+
+/** The dragged thread is over `over`: a thread or a head, the archived panel, or nothing. */
+export const draggedOver = (drag: DragState, over: string | undefined, listed: readonly string[]): DragState => {
+  if (drag._tag !== "Dragging") return drag;
+  const toArchive = over === Heads.archived;
+  const arranged = over === undefined || toArchive ? drag.arranged : dragTo(shownItems(drag, listed), drag.initial, drag.id, over);
+  return arranged === drag.arranged && toArchive === drag.toArchive ? drag : { ...drag, toArchive, arranged };
+};
+
+/** A drop to make: thread `id` from where it was (`initial`) to where it was let go (`at`). */
+export interface Drop {
+  readonly id: string;
+  readonly initial: readonly string[];
+  readonly at: readonly string[];
+}
+
+/**
+ * The dragged thread is let go. Dropped somewhere new, the list holds as dropped (`Dropping` with `seq`) and `drop` says
+ * what to change. Canceled, or let go before it was over anything, the list goes back.
+ */
+export const dragEnded = (drag: DragState, canceled: boolean, listed: readonly string[], seq: number): { readonly state: DragState; readonly drop?: Drop } => {
+  if (drag._tag !== "Dragging") return { state: drag };
+  // Dropped on the archived panel: among the archived, after their head, last.
+  const at = drag.toArchive ? [...shownItems(drag, listed).filter((item) => item !== drag.id), drag.id] : drag.arranged;
+  if (canceled || at === undefined) return { state: noDrag };
+  return { state: { _tag: "Dropping", arranged: at, seq }, drop: { id: drag.id, initial: drag.initial, at } };
+};
+
+/** Drop `seq`'s change has landed, or failed: the list shows the threads as they are, unless a newer drag holds it. */
+export const dropSettled = (drag: DragState, seq: number): DragState => (drag._tag === "Dropping" && drag.seq === seq ? noDrag : drag);
+
 /** What dropping a thread from one section in another does: shown on it while it is dragged. */
 export type DropVerb = "pin" | "unpin" | "archive" | "unarchive";
 

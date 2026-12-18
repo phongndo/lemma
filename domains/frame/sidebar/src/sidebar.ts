@@ -8,8 +8,22 @@ import type { ThreadAttention, ThreadsService } from "@lemma/threads";
 import type { Content, LiveH, SlotsService, WebPluginContext } from "@lemma/web";
 import { ArchiveIcon, Avatar, ChevronDownIcon, PinIcon, PinOffIcon, RedoIcon, SidebarIcon } from "@lemma/look";
 import { plural } from "@lemma/web/format";
-import { Heads, dragItems, dragTo, dropVerb, dropped, sectionIn, sections } from "./list.ts";
-import type { DropVerb, Marks, NestedAgent, Section } from "./list.ts";
+import {
+  Heads,
+  dragEnded,
+  dragItems,
+  dragStarted,
+  draggedOver,
+  dropSettled,
+  dropVerb,
+  dropped,
+  headsShown,
+  noDrag,
+  sectionIn,
+  sections,
+  shownItems,
+} from "./list.ts";
+import type { DragState, DropVerb, Marks, NestedAgent, Section } from "./list.ts";
 import { ArchivedPanel } from "./archived.ts";
 import { keepFocus, rowKeys } from "./focus.ts";
 import { DraftRow, Status, attentionProps } from "./row.ts";
@@ -178,16 +192,12 @@ export const HeadButton = (
     })
     .children(icon);
 
-/** A drag of a thread under way: which, and the list as it was when it began. */
-interface Drag {
-  readonly id: string;
-  readonly initial: readonly string[];
-}
-
-/** What the sidebar keeps of its own between draws: the list's elements. */
+/** What the sidebar keeps of its own between draws: the list's elements, and how many drops it has made. */
 interface SidebarBag {
   nav: HTMLElement | undefined;
   area: HTMLElement | undefined;
+  /** Numbers each drop, so only the latest one's landing lets the list go. */
+  drops: number;
 }
 
 /**
@@ -201,52 +211,37 @@ export const makeSidebar = (deps: Deps, plugin: WebPluginContext<unknown>) => {
   return view<{ readonly onPick: () => void }>("Sidebar", (h, props, model) => {
     const current = latest(model, "props", props);
     const onPick = () => current().onPick();
-    // Dragging: the list is held as dragged (`arranged`) from the drag's start to its drop's change landing, so it does
+    // Dragging: the list is held as dragged from the drag's start to its drop's change landing (`DragState`), so it does
     // not move under the pointer, nor jump back while the change is on its way.
     // The archived are not among the items dragged: they are in their own panel, which as a whole is a place to drop one.
     const listed = dragItems(deps.lists().pinned, deps.lists().active, []);
-    const arranged = local<readonly string[] | undefined>(model, "arranged", undefined);
-    const drag = local<Drag | undefined>(model, "drag", undefined);
-    /** The dragged thread is over the archived panel: dropping it archives it. */
-    const toArchive = local(model, "toArchive", false);
-    /**
-     * The sections' names show a frame after a drag starts: the dragged row is placed under the pointer first, so the
-     * rows they push down move under it rather than taking it with them.
-     */
-    const heads = local(model, "heads", false);
-    const bag = owned<SidebarBag>(model, "bag", () => ({ nav: undefined, area: undefined }));
-    /** The items as they are now, for the drag's handlers, which run between draws. */
-    const itemsNow = () => peek(arranged) ?? untrack(() => dragItems(deps.lists().pinned, deps.lists().active, []));
+    const dragState = local<DragState>(model, "drag", noDrag);
+    const bag = owned<SidebarBag>(model, "bag", () => ({ nav: undefined, area: undefined, drops: 0 }));
+    /** The items as listed now, for the drag's handlers, which run between draws. */
+    const listedNow = () => untrack(() => dragItems(deps.lists().pinned, deps.lists().active, []));
     const handlers: SortHandlers = {
       list: () => bag.area,
       start: (id) => {
-        set(toArchive, false);
-        set(drag, { id, initial: itemsNow() });
-        requestAnimationFrame(() => set(heads, peek(drag)?.id === id));
+        set(dragState, (drag) => dragStarted(drag, id, listedNow()));
+        // The sections' names show a frame later: the dragged row is placed under the pointer first, so the rows they
+        // push down move under it rather than taking it with them.
+        requestAnimationFrame(() => set(dragState, (drag) => headsShown(drag, id)));
       },
       above: (over) => {
-        const dragged = peek(drag);
-        if (dragged === undefined || over === dragged.id) return undefined;
-        const items = itemsNow();
-        return items.indexOf(over) < items.indexOf(dragged.id);
+        const drag = peek(dragState);
+        if (drag._tag !== "Dragging" || over === drag.id) return undefined;
+        const items = shownItems(drag, listedNow());
+        return items.indexOf(over) < items.indexOf(drag.id);
       },
-      over: (over) => {
-        const dragged = peek(drag);
-        if (dragged === undefined) return;
-        set(toArchive, over === Heads.archived);
-        if (over !== undefined && over !== Heads.archived) set(arranged, dragTo(itemsNow(), dragged.initial, dragged.id, over));
-      },
+      over: (over) => set(dragState, (drag) => draggedOver(drag, over, listedNow())),
       end: (canceled) => {
-        const dragged = peek(drag);
-        /** The items with the dragged thread among the archived (after their head, last): what dropping on the panel does. */
-        const at = peek(toArchive) && dragged !== undefined ? [...itemsNow().filter((item) => item !== dragged.id), dragged.id] : peek(arranged);
-        set(drag, undefined);
-        set(heads, false);
-        set(toArchive, false);
-        const session = dragged === undefined ? undefined : untrack(() => deps.sessionOf(dragged.id));
-        if (canceled || dragged === undefined || at === undefined || session === undefined) return void set(arranged, undefined);
-        const drop = dropped(untrack(deps.marks), dragged.initial, at, dragged.id, session.pinned === true);
-        void deps.drop(session, drop.marks, drop.change).finally(() => set(arranged, undefined));
+        const seq = ++bag.drops;
+        const { state: next, drop } = dragEnded(peek(dragState), canceled, listedNow(), seq);
+        const session = drop === undefined ? undefined : untrack(() => deps.sessionOf(drop.id));
+        if (drop === undefined || session === undefined) return void set(dragState, noDrag);
+        set(dragState, next);
+        const change = dropped(untrack(deps.marks), drop.initial, drop.at, drop.id, session.pinned === true);
+        void deps.drop(session, change.marks, change.change).finally(() => set(dragState, (drag) => dropSettled(drag, seq)));
       },
     };
     const handlersNow = latest(model, "handlers", handlers);
@@ -254,10 +249,11 @@ export const makeSidebar = (deps: Deps, plugin: WebPluginContext<unknown>) => {
     const sorter = owned(model, "sorter", () => createSorter(handlersNow));
     onUnmount(model, "sorter", () => sorter.destroy());
 
-    const items = get(arranged) ?? listed;
-    const dragged = get(drag);
+    const drag = get(dragState);
+    const items = shownItems(drag, listed);
+    const dragged = drag._tag === "Dragging" ? drag : undefined;
     /** The section the dragged thread is in now, where dropping it puts it: its name takes the accent. */
-    const target: Section | undefined = dragged === undefined ? undefined : get(toArchive) ? "archived" : sectionIn(items, dragged.id);
+    const target: Section | undefined = dragged === undefined ? undefined : dragged.toArchive ? "archived" : sectionIn(items, dragged.id);
     /** What dropping the dragged thread where it is now would do. */
     const verb = dragged === undefined ? undefined : dropVerb(sectionIn(dragged.initial, dragged.id), target);
     /** Nothing above the archived: no draft, pinned, or active thread (as on a first run). */
@@ -270,7 +266,7 @@ export const makeSidebar = (deps: Deps, plugin: WebPluginContext<unknown>) => {
       else if (id === Heads.archived) section = "archived";
       sectionsOf.set(id, section);
     }
-    const showHeads = get(heads);
+    const showHeads = dragged?.heads === true;
     const newChatKeys = keysOf("thread.new-chat");
 
     return h.nav
@@ -393,7 +389,7 @@ export const makeSidebar = (deps: Deps, plugin: WebPluginContext<unknown>) => {
                 activeId: threads.activeId(),
                 row: (h, id) => ThreadItem(h, { key: `row:${id}`, props: { id, onPick } }),
                 heads: showHeads,
-                target: get(toArchive),
+                target: dragged?.toArchive === true,
                 area: () => bag.area,
                 sorter,
               },
