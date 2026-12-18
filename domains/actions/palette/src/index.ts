@@ -9,7 +9,7 @@ import { isBlank, sessionTitle, Threads, ThreadWaits, waitingOn } from "@lemma/t
 import { SessionChannels } from "@lemma/sessions";
 import type { SessionInfo } from "@lemma/sessions";
 import { Commands } from "@lemma/commands/web";
-import { dialogOpen, Dialogs, Layers } from "@lemma/frame";
+import { dialogOpen, Dialogs, failItem, itemsWhere, Layers, runItem } from "@lemma/frame";
 import {
   Client,
   Interactions,
@@ -32,7 +32,7 @@ import {
 import { folderName, Workspace } from "@lemma/workspace/web";
 import type { PaletteItem, PalettePage, PaletteSource } from "@lemma/actions";
 import type { DialogsService, DialogState } from "@lemma/frame";
-import type { Content, InteractionsService, LiveH, QuestionState, SlotComponent, SlotsService, WebPluginContext } from "@lemma/web";
+import type { Content, InteractionsService, LiveH, QuestionState, SlotComponent, SlotItem, SlotsService, WebPluginContext } from "@lemma/web";
 import { ArrowLeftIcon, CheckIcon, ChevronIcon, iconView, SearchList, Spinner } from "@lemma/look";
 import type { SearchListRow } from "@lemma/look";
 import { errorMessage } from "@lemma/contracts";
@@ -137,6 +137,36 @@ type Run = { readonly _tag: "Idle" } | { readonly _tag: "Running"; readonly seq:
 
 const notRunning: Run = { _tag: "Idle" };
 
+/**
+ * Another plugin's source as the palette reads it: one whose `items` throws lists nothing and leaves as its plugin's
+ * fault (`failItem`), so the palette lists the rest. A `search` that throws fails as one whose promise rejects.
+ */
+const guarded = (slots: SlotsService, source: SlotItem<PaletteSource>): SlotItem<PaletteSource> => {
+  const search = source.search;
+  return {
+    ...source,
+    items: () => {
+      try {
+        return source.items();
+      } catch (error) {
+        failItem(slots, PaletteSources, source, error);
+        return [];
+      }
+    },
+    ...(search === undefined
+      ? {}
+      : {
+          search: (text, options) => {
+            try {
+              return search(text, options);
+            } catch (error) {
+              return Promise.reject(error);
+            }
+          },
+        }),
+  };
+};
+
 /** Whether run `seq` is the one `run` holds, so its end applies: a run started since keeps the palette as it is. */
 const runEnded = (run: Run, seq: number) => run._tag === "Running" && run.seq === seq;
 
@@ -224,7 +254,14 @@ function openPalette(deps: Deps, opening: Opening): (h: LiveH) => Content {
     escape: opening ? "close" : "back",
   });
 
-  const sources = () => slots.list(PaletteSources);
+  /** Each source as read through `guarded`, made once for this opening. */
+  const read = new WeakMap<SlotItem<PaletteSource>, SlotItem<PaletteSource>>();
+  const sources = () =>
+    slots.list(PaletteSources).map((source) => {
+      let made = read.get(source);
+      if (made === undefined) read.set(source, (made = guarded(slots, source)));
+      return made;
+    });
 
   /**
    * Shows `next` in place of the list, at its current item if it marks one (the theme showing); the list is kept as it
@@ -580,24 +617,22 @@ export default defineWebPlugin({
     source("palette.commands", 0, {
       label: "commands",
       items: () => [
-        ...slots
-          .list(Actions)
-          .filter((action) => action.hidden !== true && (action.when?.() ?? true))
-          .map((action): PaletteItem => {
-            const keys = shownKeys(action, webPlugins.list());
-            return {
-              key: `action:${action.id}`,
-              category: action.category,
-              title: action.title,
-              detail: action.detail,
-              keywords: action.keywords,
-              shortcut: keys === undefined ? undefined : formatKeys(keys),
-              icon: action.icon,
-              input: action.input,
-              page: action.page,
-              run: (value) => action.run(value),
-            };
-          }),
+        // Other plugins' actions: one whose `when` or `run` throws is its plugin's fault, and leaves the list.
+        ...itemsWhere(slots, Actions, (action) => action.hidden !== true && (action.when?.() ?? true)).map((action): PaletteItem => {
+          const keys = shownKeys(action, webPlugins.list());
+          return {
+            key: `action:${action.id}`,
+            category: action.category,
+            title: action.title,
+            detail: action.detail,
+            keywords: action.keywords,
+            shortcut: keys === undefined ? undefined : formatKeys(keys),
+            icon: action.icon,
+            input: action.input,
+            page: action.page,
+            run: (value) => runItem(slots, Actions, action, () => action.run(value)),
+          };
+        }),
         // The host's commands run with the palette open, which shows the questions they ask.
         ...commands.list().map((command): PaletteItem => ({
           key: `command:${command.id}`,

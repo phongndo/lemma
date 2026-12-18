@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { ActionIds, Actions } from "@lemma/actions";
+import { ActionIds, Actions, PaletteSources } from "@lemma/actions";
 import { createDialogs, Layers } from "@lemma/frame";
 import type { DialogsService } from "@lemma/frame";
 import { SearchListPart } from "@lemma/look";
@@ -10,8 +10,11 @@ import type { Island, Slot, SlotItem, SlotsService, WebPluginContext, WebPluginD
 import { registry } from "@lemma/web/reactive";
 import palette from "../src/index.ts";
 
-/** Slots over plain atoms, which the plugin adds to and the page draws from. */
-const fakeSlots = () => {
+/**
+ * Slots over plain atoms, which the plugin adds to and the page draws from. Given `failed`, an item that fails is
+ * recorded there once and leaves its slot, as the page's slots do; without it, a failure fails the test.
+ */
+const fakeSlots = (failed?: [string, string][]) => {
   const atoms = new Map<string, ReturnType<typeof state<readonly SlotItem<any>[]>>>();
   const atomOf = (slot: Slot<any>) => {
     let found = atoms.get(slot.name);
@@ -25,8 +28,12 @@ const fakeSlots = () => {
       set(atomOf(slot), (all) => [...all, item]);
       return () => set(atomOf(slot), (all) => all.filter((each) => each !== item));
     },
-    fail: (_slot: Slot<any>, _item: SlotItem<any>, error: unknown) => {
-      throw error;
+    fail: (slot: Slot<any>, item: SlotItem<any>, error: unknown) => {
+      if (failed === undefined) throw error;
+      // Once per item, as the page's slots report it.
+      if (failed.some(([id]) => id === item.id)) return;
+      failed.push([item.id, (error as Error).message]);
+      set(atomOf(slot), (all) => all.filter((each) => each !== item));
     },
   } as unknown as SlotsService;
   return service;
@@ -40,7 +47,13 @@ const List = view<SearchListProps>("TestSearchList", (h, props) =>
       .prop("value", props.value)
       .on("input", ({ value }) => (props.onInput(value), undefined)),
     props.rows.map((row, index) =>
-      row.type === "option" ? h.div.key(`o${row.index}`).class("row").children(row.content(h)) : h.div.key(`l${index}`).class("line").children(row.label),
+      row.type === "option"
+        ? h.div
+            .key(`o${row.index}`)
+            .class("row")
+            .on("click", () => (props.onPick(row.index, false), undefined))
+            .children(row.content(h))
+        : h.div.key(`l${index}`).class("line").children(row.label),
     ),
     h.footer(props.footer),
   ),
@@ -58,8 +71,8 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-const start = () => {
-  const slots = fakeSlots();
+const start = (failed?: [string, string][]) => {
+  const slots = fakeSlots(failed);
   providePageSlots(slots);
   slots.add(SearchListPart, { id: "test", component: List });
   const dialogs = root((dispose) => (ends.push(dispose), createDialogs()));
@@ -155,5 +168,29 @@ describe("the palette", () => {
     await vi.waitFor(() => expect(element.querySelector("input")?.value).toBe(""));
     expect(element.querySelector("input")?.getAttribute("aria-label")).toBe("Filter Threads");
     expect(element.querySelector("footer")?.textContent).toContain("esc close");
+  });
+
+  test("lists the rest when another plugin's action or source throws, and blames that plugin", async () => {
+    const failed: [string, string][] = [];
+    const { element, slots, open } = start(failed);
+    const thrower = (message: string) => () => {
+      throw new Error(message);
+    };
+    slots.add(Actions, { id: "test.when", title: "Broken when", when: thrower("no when"), run: () => {} });
+    slots.add(Actions, { id: "test.run", title: "Broken run", run: thrower("no run") });
+    slots.add(PaletteSources, { id: "test.items", order: 1, label: "broken", items: thrower("no items") });
+    open("palette");
+    await vi.waitFor(() => expect(rows(element)).toEqual(["Thread: Search threads | ", "Broken run | "]));
+    await vi.waitFor(() =>
+      expect([...failed].sort()).toEqual([
+        ["test.items", "no items"],
+        ["test.when", "no when"],
+      ]),
+    );
+    const broken = [...element.querySelectorAll<HTMLElement>(".row")].find((row) => row.textContent?.includes("Broken run"));
+    broken!.click();
+    await vi.waitFor(() => expect(failed).toContainEqual(["test.run", "no run"]));
+    open("palette");
+    await vi.waitFor(() => expect(rows(element)).toEqual(["Thread: Search threads | "]));
   });
 });
