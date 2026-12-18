@@ -294,3 +294,24 @@ element goes.
 A test that draws starts with `// @vitest-environment happy-dom` and mounts
 with Effect UI's `BrowserHost.mount`. `@lemma/web`'s `tests/live.test.ts` and
 `tests/draw.test.ts` show the harness.
+
+## Moving a web plugin from Lemma 0.2
+
+Lemma 0.3 draws with Effect UI, where 0.2 drew with SolidJS. A web half
+written for 0.2 is left out until it is moved. To move one:
+
+- Set `api: 6` in `defineWebPlugin`, the web app's contracts' version now
+  (`WEB_API`).
+- Raise the versions in `uses` for the contracts that went up: `actions@3`,
+  `credentials@2`, `devtools@2`, `frame@3`, `look@2`, `settings@2`, and
+  `threads@3`.
+- Take state from `@lemma/web`, not `solid-js`, by the table in
+  [State](#state).
+- Write each component with `view(name, (h, props, model) => …)` and the `h`
+  builders, by the table in [Views](#views). There is no JSX.
+- Hand a part content (`Content`) where it took a JSX element, and give a
+  render prop the provider's `h`, as [Meeting other
+  plugins](#meeting-other-plugins) says.
+
+`examples/ticker/web.js` is a web half in plain JavaScript, with no build
+step.
