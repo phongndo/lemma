@@ -30,7 +30,7 @@ import {
 import { folderName, Workspace } from "@lemma/workspace/web";
 import type { PaletteItem, PalettePage, PaletteSource } from "@lemma/actions";
 import type { DialogsService } from "@lemma/frame";
-import type { Content, InteractionsService, LiveH, SlotComponent, SlotsService, WebPluginContext } from "@lemma/web";
+import type { Content, InteractionsService, LiveH, QuestionState, SlotComponent, SlotsService, WebPluginContext } from "@lemma/web";
 import { ArrowLeftIcon, CheckIcon, ChevronIcon, iconView, SearchList, Spinner } from "@lemma/look";
 import type { SearchListRow } from "@lemma/look";
 import { errorMessage } from "@lemma/contracts";
@@ -63,6 +63,8 @@ type Question =
 interface Asking {
   readonly id: string;
   readonly question: Question;
+  /** Where its reply stands (a host question's `QuestionState`): one on its way waits, and one refused says why. */
+  readonly state: QuestionState;
   readonly answer: (value: string) => void;
   readonly dismiss: () => void;
   /** What Escape does to it, as the footer says: cancels a command's question, goes back from an item's, or closes the palette that opened at it. */
@@ -192,6 +194,7 @@ function openPalette(deps: Deps): (h: LiveH) => Content {
   const askFor = (item: Item, question: { readonly title: string; readonly placeholder?: string }, opening = false): Asking => ({
     id: `input:${item.key}`,
     question: { type: "ask", title: question.title, placeholder: question.placeholder },
+    state: { _tag: "Open" },
     answer: (value) => {
       setLocal(undefined);
       close();
@@ -240,6 +243,7 @@ function openPalette(deps: Deps): (h: LiveH) => Content {
     return {
       id: request.id,
       question: fromInteraction(request),
+      state: interactions.state(request.id),
       answer: (value) =>
         interactions.answer(
           request.id,
@@ -310,9 +314,16 @@ function openPalette(deps: Deps): (h: LiveH) => Content {
 
   const items = memo(() => rows().filter((row): row is ItemRow => row.type === "item"));
 
+  /** A reply to the question asked is on its way: the field and the options wait for the host to take it. */
+  const replying = () => {
+    const tag = asking()?.state._tag;
+    return tag === "Answering" || tag === "Dismissing";
+  };
+
   const submit = () => {
     const current = asking();
     if (current !== undefined) {
+      if (replying()) return;
       if (current.question.type === "ask") {
         if (filter().trim() !== "") current.answer(filter());
         return;
@@ -390,6 +401,11 @@ function openPalette(deps: Deps): (h: LiveH) => Content {
     const question = asking()?.question;
     return question?.type === "confirm" || question?.type === "select" ? question.detail : undefined;
   };
+  /** Why the host refused the reply to the question asked, to answer again. */
+  const refusal = () => {
+    const state = asking()?.state;
+    return state?._tag === "Failed" ? state.error : undefined;
+  };
   /** Rows in a list where some have an icon keep its room without one, so their names line up. */
   const iconRoom = memo(() => items().some((row) => row.item.icon !== undefined));
   /** And the room of the chevron of a row that opens a page, so their shortcuts end in line. */
@@ -421,7 +437,7 @@ function openPalette(deps: Deps): (h: LiveH) => Content {
 
   /** Before the field: a spinner while a command runs, the way back from a page, else a chevron. */
   const lead = (h: LiveH): Content => {
-    if (running() !== undefined && asking() === undefined) return Spinner(h);
+    if ((running() !== undefined && asking() === undefined) || replying()) return Spinner(h);
     if (!canGoBack() || asking() !== undefined) return ChevronIcon(h);
     return h.button
       .class("icon-button", "palette-back")
@@ -460,6 +476,7 @@ function openPalette(deps: Deps): (h: LiveH) => Content {
   return (h) => {
     const title = heading();
     const detail = questionDetail();
+    const refused = refusal();
     return SearchList(
       h,
       {
@@ -473,12 +490,18 @@ function openPalette(deps: Deps): (h: LiveH) => Content {
         fieldLabel: asking()?.question.title ?? (page() === undefined ? "Search commands, threads, and projects" : `Filter ${page()!.title}`),
         placeholder: placeholder(),
         secret: secret(),
-        // While a command runs: what is typed waits for its question, and Escape still reaches it.
-        readOnly: asking() === undefined && running() !== undefined,
+        // While a command runs, or a reply is on its way: what is typed waits for its question, and Escape still reaches it.
+        readOnly: (asking() === undefined && running() !== undefined) || replying(),
         field: (element) => {
           input = element;
         },
-        detail: detail ? h.p.class("palette-question-detail").children(detail) : null,
+        detail:
+          detail || refused
+            ? [
+                detail ? h.p.class("palette-question-detail").children(detail) : null,
+                refused ? h.p.class("palette-question-detail", "tw:text-err").attr("role", "alert").children(refused) : null,
+              ]
+            : null,
         rows: listed(),
         empty:
           rows().length === 0 && asking() === undefined && running() === undefined

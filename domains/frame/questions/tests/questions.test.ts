@@ -4,7 +4,7 @@ import type { InteractionAnswer, InteractionRequest } from "@lemma/contracts";
 import { DialogPart } from "@lemma/look";
 import type { DialogProps } from "@lemma/look";
 import { get, island, providePageSlots, set, state, view } from "@lemma/web";
-import type { InteractionsService, Slot, SlotItem, SlotsService } from "@lemma/web";
+import type { InteractionsService, QuestionState, Slot, SlotItem, SlotsService } from "@lemma/web";
 import { InteractionModal } from "../src/questions.ts";
 
 const islands: { readonly dispose: () => void }[] = [];
@@ -24,20 +24,29 @@ const pageSlots = (): SlotsService => {
   return { list: items, first: (slot: Slot<any>) => items(slot)[0], fail: () => {} } as unknown as SlotsService;
 };
 
-const questions = (initial: readonly InteractionRequest[]) => {
+/** The runtime's questions as a test drives them: a reply is taken at once, or (`held`) waits for `take` or `refuse`. */
+const questions = (initial: readonly InteractionRequest[], options: { readonly held?: boolean } = {}) => {
   const open = state(initial);
+  const states = state<ReadonlyMap<string, QuestionState>>(new Map());
   const answers: { readonly id: string; readonly answer: InteractionAnswer }[] = [];
+  const mark = (id: string, next: QuestionState) => set(states, (all) => new Map([...all, [id, next]]));
+  const take = (id: string) => set(open, (all) => all.filter((request) => request.id !== id));
+  const reply = (id: string, sent: QuestionState) => {
+    if (options.held === true) mark(id, sent);
+    else take(id);
+  };
   const service: InteractionsService = {
     open: () => get(open),
+    state: (id) => get(states).get(id) ?? { _tag: "Open" },
     answer: (id, answer) => {
       answers.push({ id, answer });
-      set(open, (all) => all.filter((request) => request.id !== id));
+      reply(id, { _tag: "Answering", answer });
     },
-    dismiss: (id) => set(open, (all) => all.filter((request) => request.id !== id)),
+    dismiss: (id) => reply(id, { _tag: "Dismissing" }),
     claim: () => () => {},
     claimed: () => false,
   };
-  return { service, answers };
+  return { service, answers, take, refuse: (id: string, error: string) => mark(id, { _tag: "Failed", error }) };
 };
 
 const draw = (interactions: InteractionsService) => {
@@ -90,5 +99,28 @@ describe("the questions' dialog", () => {
     element.querySelectorAll<HTMLButtonElement>(".choice")[1]!.click();
     expect(answers).toEqual([{ id: "3", answer: { type: "select", value: "b" } }]);
     await vi.waitFor(() => expect(element.querySelector(".dialog")).toBeNull());
+  });
+
+  test("shows a question pending until the host takes its answer, and why the host refused one", async () => {
+    const confirm = (id: string, title: string) => ({ id, type: "confirm", title }) as InteractionRequest;
+    const { service, answers, take, refuse } = questions([confirm("1", "Run it?"), confirm("2", "And this?")], { held: true });
+    const element = draw(service);
+    const button = (label: string) => [...element.querySelectorAll<HTMLButtonElement>("button")].find((each) => each.textContent === label)!;
+    const status = () => element.querySelector(".question-status")?.textContent;
+    await vi.waitFor(() => expect(element.querySelector("h2")?.textContent).toBe("Run it?"));
+    button("Yes").click();
+    // Sent and not yet taken: the question stays, pending, and takes no second answer.
+    await vi.waitFor(() => expect(status()).toBe("Sending…"));
+    expect(button("No").getAttribute("aria-disabled")).toBe("true");
+    button("No").click();
+    expect(answers).toEqual([{ id: "1", answer: { type: "confirm", value: true } }]);
+    refuse("1", "The host is gone");
+    await vi.waitFor(() => expect(status()).toBe("The host is gone"));
+    expect(button("No").hasAttribute("aria-disabled")).toBe(false);
+    button("No").click();
+    await vi.waitFor(() => expect(status()).toBe("Sending…"));
+    take("1");
+    await vi.waitFor(() => expect(element.querySelector("h2")?.textContent).toBe("And this?"));
+    expect(status()).toBeUndefined();
   });
 });

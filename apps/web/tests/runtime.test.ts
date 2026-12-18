@@ -30,6 +30,9 @@ const fakeHost = (options: { readonly hold?: boolean } = {}) => {
   let plugins: readonly PluginStatus[] = [];
   /** Each `interaction.list` call's reply, resolved by the test. */
   const lists: ((requests: readonly InteractionRequest[]) => void)[] = [];
+  /** Each answer's and dismissal's reply, settled by the test. */
+  const replies: { readonly resolve: () => void; readonly reject: (error: unknown) => void }[] = [];
+  const answerReply = () => new Promise<void>((resolve, reject) => replies.push({ resolve, reject }));
   const opened: Opened[] = [];
   const held: { readonly call: "info" | "plugins"; readonly answer: (value: unknown) => void }[] = [];
   const reply = <A>(call: "info" | "plugins", value: A): Promise<A> => {
@@ -71,14 +74,15 @@ const fakeHost = (options: { readonly hold?: boolean } = {}) => {
     },
     interaction: {
       list: () => new Promise<readonly InteractionRequest[]>((resolve) => lists.push(resolve)),
-      answer: async (id: string, answer: unknown) => void calls.push(["answer", id, answer]),
-      dismiss: async (id: string) => void calls.push(["dismiss", id]),
+      answer: (id: string, answer: unknown) => (calls.push(["answer", id, answer]), answerReply()),
+      dismiss: (id: string) => (calls.push(["dismiss", id]), answerReply()),
     },
   };
   return {
     host: host as unknown as Host,
     calls,
     lists,
+    replies,
     opened,
     held,
     setPlugins: (next: readonly PluginStatus[]) => void (plugins = next),
@@ -230,11 +234,12 @@ describe("createInteractions", () => {
     await vi.waitFor(() => expect(ids()).toEqual(["waiting", "a"]));
     interactions.answer("a", { type: "confirm", value: true });
     interactions.dismiss("waiting");
-    expect(ids()).toEqual([]);
     expect(fake.calls.filter(([call]) => call === "answer" || call === "dismiss")).toEqual([
       ["answer", "a", { type: "confirm", value: true }],
       ["dismiss", "waiting"],
     ]);
+    for (const each of fake.replies) each.resolve();
+    await vi.waitFor(() => expect(ids()).toEqual([]));
     fake.emit({ type: "interaction", request: confirm("c") });
     fake.setStatus({ state: "reconnecting" });
     expect(ids()).toEqual([]);
@@ -245,6 +250,84 @@ describe("createInteractions", () => {
     expect(interactions.claimed(interactions.open()[0]!)).toBe(true);
     release();
     expect(interactions.claimed(interactions.open()[0]!)).toBe(false);
+    dispose();
+  });
+
+  it("keeps a question until the host takes its reply, and keeps one the host refused to answer again", async () => {
+    const fake = fakeHost();
+    const { client } = createClient(fake.host);
+    const { notify } = createNotify(client);
+    const { interactions, dispose } = createInteractions(fake.host, client, notify);
+    const ids = () => interactions.open().map((request) => request.id);
+    fake.lists[0]!([]);
+    fake.emit({ type: "interaction", request: confirm("a") });
+    fake.emit({ type: "interaction", request: confirm("b") });
+    const yes = { type: "confirm", value: true } as const;
+    interactions.answer("a", yes);
+    // Sent, and not yet taken: still waited on, drawn pending, and a second answer is not sent.
+    expect(ids()).toEqual(["a", "b"]);
+    expect(interactions.state("a")).toEqual({ _tag: "Answering", answer: yes });
+    interactions.answer("a", yes);
+    interactions.dismiss("a");
+    expect(fake.calls.filter(([call]) => call === "answer" || call === "dismiss")).toHaveLength(1);
+    // The host refuses it (a mismatch, a dropped call): it is there to answer again, saying why.
+    fake.replies[0]!.reject(new HostError({ code: "Mismatch", subject: "a", message: "not one of the options" }));
+    await vi.waitFor(() => expect(interactions.state("a")).toEqual({ _tag: "Failed", error: "not one of the options" }));
+    expect(ids()).toEqual(["a", "b"]);
+    interactions.answer("a", yes);
+    expect(interactions.state("a")._tag).toBe("Answering");
+    fake.replies[1]!.resolve();
+    await vi.waitFor(() => expect(ids()).toEqual(["b"]));
+    // A question the host no longer has (answered elsewhere, withdrawn) leaves when its dismissal is refused.
+    interactions.dismiss("b");
+    expect(interactions.state("b")).toEqual({ _tag: "Dismissing" });
+    fake.replies[2]!.reject(new HostError({ code: "NotFound", subject: "b", message: "No open interaction" }));
+    await vi.waitFor(() => expect(ids()).toEqual([]));
+    dispose();
+  });
+
+  it("leaves a question read again after a reconnect alone when a reply from before it arrives", async () => {
+    const fake = fakeHost();
+    const { client } = createClient(fake.host);
+    const { notify } = createNotify(client);
+    const { interactions, dispose } = createInteractions(fake.host, client, notify);
+    fake.lists[0]!([confirm("a")]);
+    await vi.waitFor(() => expect(interactions.open().map((request) => request.id)).toEqual(["a"]));
+    interactions.answer("a", { type: "confirm", value: true });
+    fake.setStatus({ state: "reconnecting" });
+    fake.setStatus({ state: "connected", generation: 2 });
+    fake.lists[1]!([confirm("a")]);
+    await vi.waitFor(() => expect(interactions.open().map((request) => request.id)).toEqual(["a"]));
+    expect(interactions.state("a")).toEqual({ _tag: "Open" });
+    fake.replies[0]!.reject(new Error("Error in socket"));
+    // Heard: the refusal is reported.
+    await vi.waitFor(() => expect(notify.toasts().map((toast) => toast.message)).toEqual(["Error in socket"]));
+    expect(interactions.state("a")).toEqual({ _tag: "Open" });
+    dispose();
+  });
+
+  it("drops the reply of a listing that a newer one, or a dropped connection, replaced", async () => {
+    const fake = fakeHost();
+    const { client } = createClient(fake.host);
+    const { notify } = createNotify(client);
+    const { interactions, dispose } = createInteractions(fake.host, client, notify);
+    const ids = () => interactions.open().map((request) => request.id);
+    fake.setStatus({ state: "reconnecting" });
+    fake.setStatus({ state: "connected", generation: 2 });
+    fake.emit({ type: "interaction", request: confirm("now") });
+    fake.emit({ type: "interaction-closed", id: "now" });
+    fake.lists[1]!([confirm("fresh")]);
+    await vi.waitFor(() => expect(ids()).toEqual(["fresh"]));
+    // The first connection's listing arrives last: what it lists is that connection's, closed since or not.
+    fake.lists[0]!([confirm("stale"), confirm("now")]);
+    await settled();
+    expect(ids()).toEqual(["fresh"]);
+    // A listing on its way as the connection drops says nothing of the next one either.
+    fake.setStatus({ state: "connected", generation: 3 });
+    fake.setStatus({ state: "reconnecting" });
+    fake.lists[2]!([confirm("dropped")]);
+    await settled();
+    expect(ids()).toEqual([]);
     dispose();
   });
 });

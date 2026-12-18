@@ -65,7 +65,7 @@ const start = () => {
     threads: { list: () => [], running: () => [], activeId: () => undefined, select: async () => {}, newThread: async () => {} },
     workspace: { projects: () => ["/work/app"], projectName: () => "app" },
     commands: { list: () => [], run: async () => true },
-    interactions: { open: () => [], claim: () => () => {}, claimed: () => false, answer: () => {}, dismiss: () => {} },
+    interactions: { open: () => [], state: () => ({ _tag: "Open" }), claim: () => () => {}, claimed: () => false, answer: () => {}, dismiss: () => {} },
     dialogs: { current, open: (id: string | undefined) => void setCurrent(id) },
     webPlugins: { list: () => [] },
     slots,
