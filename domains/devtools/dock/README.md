@@ -41,6 +41,9 @@ Trace panel ([its README](../trace/README.md#the-trace-panel)).
 - **Subjects.** `devtools.plugins` takes a plugin's id (see `show`), and
   `devtools.inspectors` an inspector's id. The other panels take none. Each
   ask has a `seq` (`asked`), so a panel takes the same subject asked again.
+- **Lists that fail.** The Channels and Inspectors panels say when the host
+  could not list them, and show what the last list found while they list
+  them again.
 - **Host events.** A model's and a tool's streamed output are hidden until
   **Deltas** is on. **Pause** holds the rows shown and counts every line
   heard meanwhile, those past the 1000 kept included.

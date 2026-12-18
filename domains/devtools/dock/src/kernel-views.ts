@@ -1,12 +1,12 @@
 import { effect, get, local, memo, on, onCleanup, owned, set, view, watch } from "@lemma/web";
 import type { Accessor, Content, LiveH } from "@lemma/web";
-import { createLoads, settled } from "@lemma/web/ops";
+import { createLoads, loaded, settled } from "@lemma/web/ops";
 import { errorMessage, KERNEL_LABEL, kernelOf, pluginWiring, RUNTIME_LABEL, tablesOf } from "@lemma/contracts";
 import type { InspectorInfo, KernelKind as Kind, PluginStatus, Table } from "@lemma/contracts";
 import { Chips, DevtoolsPanels, FilterField, PLUGIN_PANEL, SelectableTable, TRACE_PANEL } from "@lemma/devtools/web";
 import { SectionIds, SettingsRoute } from "@lemma/settings";
 import { INSPECTORS_PANEL, kernelFor, slotViews } from "./kernel.ts";
-import type { Deps, SlotView } from "./kernel.ts";
+import type { Deps, InspectorsListed, SlotView } from "./kernel.ts";
 import { all, Details, Section } from "./parts.ts";
 import type { Node, Nodes } from "./parts.ts";
 
@@ -652,11 +652,13 @@ export const RegistriesPanel = view<{ readonly deps: Deps }>("RegistriesPanel", 
 const INSPECT_EVERY = 2000;
 
 /** What host plugins let you look into: each inspector's snapshot, as tables when it has their shape. */
-export const InspectorsPanel = view<{ readonly deps: Deps; readonly inspectors: Accessor<readonly InspectorInfo[]> }>("InspectorsPanel", (h, props, model) => {
+export const InspectorsPanel = view<{ readonly deps: Deps; readonly listed: Accessor<InspectorsListed> }>("InspectorsPanel", (h, props, model) => {
   const { deps } = props;
   const selected = local<string | undefined>(model, "selected", undefined);
   followSubject(model, deps, INSPECTORS_PANEL, (subject) => set(selected, subject));
-  const currentOf = () => props.inspectors().find((inspector) => inspector.id === get(selected)) ?? props.inspectors()[0];
+  // The list as the last read that ended found it: none while it fails.
+  const listOf = () => loaded(props.listed()) ?? [];
+  const currentOf = () => listOf().find((inspector) => inspector.id === get(selected)) ?? listOf()[0];
   // The shown inspector's snapshot: read when it changes and every few seconds. Each is filed under its inspector, so
   // one never shows under another's title, and how an inspector's last read ended shows while the next is on its way.
   const reading = owned(model, "snapshot", () => {
@@ -670,7 +672,8 @@ export const InspectorsPanel = view<{ readonly deps: Deps; readonly inspectors: 
     onCleanup(deps.plugin.every(INSPECT_EVERY, () => read(), { name: "refresh inspectors" }));
     return { snapshots, refresh: deps.plugin.action("refresh inspectors", () => read()) };
   });
-  const inspectors = props.inspectors();
+  const listing = settled(props.listed());
+  const inspectors = listOf();
   const current = currentOf();
   const read = current === undefined ? undefined : settled(reading.snapshots.of(current.id));
   const tables = read?._tag === "Loaded" ? tablesOf(read.value) : undefined;
@@ -699,7 +702,12 @@ export const InspectorsPanel = view<{ readonly deps: Deps; readonly inspectors: 
               key: (inspector) => inspector.id,
               selected: current?.id,
               onSelect: (key) => set(selected, key),
-              empty: "No running host plugin adds one",
+              empty:
+                listing === undefined
+                  ? "Listing the inspectors…"
+                  : listing._tag === "Failed"
+                    ? h.span.class("dt-err").children(`Listing them failed: ${errorMessage(listing.error)}`)
+                    : "No running host plugin adds one",
               children: (h, inspector) => [h.td(inspector.title), h.td(PluginName(h, deps, "host", inspector.source))],
             },
           }),

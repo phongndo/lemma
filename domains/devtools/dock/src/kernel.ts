@@ -3,7 +3,9 @@ import type { InspectorInfo, KernelKind as Kind, PluginStatus } from "@lemma/con
 import { PLUGIN_PANEL } from "@lemma/devtools/web";
 import type { Accessor, ClientService, RouterService, Slot, SlotItem, SlotsService, WebPluginContext } from "@lemma/web";
 import type { DevtoolsPanel, DevtoolsService } from "@lemma/devtools/web";
-import { definedSlots, effect, on, signal } from "@lemma/web";
+import { definedSlots, effect, on } from "@lemma/web";
+import { createLoads } from "@lemma/web/ops";
+import type { Load } from "@lemma/web/ops";
 import type { PanelOf } from "./lazy.ts";
 
 export const INSPECTORS_PANEL = "devtools.inspectors";
@@ -23,6 +25,9 @@ export interface Deps {
   /** The dock's handle: the Inspectors panel reads again on its timer, and its Refresh runs as its action. */
   readonly plugin: Pick<WebPluginContext<unknown>, "every" | "action">;
 }
+
+/** The host's inspectors as listed: on their way (with how the read before ended), found, or failed. */
+export type InspectorsListed = Load<readonly InspectorInfo[]> | undefined;
 
 /** The kernel view of `kind`, its runtime marked (`kernelOf`). */
 export const kernelFor = (deps: Deps, kind: Kind) => kernelOf(deps.lists[kind](), deps.runtime[kind]());
@@ -63,24 +68,20 @@ export const slotViews = (deps: Deps): SlotView[] => {
  * registry, and what host plugins let you look into. A plugin's name anywhere
  * in the devtools opens it here.
  */
+const NONE: readonly InspectorInfo[] = [];
+
 export function kernelPanels(panelOf: PanelOf, deps: Deps): readonly SlotItem<DevtoolsPanel>[] {
-  // Read again whenever the host's plugins change: inspectors come and go with them. Only the latest read is kept.
-  const [inspectors, setInspectors] = signal<readonly InspectorInfo[]>([]);
-  let reads = 0;
+  // Listed again whenever the host's plugins change: inspectors come and go with them. Only the latest read applies,
+  // and how the read before ended shows while it is on its way. A failed read shows as failed, not as none.
+  const reads = createLoads<"inspectors", readonly InspectorInfo[]>();
   effect(
     on(
       () => deps.lists.host(),
-      () => {
-        const read = ++reads;
-        void deps.client
-          .inspectors()
-          .catch(() => [] as readonly InspectorInfo[])
-          .then((found) => {
-            if (read === reads) setInspectors(found);
-          });
-      },
+      () => void reads.load("inspectors", () => deps.client.inspectors()).catch(() => {}),
     ),
   );
+  const listed = (): InspectorsListed => reads.of("inspectors");
+  const inspectors = () => reads.value("inspectors") ?? NONE;
   return [
     {
       id: PLUGIN_PANEL,
@@ -107,7 +108,7 @@ export function kernelPanels(panelOf: PanelOf, deps: Deps): readonly SlotItem<De
       id: INSPECTORS_PANEL,
       order: 50,
       title: "Inspectors",
-      component: panelOf("InspectorsPanel", { deps, inspectors }),
+      component: panelOf("InspectorsPanel", { deps, listed }),
       snapshot: () => inspectors(),
     },
   ];
