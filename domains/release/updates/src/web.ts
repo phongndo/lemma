@@ -55,18 +55,33 @@ export default defineWebPlugin({
     const [checking, setChecking] = signal(false);
     const checks = configSetting<boolean>(host, notify, plugin.id, "check");
 
-    const load = () =>
-      client.channel.call(ReleaseChannels.status, undefined).then(setStatus, () => {
-        // A host without the host half: the section says nothing it cannot know.
-      });
+    // The status is asked for on each connection and every so often, and a check here answers with one too. Each ask
+    // takes a turn, and its answer applies only if none was asked after it. None is asked while a check runs: the
+    // host's last check is then the one before it, which would put back what the check is about to replace.
+    let turn = 0;
+    const load = () => {
+      if (checking()) return Promise.resolve();
+      const mine = ++turn;
+      return client.channel.call(ReleaseChannels.status, undefined).then(
+        (found) => {
+          if (mine === turn) setStatus(found);
+        },
+        () => {
+          // A host without the host half: the section says nothing it cannot know.
+        },
+      );
+    };
     plugin.onCleanup(client.onConnect(plugin.action("load the release's status", load)));
     plugin.every(REFRESH_MS, load);
 
-    /** Asks now whether a newer release is out; a failure it reports. */
+    /** Asks now whether a newer release is out, once at a time; a failure it reports. */
     const checkNow = async () => {
+      if (checking()) return;
+      const mine = ++turn;
       setChecking(true);
       try {
-        setStatus(await client.channel.call(ReleaseChannels.check, undefined));
+        const found = await client.channel.call(ReleaseChannels.check, undefined);
+        if (mine === turn) setStatus(found);
       } catch (error) {
         notify.report(error, "Could not check for updates");
       } finally {
