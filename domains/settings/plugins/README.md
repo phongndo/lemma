@@ -46,6 +46,9 @@ turned back on. No config.
 - **Restart** starts a failed or halted plugin again, with the plugins it
   halted. On a running plugin that is not locked, it stops it and the plugins
   that need it, then starts them all again.
+- **Settings** saves a field as it is left or picked, and says what that
+  restarted. A save that fails says why at its field. Once the page shows
+  another plugin or tab, a report says it instead.
 - **With nothing selected**, the details show the counts, what each app
   provides itself and who uses it, the host's facts, and the `PluginsFacts`.
 - **Keys.** ↑ and ↓ in the table move the selection.

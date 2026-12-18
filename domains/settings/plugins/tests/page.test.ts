@@ -21,8 +21,12 @@ afterEach(() => {
 /** A promise and what settles it, for a test to answer a call when it chooses. */
 const deferred = <A>() => {
   let resolve!: (value: A) => void;
-  const promise = new Promise<A>((yes) => (resolve = yes));
-  return { promise, resolve };
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<A>((yes, no) => {
+    resolve = yes;
+    reject = no;
+  });
+  return { promise, resolve, reject };
 };
 
 const status = (id: string, extra: Partial<PluginStatus> = {}): PluginStatus => ({
@@ -58,11 +62,27 @@ const start = (hosted: readonly PluginStatus[]) => {
       toggles.push({ id: target.id, enabled, done: call.resolve });
       return call.promise;
     },
-    setConfig: async () => ({}) as ReloadResult,
+    setConfig: (target: PluginStatus, values: Readonly<Record<string, unknown>>) => {
+      const call = deferred<ReloadResult>();
+      saves.push({ id: target.id, values, done: call.resolve, fail: call.reject });
+      return call.promise;
+    },
   });
+  const saves: {
+    readonly id: string;
+    readonly values: Readonly<Record<string, unknown>>;
+    readonly done: (value: ReloadResult) => void;
+    readonly fail: (error: unknown) => void;
+  }[] = [];
+  /** What it reported, and the toasts it showed: each one's message. */
+  const reports: string[] = [];
+  const toasts: string[] = [];
   const services = {
     client: { info: () => undefined },
-    notify: { toast: () => 0, report: () => {} },
+    notify: {
+      toast: (toast: { readonly message: string }) => (toasts.push(toast.message), 0),
+      report: (error: unknown, context?: string) => void reports.push(`${context}: ${(error as Error).message}`),
+    },
     settings: {
       section: () => SectionIds.plugins,
       params: () => get(params),
@@ -90,7 +110,7 @@ const start = (hosted: readonly PluginStatus[]) => {
     definition.setup(services, context);
   });
   const section = added.get(SettingsSections.name)!.find((item) => item.id === SectionIds.plugins);
-  return { section, restarts, toggles, list };
+  return { section, restarts, toggles, saves, reports, toasts, list, params };
 };
 
 const rowOf = (element: HTMLElement, id: string) => element.querySelector<HTMLElement>(`[data-key="host:${id}"]`)!;
@@ -128,5 +148,38 @@ describe("Settings › Plugins", () => {
     await vi.waitFor(() => expect(buttonIn(rowOf(element, "notes"), "Restart").disabled).toBe(true));
     toggles[0]!.done({} as ReloadResult);
     await vi.waitFor(() => expect(buttonIn(rowOf(element, "notes"), "Restart").disabled).toBe(false));
+  });
+
+  it("shows a save the host refuses at its field, and a save that lands as a toast", async () => {
+    const { section, saves, reports, toasts, params } = start([
+      status("notes", {
+        configFields: [{ key: "folder", title: "Folder", type: "string", optional: true, secret: false }],
+        config: { values: {}, secretsSet: [] },
+      }),
+    ]);
+    set(params, { plugin: "notes", kind: "host", tab: "plugins.settings" });
+    const element = mount(section.body);
+    await vi.waitFor(() => expect(element.querySelector('input[type="text"]')).not.toBeNull());
+    const input = element.querySelector<HTMLInputElement>('input[type="text"]')!;
+    input.value = "~/notes";
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    await vi.waitFor(() => expect(saves.map((save) => [save.id, save.values])).toEqual([["notes", { folder: "~/notes" }]]));
+    saves[0]!.fail(new Error("folder must be absolute"));
+    // The form says why, at the field; nothing else does.
+    await vi.waitFor(() => expect(input.validationMessage).toBe("folder must be absolute"));
+    expect(reports).toEqual([]);
+    expect(toasts).toEqual([]);
+    input.value = "/notes";
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    await vi.waitFor(() => expect(saves).toHaveLength(2));
+    saves[1]!.done({} as ReloadResult);
+    await vi.waitFor(() => expect(toasts).toEqual(["Saved notes folder"]));
+    // Saved as it is left for another tab: the form is gone when the host refuses, so a report says why.
+    input.value = "relative";
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    await vi.waitFor(() => expect(saves).toHaveLength(3));
+    set(params, { plugin: "notes", kind: "host", tab: "plugins.overview" });
+    saves[2]!.fail(new Error("folder must be absolute"));
+    await vi.waitFor(() => expect(reports).toEqual(["Could not save notes folder: folder must be absolute"]));
   });
 });

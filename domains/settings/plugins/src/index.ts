@@ -48,6 +48,11 @@ export default defineWebPlugin({
     // The host defers a change asked for here only when it restarts the transport serving the request: it applies once
     // the reply is out, dropping the connection.
     const deferredNote = "the host restarts the transport once this reply is out, and this page reconnects";
+    /** Whether the page shows the Settings tab of `kind`'s plugin `id`, whose form says how a save of it failed. */
+    const showsForm = (kind: PluginKind, id: string) => {
+      const shown = selected();
+      return settings.section() === SECTION && tab() === "plugins.settings" && shown?.kind === kind && shown.id === id;
+    };
 
     const inspector: Inspector = {
       client,
@@ -98,20 +103,27 @@ export default defineWebPlugin({
             notify.report(error, `Could not turn ${target.id} ${verb}`);
           }
         }),
+      // A save that fails rejects, so the form shows why at the field it saved (`ConfigFormProps.onSave`). One asked for
+      // while another change runs is refused the same way: nothing was saved. Once the page shows another plugin or tab
+      // (a field is saved as it is left, by a click elsewhere), the form is gone, so a report says why instead.
       configure: (kind, target, values) =>
-        run(`${kind}:${target.id}`, async () => {
-          const fields = Object.keys(values).join(", ");
-          try {
-            const result = await services[kind].setConfig(target, values);
-            const also = describeReload(result, target.id);
-            notify.toast({
-              level: "info",
-              message: `Saved ${target.id} ${fields}${result.deferred ? `; ${deferredNote}` : also === undefined ? "" : `; ${also}`}`,
-            });
-          } catch (error) {
-            notify.report(error, `Could not save ${target.id} ${fields}`);
-          }
-        }),
+        changes.busy()
+          ? Promise.reject(new Error("Another change is running: save again once it ends"))
+          : run(`${kind}:${target.id}`, async () => {
+              const fields = Object.keys(values).join(", ");
+              let result: Awaited<ReturnType<PluginsService["setConfig"]>>;
+              try {
+                result = await services[kind].setConfig(target, values);
+              } catch (error) {
+                if (!showsForm(kind, target.id)) notify.report(error, `Could not save ${target.id} ${fields}`);
+                throw error;
+              }
+              const also = describeReload(result, target.id);
+              notify.toast({
+                level: "info",
+                message: `Saved ${target.id} ${fields}${result.deferred ? `; ${deferredNote}` : also === undefined ? "" : `; ${also}`}`,
+              });
+            }),
     };
     /** A tab of the inspector's, drawing `body` for the plugin it is given. */
     const addTab = (id: string, order: number, label: PluginTab["label"], body: (h: LiveH, kind: PluginKind, plugin: PluginStatus) => Content) =>
