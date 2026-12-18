@@ -100,6 +100,7 @@ export const ConfigFormFallback = view<ConfigFormProps>("ConfigFormFallback", (h
   const value = (field: ConfigField) => props.config?.values[field.key];
   const commit = (key: string, input: HTMLInputElement) => {
     const current = now();
+    if (current.disabled === true) return;
     const field = current.fields.find((each) => each.key === key);
     if (field === undefined) return;
     const edit = configEdit(field, current.config?.values[field.key], input.value);
@@ -123,8 +124,10 @@ export const ConfigFormFallback = view<ConfigFormProps>("ConfigFormFallback", (h
                 type: field.secret ? "password" : "text",
                 autocomplete: "off",
                 placeholder: field.secret ? (props.config?.secretsSet.includes(field.key) ? "Set" : "Not set") : configText(field.default),
+                // Read-only, not disabled, which would drop the focus to the page.
+                readonly: props.disabled === true ? "" : undefined,
+                "aria-disabled": props.disabled === true ? "true" : undefined,
               })
-              .prop("disabled", props.disabled === true)
               // Its default value, not a controlled one: what is typed stays until it is committed, and refused.
               .attr("value", field.secret ? "" : configText(value(field)))
               .onMount(

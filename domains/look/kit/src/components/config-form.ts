@@ -15,7 +15,10 @@ type Drafts = Map<string, { readonly text: string; readonly base: string }>;
  * A plugin's settings, projected from its config Schema: a control per
  * field, saved one field at a time (`null` unsets a field, back to its
  * default). Nested fields are edited in the config file; secrets are never
- * shown, only replaced.
+ * shown, only replaced. While a field saves, or the caller says `disabled`,
+ * its controls refuse edits but stay enabled (`aria-disabled`, a text field
+ * read-only): disabling the control that has focus would drop it to the page,
+ * out of a question's dialog too.
  */
 export const ConfigForm = view<ConfigFormProps>("ConfigForm", (h, props, model) => {
   const saving = local<string | undefined>(model, "saving", undefined);
@@ -24,11 +27,14 @@ export const ConfigForm = view<ConfigFormProps>("ConfigForm", (h, props, model) 
   // Counts edits, so the form draws again with what was typed.
   const edits = local(model, "edits", 0);
   const now = latest(model, "props", props);
+  /** Edits are refused now: a field saves, or the caller says so. Read in handlers, which run after the draw. */
+  const refusing = () => now().disabled === true || peek(saving) !== undefined;
   const valueOf = (field: ConfigField) => now().config?.values[field.key];
   const value = (field: ConfigField) => props.config?.values[field.key];
   // `onSave` is the caller's: what it rejects with is the field's error, not this form's fault, so the save handles its
   // own outcome and hands back nothing to wait for.
   const save = (field: ConfigField, next: unknown): void => {
+    if (refusing()) return;
     set(errors, (all) => ({ ...all, [field.key]: "" }));
     set(saving, field.key);
     let saved: Promise<void>;
@@ -83,8 +89,9 @@ export const ConfigForm = view<ConfigFormProps>("ConfigForm", (h, props, model) 
               ? "Comma-separated"
               : "Not set"
             : configText(field.default),
+        readonly: busy ? "" : undefined,
+        "aria-disabled": busy ? "true" : undefined,
       })
-      .disabled(busy)
       .prop("value", draft(field.key, base))
       .on("input", ({ value: text }) => (keep(field.key, base, text), undefined))
       .onMount(
@@ -105,18 +112,15 @@ export const ConfigForm = view<ConfigFormProps>("ConfigForm", (h, props, model) 
 
   const control = (field: ConfigField) => {
     if (field.type === "boolean")
-      return Toggle(
-        h,
-        { label: field.title, checked: value(field) === true, disabled: busy, onChange: (checked) => save(field, checked) },
-        { key: `config.${field.key}` },
-      );
+      return Toggle(h, { label: field.title, checked: value(field) === true, onChange: (checked) => save(field, checked) }, { key: `config.${field.key}` });
     if (field.type === "enum") {
       const base = configText(value(field));
       return h.select
-        .attrs({ id: `config-${field.key}`, class: "field" })
-        .disabled(busy)
+        .attrs({ id: `config-${field.key}`, class: "field", "aria-disabled": busy ? "true" : undefined })
         .prop("value", draft(field.key, base))
         .on("change", ({ value: picked }) => {
+          // Refused, the select shows its value again: the host puts back what the form did not follow.
+          if (refusing()) return undefined;
           keep(field.key, base, picked);
           save(field, picked);
           return undefined;
@@ -130,32 +134,37 @@ export const ConfigForm = view<ConfigFormProps>("ConfigForm", (h, props, model) 
     return textInput(field);
   };
 
-  return h.div.class("config-form").children(
-    props.fields.map((field) =>
-      h.div
-        .key(field.key)
-        .class("config-field")
-        .children(
-          h.div
-            .class("config-text")
-            .children(
-              h.label.class("config-title").attr("for", `config-${field.key}`).children(field.title, h.span.class("config-key").children(field.key)),
-              field.description ? h.span.class("config-desc").children(field.description) : null,
-              allErrors[field.key] ? h.span.class("config-error").children(allErrors[field.key]) : null,
+  return h.div
+    .class("config-form")
+    .attr("aria-busy", busy ? "true" : undefined)
+    .children(
+      props.fields.map((field) =>
+        h.div
+          .key(field.key)
+          .class("config-field")
+          .children(
+            h.div
+              .class("config-text")
+              .children(
+                h.label.class("config-title").attr("for", `config-${field.key}`).children(field.title, h.span.class("config-key").children(field.key)),
+                field.description ? h.span.class("config-desc").children(field.description) : null,
+                allErrors[field.key] ? h.span.class("config-error").children(allErrors[field.key]) : null,
+              ),
+            h.div.class("config-control").children(
+              control(field),
+              resettable(field)
+                ? h.button
+                    .class("link-button small")
+                    .attrs({
+                      "data-tip": field.default === undefined ? "Unset" : `Back to ${configText(field.default)}`,
+                      "aria-disabled": busy ? "true" : undefined,
+                    })
+                    .on("click", () => (save(field, null), undefined))
+                    .children("Reset")
+                : null,
             ),
-          h.div.class("config-control").children(
-            control(field),
-            resettable(field)
-              ? h.button
-                  .class("link-button small")
-                  .attr("data-tip", field.default === undefined ? "Unset" : `Back to ${configText(field.default)}`)
-                  .disabled(busy)
-                  .on("click", () => (save(field, null), undefined))
-                  .children("Reset")
-              : null,
           ),
-        ),
-    ),
-    props.file ? h.p.class("config-note muted small").children("Saved to ", props.file, ".") : null,
-  );
+      ),
+      props.file ? h.p.class("config-note muted small").children("Saved to ", props.file, ".") : null,
+    );
 });

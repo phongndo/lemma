@@ -195,6 +195,10 @@ export interface ConfigFormProps {
   readonly config: ConfigValues | undefined;
   /** Where the fields are written, for the note under the form; none for a form whose values go elsewhere (a question's answer). */
   readonly file?: string | undefined;
+  /**
+   * Refuses edits, as while a change elsewhere is under way. Its controls stay enabled (`aria-disabled`, a text field
+   * read-only), as they do while a field of its own saves: disabling the one with focus would drop it to the page.
+   */
   readonly disabled?: boolean;
   /** Saves fields, reporting what failed itself; a rejection shows as the field's error. */
   readonly onSave: (values: Readonly<Record<string, unknown>>) => Promise<void>;

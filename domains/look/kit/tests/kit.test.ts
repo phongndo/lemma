@@ -528,6 +528,60 @@ describe("config form", () => {
   });
 });
 
+describe("config form while it saves", () => {
+  const fields: ConfigFormProps["fields"] = [
+    { key: "count", title: "Count", type: "integer", secret: false } as ConfigFormProps["fields"][number],
+    { key: "on", title: "On", type: "boolean", secret: false } as ConfigFormProps["fields"][number],
+    { key: "mode", title: "Mode", type: "enum", secret: false, optional: true, options: ["a", "b"] },
+  ];
+
+  test("keeps its controls enabled, so focus stays, and refuses edits until the save ends", async () => {
+    providePageSlots(pageSlots().service);
+    const config = state<ConfigFormProps["config"]>({ values: { count: 1, mode: "a" }, secretsSet: [] });
+    const saves: Readonly<Record<string, unknown>>[] = [];
+    let finish = () => {};
+    const Host = view("Host", (h) =>
+      ConfigForm(h, {
+        fields,
+        config: get(config),
+        onSave: (values) => {
+          saves.push(values);
+          return new Promise<void>((resolve) => {
+            finish = () => {
+              set(config, (now) => ({ values: { ...now!.values, ...values }, secretsSet: [] }));
+              resolve();
+            };
+          });
+        },
+      }),
+    );
+    const { element } = mount(Host, {});
+    await vi.waitFor(() => expect(element.querySelector("#config-count")).not.toBeNull());
+    const input = element.querySelector<HTMLInputElement>("#config-count")!;
+    const select = element.querySelector<HTMLSelectElement>("#config-mode")!;
+    const toggle = element.querySelector<HTMLButtonElement>("button.switch")!;
+    input.focus();
+    input.value = "2";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("blur"));
+    await vi.waitFor(() => expect(input.readOnly).toBe(true));
+    // Disabling the focused field would drop the focus to the page: it is marked so instead.
+    for (const control of [input, select, toggle]) expect(control.disabled).toBe(false);
+    expect(input.getAttribute("aria-disabled")).toBe("true");
+    expect(select.getAttribute("aria-disabled")).toBe("true");
+    // What is picked meanwhile is refused.
+    toggle.click();
+    select.value = "b";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(saves).toEqual([{ count: 2 }]);
+    finish();
+    await vi.waitFor(() => expect(input.readOnly).toBe(false));
+    expect(input.hasAttribute("aria-disabled")).toBe(false);
+    toggle.click();
+    expect(saves).toEqual([{ count: 2 }, { on: true }]);
+  });
+});
+
 describe("svg drop", () => {
   test("a drag stays over it while it moves onto its children, and ends as it leaves or drops", async () => {
     providePageSlots(pageSlots().service);

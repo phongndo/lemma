@@ -343,6 +343,11 @@
     gap: 8px;
   }
 
+  /* While a field saves, the controls refuse edits but stay enabled, keeping focus: they fade as a disabled one does. */
+  .config-form[aria-busy="true"] .config-control > * {
+    opacity: var(--disabled-opacity);
+  }
+
   .config-note {
     margin: 6px 0 0;
   }
