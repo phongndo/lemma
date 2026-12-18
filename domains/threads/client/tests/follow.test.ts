@@ -55,6 +55,10 @@ describe("the open thread", () => {
     await open.opened();
     // Opened again (a reconnect), it asks for what came after the last event it has.
     expect(log!.payload()).toEqual({ sessionId: "s1", after: 2 });
+    // Its answer leaves the log's state as it was: what follows it (a linked prompt gone to) is not done again.
+    const state = open.log();
+    log!.push({ type: "subscribed", events: [] });
+    expect(open.log()).toBe(state);
     show("s2");
     expect(log!.closed).toBe(true);
     expect(open.branch()).toEqual([]);

@@ -63,7 +63,8 @@ export const followOpen = (
 ): OpenThread => {
   // Event arrays and streaming drafts change often and are replaced wholesale.
   const [events, setEvents] = signal<readonly SessionEvent[]>([], { equals: false });
-  const [log, setLog] = signal<LogState>({ loaded: true });
+  // Set again on every `subscribed` (a reconnect, a plugin withdrawn): a state that says the same is no change.
+  const [log, setLog] = signal<LogState>({ loaded: true }, { equals: (a, b) => a.loaded === b.loaded && a.error === b.error });
   /** The open thread's drafts and running tools' output: only the thread shown keeps them, and opening one asks the agent for its own. */
   const [live, setLive] = signal<LiveState>(emptyLive);
   /** What is over of the open thread's live output: its log's events noted as they are appended, and the turns the agent ended. */

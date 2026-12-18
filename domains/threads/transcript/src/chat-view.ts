@@ -284,6 +284,19 @@ function createChatView(props: ChatViewProps) {
     turnWindow.release();
     stick.placed();
   };
+  /** Heads to `saved`, a place kept with the history entry shown: its turn drawn first, then the view put there. None: the end. */
+  const headTo = (saved: Saved | undefined) => {
+    restoring = saved;
+    if (saved === undefined) {
+      turnWindow.aim(undefined);
+      stick.follow();
+      return;
+    }
+    stick.release();
+    turnWindow.aim(typeof saved === "number" ? { scrollTop: saved } : saved);
+    // Once the thread switched to has drawn: until then the scroller holds the last one.
+    afterDraw(() => restore());
+  };
   let saving = 0;
   const onScroll = () => {
     const lastTop = stick.lastTop();
@@ -293,7 +306,9 @@ function createChatView(props: ChatViewProps) {
     if (!turnWindow.aiming()) turnWindow.track();
     if (restoring !== undefined) return;
     cancelAnimationFrame(saving);
-    saving = requestAnimationFrame(() => remembered().set(stuck() ? undefined : turnWindow.anchorAtTop()));
+    // The entry scrolled in: one gone to before the frame (a link followed) keeps its own place.
+    const entry = remembered();
+    saving = requestAnimationFrame(() => entry.set(stuck() ? undefined : turnWindow.anchorAtTop()));
   };
 
   /** A disclosure the reader just opened or closed: it stays where it was on screen rather than the view jumping to the bottom. */
@@ -331,15 +346,32 @@ function createChatView(props: ChatViewProps) {
     const hash = chat.router.location().hash;
     return hash.startsWith(`#${promptAnchor("")}`) ? decodeURIComponent(hash.slice(1 + promptAnchor("").length)) : undefined;
   });
+  /** The link the address names in the thread shown, by thread and prompt, as `linkDone` holds it. */
+  const linkKey = (): string | undefined => {
+    const id = untrack(linked);
+    const thread = untrack(threads.activeId);
+    return id === undefined || thread === undefined ? undefined : `${thread}#${id}`;
+  };
   /**
-   * Puts the linked prompt at the top of the view, marked for a moment, once its turn is drawn; false while its thread
-   * does not show it (not loaded, or not on the branch).
+   * The link (`linkKey`) the view went to, or passed over for a place kept with the history entry. A link is gone to
+   * once each time its address is: not again as its log loads anew (a reconnect, a plugin reloaded, a kept log's reply).
+   */
+  let linkDone: string | undefined;
+  /** Whether the address links a prompt of the thread shown that the view has yet to go to. */
+  const linkWaits = () => {
+    const key = linkKey();
+    return key !== undefined && key !== linkDone;
+  };
+  /**
+   * Puts the linked prompt at the top of the view, marked for a moment, once its turn is drawn; false once gone to, and
+   * while its thread does not show it (not loaded, or not on the branch).
    */
   const goToLinked = (): boolean => {
     const id = untrack(linked);
-    if (scroller === undefined || content === undefined || id === undefined) return false;
+    if (scroller === undefined || content === undefined || id === undefined || !linkWaits()) return false;
     const turn = untrack(chat.turns).find((each) => each.items.some((item) => item.kind === "user" && item.id === id));
     if (turn === undefined) return false;
+    linkDone = linkKey();
     restoring = undefined;
     rail.forget();
     show(turn.key, (drawn) => {
@@ -410,30 +442,55 @@ function createChatView(props: ChatViewProps) {
       const endRail = rail.start();
       const endWindow = turnWindow.start(contentElement);
       afterDraw(() => turnWindow.track());
+      let settling = 0;
+      /** Settles in two frames: the loaded transcript is laid out (and the resize observer has had its turn) before the wait ends. */
+      const settleSoon = () => {
+        cancelAnimationFrame(settling);
+        settling = requestAnimationFrame(() => (settling = requestAnimationFrame(settled)));
+      };
+      // The address shown: its thread, and the prompt it links.
+      const address = memo(() => ({ thread: threads.activeId(), link: linked() }), {
+        equals: (a, b) => a.thread === b.thread && a.link === b.link,
+      });
       effect(
-        on(threads.activeId, () => {
+        on(address, (now, before) => {
           rail.forget();
-          restoring = untrack(() => remembered().get());
-          if (restoring === undefined) {
-            turnWindow.aim(undefined);
-            stick.follow();
-          } else {
-            stick.release();
-            turnWindow.aim(typeof restoring === "number" ? { scrollTop: restoring } : restoring);
-            // Once the thread switched to has drawn: until then the scroller holds the last one.
-            afterDraw(() => restore());
+          const saved = remembered().get();
+          const switched = before === undefined || now.thread !== before.thread;
+          if (switched) {
+            // A scroll of the thread left saves nothing in the entry of the one shown.
+            cancelAnimationFrame(saving);
+            linkDone = undefined;
+          }
+          // A place kept with the history entry wins over the prompt its address links: back to it returns where the
+          // reader was.
+          if (saved !== undefined) linkDone = linkKey();
+          if (switched || saved !== undefined) headTo(saved);
+          // Another address of the thread shown (a link followed, back or forward) is placed now, if its log has loaded;
+          // a thread switched to, once its log has.
+          if (!switched && threads.log().loaded) {
+            if (saved === undefined) goToLinked();
+            else settleSoon();
           }
         }),
       );
-      let settling = 0;
+      /** The thread the view settled in: it settles once each time a thread's log loads. */
+      let settledIn: string | undefined;
       effect(() => {
-        cancelAnimationFrame(settling);
-        if (!threads.log().loaded) return;
-        // Two frames: the loaded transcript is laid out (and the resize observer has had its turn) before the wait ends.
-        settling = requestAnimationFrame(() => (settling = requestAnimationFrame(settled)));
+        const thread = threads.activeId();
+        if (!threads.log().loaded) {
+          cancelAnimationFrame(settling);
+          settledIn = undefined;
+          return;
+        }
+        // A link still to go to waits for its prompt, which may come with the log's next events (a kept log shown, then
+        // the host's reply).
+        const waiting = linkWaits();
+        if (waiting) chat.turns();
+        if (settledIn === thread && !waiting) return;
+        settledIn = thread;
+        settleSoon();
       });
-      // A link to a prompt of the thread shown, followed here: the address changes, and the thread stays.
-      effect(on(linked, () => untrack(() => threads.log().loaded) && goToLinked(), { defer: true }));
       props.findWith(openFind);
       return () => {
         props.findWith(undefined);

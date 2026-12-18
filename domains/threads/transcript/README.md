@@ -56,7 +56,10 @@ projections (`createProjector`, `foldTurn`, `foldRunning`, `draftEntries`,
   (`queuePlaces`' `joining`), and can be withdrawn until the turn takes them.
   The work after a steer folds on its own, so a steer stays where it showed.
 - **Prompt links** end `#prompt-<event id>`. Opened, the chat shows that prompt
-  at its top, drawing its turn first in a long thread.
+  at its top, drawing its turn first in a long thread. It goes there once each
+  time the address is opened, not again as the log reloads (a reconnect). A
+  place kept with the history entry wins over the link, so back to the address
+  returns where the reader was.
 - **Stopped turns.** Calls the stop cut short show "stopped", not "failed"
   (`ToolResultView.stopped`), and are not counted as failed. A turn's section
   says how it ended (`data-end`), for a stylesheet.
