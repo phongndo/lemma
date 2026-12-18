@@ -436,7 +436,9 @@ export async function boot(options: BootOptions): Promise<void> {
       Effect.promise(async () => {
         console.error(`lemma web: ${fault.message}`, Cause.pretty(fault.cause));
         faults.record(fault);
-        await refresh();
+        // A refresh that fails (the core closing) still has the fault told. A rejection here would end the stream, and
+        // no later fault would be told.
+        await refresh().catch((error: unknown) => console.error("lemma web: cannot list the plugins after a fault", error));
         runtime.notify.toast({ level: "error", source: fault.pluginId, message: faultMessage(fault) });
       }),
     ),
